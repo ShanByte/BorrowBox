@@ -5,6 +5,9 @@ export interface AuthUser {
   name: string;
   email: string;
   roles: string[];
+  isEmailVerified?: boolean;
+  isPhoneVerified?: boolean;
+  totpEnabled?: boolean;
 }
 
 interface AuthState {

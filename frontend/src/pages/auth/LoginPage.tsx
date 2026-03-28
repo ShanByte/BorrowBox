@@ -8,6 +8,8 @@ import toast from "react-hot-toast";
 
 import { useAuthStore } from "../../store/authStore";
 import { login } from "../../services/auth.service";
+import { getPostLoginPath } from "../../utils/authNavigation";
+import { loadPendingRegistration } from "../../utils/pendingRegistration";
 
 const loginSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -28,6 +30,8 @@ export function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [searchParams] = useSearchParams();
   const reason = searchParams.get("reason");
+  const verified = searchParams.get("verified");
+  const emailPrefill = searchParams.get("email") ?? "";
   const navigate = useNavigate();
   const { setUser, setLoading } = useAuthStore();
 
@@ -36,7 +40,10 @@ export function LoginPage() {
     handleSubmit,
     formState: { errors }
   } = useForm<LoginForm>({
-    resolver: zodResolver(loginSchema)
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: emailPrefill
+    }
   });
 
   const onSubmit = async (data: LoginForm) => {
@@ -45,7 +52,7 @@ export function LoginPage() {
       const { user } = await login(data.email, data.password, data.totpCode?.trim() || undefined);
       setUser(user);
       setLoading(false);
-      navigate("/dashboard", { replace: true });
+      navigate(getPostLoginPath(user), { replace: true });
     } catch (err: unknown) {
       setIsLoading(false);
       const axiosErr = err as { response?: { status: number; data?: { message?: string } } };
@@ -58,7 +65,15 @@ export function LoginPage() {
           toast.error("Invalid credentials");
         }
       } else if (status === 403) {
-        toast.error("Account suspended");
+        if (message === "Verify your account with the OTP code before signing in.") {
+          const pendingRegistration = loadPendingRegistration();
+
+          if (pendingRegistration) {
+            navigate("/verify-account", { replace: true });
+          }
+        }
+
+        toast.error(message || "You cannot sign in right now");
       } else {
         toast.error(message || "Something went wrong");
       }
@@ -92,6 +107,15 @@ export function LoginPage() {
             </div>
           )}
 
+          {verified === "1" && (
+            <div
+              className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+              role="alert"
+            >
+              Account verification completed. You can sign in now.
+            </div>
+          )}
+
           <div className="lg:hidden mb-8">
             <div className="flex items-center gap-2">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-lg font-bold text-white">
@@ -102,7 +126,9 @@ export function LoginPage() {
           </div>
 
           <h1 className="text-2xl font-bold text-gray-900">Sign in</h1>
-          <p className="mt-2 text-gray-600">Enter your credentials to access the dashboard</p>
+          <p className="mt-2 text-gray-600">
+            Enter your credentials to access your BorrowBox account
+          </p>
 
           <form className="mt-8 space-y-6" onSubmit={handleSubmit(onSubmit)}>
             <div>

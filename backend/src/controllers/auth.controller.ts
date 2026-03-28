@@ -10,13 +10,17 @@ import {
   generateRefreshFamily,
   verifyRefreshToken
 } from "../utils/jwt";
-import { sendPasswordResetEmail } from "../utils/mail";
+import {
+  isEmailDeliveryConfigured,
+  sendPasswordResetEmail,
+  sendRegistrationVerificationEmail
+} from "../utils/mail";
 import { logError, logger } from "../utils/logger";
 import { generateOtp, storeOtp, verifyOtp, clearOtp, hashOtp } from "../utils/otp";
 import { getPrimaryFrontendUrl } from "../utils/frontend-url";
 import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis";
-import { sendOtpSms } from "../utils/sms";
+import { isSmsDeliveryConfigured, sendOtpSms } from "../utils/sms";
 import {
   buildTotpOtpAuthUrl,
   generateTotpSecret,
@@ -121,6 +125,11 @@ function getTotpSetupKey(userId: string): string {
   return `totp:setup:${userId}`;
 }
 
+function getVerificationPageUrl(): string {
+  const frontendUrl = getPrimaryFrontendUrl();
+  return `${frontendUrl}/verify-account`;
+}
+
 async function runRedisBestEffort<T>(
   operation: () => Promise<T>,
   fallback: T,
@@ -154,6 +163,16 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const canSendSms = isSmsDeliveryConfigured();
+  const canSendEmail = isEmailDeliveryConfigured();
+
+  if (!canSendSms && !canSendEmail) {
+    res.status(503).json({
+      message: "Registration verification is temporarily unavailable. Please try again later."
+    });
+    return;
+  }
+
   const existing = await prisma.user.findFirst({
     where: {
       OR: [
@@ -173,9 +192,10 @@ export async function register(req: Request, res: Response): Promise<void> {
   }
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+  let createdUserId: string | null = null;
 
   try {
-    await prisma.$transaction(async (tx) => {
+    const createdUser = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: { name, email, phone, passwordHash }
       });
@@ -184,7 +204,10 @@ export async function register(req: Request, res: Response): Promise<void> {
           data: { userId: user.id, role }
         });
       }
+
+      return user;
     });
+    createdUserId = createdUser.id;
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       res.status(400).json({ message: "An account with this email or phone already exists." });
@@ -195,14 +218,64 @@ export async function register(req: Request, res: Response): Promise<void> {
 
   const otp = generateOtp();
   await storeOtp(phone, "VERIFY_PHONE", otp);
-  const delivered = await sendOtpSms(phone, otp, "VERIFY_PHONE");
+  const verificationUrl = getVerificationPageUrl();
+  let smsDelivered = false;
+  let emailDelivered = false;
+
+  if (canSendSms) {
+    try {
+      smsDelivered = await sendOtpSms(phone, otp, "VERIFY_PHONE");
+    } catch (error) {
+      logError("Failed to send registration OTP via SMS", error, {
+        requestId: req.requestId,
+        phone
+      });
+    }
+  }
+
+  if (canSendEmail) {
+    try {
+      emailDelivered = await sendRegistrationVerificationEmail({
+        email,
+        name,
+        otp,
+        phone,
+        verificationUrl
+      });
+    } catch (error) {
+      logError("Failed to send registration verification email", error, {
+        requestId: req.requestId,
+        email
+      });
+    }
+  }
+
   logAuthDebug(
-    delivered
-      ? `Verification OTP delivered to phone ${phone}.`
-      : `Verification OTP generated for phone ${phone}, but SMS delivery is not configured.`
+    `Registration verification delivery results for ${email}: sms=${smsDelivered}, email=${emailDelivered}`
   );
 
-  res.status(201).json({ message: "OTP sent to your phone" });
+  if (!smsDelivered && !emailDelivered) {
+    await clearOtp(phone, "VERIFY_PHONE");
+
+    if (createdUserId) {
+      await prisma.user.delete({
+        where: { id: createdUserId }
+      });
+    }
+
+    res.status(502).json({
+      message: "We could not deliver your verification code. Please try again later."
+    });
+    return;
+  }
+
+  res.status(201).json({
+    message: "Verification code sent. Please verify your account before signing in.",
+    delivery: {
+      sms: smsDelivered,
+      email: emailDelivered
+    }
+  });
 }
 
 export async function login(req: Request, res: Response): Promise<void> {
@@ -278,6 +351,15 @@ export async function login(req: Request, res: Response): Promise<void> {
 
   await runRedisBestEffort(() => redis.del(`login:fail:${email}`), 0, "login-fail-reset");
 
+  const hasSelfServiceRole = user.roles.some((role) => ALLOWED_SELF_SERVICE_ROLES.has(role.role));
+
+  if (hasSelfServiceRole && !user.isPhoneVerified) {
+    res.status(403).json({
+      message: "Verify your account with the OTP code before signing in."
+    });
+    return;
+  }
+
   if (user.totpSecret) {
     if (!totpCode) {
       res.status(401).json({ message: "Two-factor code required" });
@@ -314,7 +396,9 @@ export async function login(req: Request, res: Response): Promise<void> {
       name: user.name,
       email: user.email,
       roles: user.roles.map((r) => r.role),
-      totpEnabled: Boolean(user.totpSecret)
+      totpEnabled: Boolean(user.totpSecret),
+      isEmailVerified: user.isEmailVerified,
+      isPhoneVerified: user.isPhoneVerified
     }
   });
 }
@@ -573,17 +657,78 @@ export async function sendOtp(req: Request, res: Response): Promise<void> {
   }
   const phone = normalizePhone(parsed.data.phone);
   const purpose = parsed.data.purpose;
+  const canSendSms = isSmsDeliveryConfigured();
+  const canSendEmail = isEmailDeliveryConfigured();
+
+  if (!canSendSms && !(purpose === "VERIFY_PHONE" && canSendEmail)) {
+    res.status(503).json({ message: "OTP delivery is temporarily unavailable." });
+    return;
+  }
 
   const otp = generateOtp();
   await storeOtp(phone, purpose, otp);
-  const delivered = await sendOtpSms(phone, otp, purpose);
+  let smsDelivered = false;
+  let emailDelivered = false;
+
+  if (canSendSms) {
+    try {
+      smsDelivered = await sendOtpSms(phone, otp, purpose);
+    } catch (error) {
+      logError("Failed to send OTP via SMS", error, {
+        requestId: req.requestId,
+        phone,
+        purpose
+      });
+    }
+  }
+
+  if (purpose === "VERIFY_PHONE" && canSendEmail) {
+    const user = await prisma.user.findFirst({
+      where: {
+        phone,
+        deletedAt: null
+      },
+      select: {
+        email: true,
+        name: true
+      }
+    });
+
+    if (user) {
+      try {
+        emailDelivered = await sendRegistrationVerificationEmail({
+          email: user.email,
+          name: user.name,
+          otp,
+          phone,
+          verificationUrl: getVerificationPageUrl()
+        });
+      } catch (error) {
+        logError("Failed to resend registration verification email", error, {
+          requestId: req.requestId,
+          phone
+        });
+      }
+    }
+  }
+
   logAuthDebug(
-    delivered
-      ? `OTP delivered for ${purpose} on phone ${phone}.`
-      : `OTP generated for ${purpose} on phone ${phone}, but SMS delivery is not configured.`
+    `OTP delivery results for ${purpose} on ${phone}: sms=${smsDelivered}, email=${emailDelivered}`
   );
 
-  res.status(200).json({ message: "OTP sent" });
+  if (!smsDelivered && !emailDelivered) {
+    await clearOtp(phone, purpose);
+    res.status(502).json({ message: "We could not deliver your OTP. Please try again later." });
+    return;
+  }
+
+  res.status(200).json({
+    message: "OTP sent",
+    delivery: {
+      sms: smsDelivered,
+      email: emailDelivered
+    }
+  });
 }
 
 export async function verifyOtpHandler(req: Request, res: Response): Promise<void> {
@@ -722,7 +867,9 @@ export async function me(req: Request, res: Response): Promise<void> {
       name: user.name,
       email: user.email,
       roles: user.roles.map((r) => r.role),
-      totpEnabled: Boolean(user.totpSecret)
+      totpEnabled: Boolean(user.totpSecret),
+      isEmailVerified: user.isEmailVerified,
+      isPhoneVerified: user.isPhoneVerified
     }
   });
 }

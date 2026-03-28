@@ -1,27 +1,126 @@
+import { Suspense, lazy, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "react-hot-toast";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AdminLayout } from "./components/layout/AdminLayout";
-import { AccountPage } from "./pages/account/AccountPage";
-import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage";
-import { LoginPage } from "./pages/auth/LoginPage";
-import { RegisterPage } from "./pages/auth/RegisterPage";
-import { ResetPasswordPage } from "./pages/auth/ResetPasswordPage";
-import { DashboardPage } from "./pages/dashboard/DashboardPage";
-import { DeliveryPage } from "./pages/delivery/DeliveryPage";
-import { NotificationsPage } from "./pages/notifications/NotificationsPage";
-import { OrderDetailPage } from "./pages/orders/OrderDetailPage";
-import { OrdersPage } from "./pages/orders/OrdersPage";
-import { PaymentsPage } from "./pages/payments/PaymentsPage";
-import { ReportsPage } from "./pages/reports/ReportsPage";
-import { SettingsPage } from "./pages/settings/SettingsPage";
-import { SubscriptionsPage } from "./pages/subscriptions/SubscriptionsPage";
-import { ToolsPage } from "./pages/tools/ToolsPage";
-import { UsersPage } from "./pages/users/UsersPage";
+import { getCurrentUser } from "./services/auth.service";
+import { useAuthStore } from "./store/authStore";
+import { getPostLoginPath } from "./utils/authNavigation";
 
 const queryClient = new QueryClient();
+const LoginPage = lazy(() =>
+  import("./pages/auth/LoginPage").then((module) => ({ default: module.LoginPage }))
+);
+const ForgotPasswordPage = lazy(() =>
+  import("./pages/auth/ForgotPasswordPage").then((module) => ({
+    default: module.ForgotPasswordPage
+  }))
+);
+const RegisterPage = lazy(() =>
+  import("./pages/auth/RegisterPage").then((module) => ({ default: module.RegisterPage }))
+);
+const VerifyAccountPage = lazy(() =>
+  import("./pages/auth/VerifyAccountPage").then((module) => ({
+    default: module.VerifyAccountPage
+  }))
+);
+const ResetPasswordPage = lazy(() =>
+  import("./pages/auth/ResetPasswordPage").then((module) => ({
+    default: module.ResetPasswordPage
+  }))
+);
+const UserPortalPage = lazy(() =>
+  import("./pages/portal/UserPortalPage").then((module) => ({
+    default: module.UserPortalPage
+  }))
+);
+const DashboardPage = lazy(() =>
+  import("./pages/dashboard/DashboardPage").then((module) => ({
+    default: module.DashboardPage
+  }))
+);
+const UsersPage = lazy(() =>
+  import("./pages/users/UsersPage").then((module) => ({ default: module.UsersPage }))
+);
+const ToolsPage = lazy(() =>
+  import("./pages/tools/ToolsPage").then((module) => ({ default: module.ToolsPage }))
+);
+const OrdersPage = lazy(() =>
+  import("./pages/orders/OrdersPage").then((module) => ({ default: module.OrdersPage }))
+);
+const OrderDetailPage = lazy(() =>
+  import("./pages/orders/OrderDetailPage").then((module) => ({
+    default: module.OrderDetailPage
+  }))
+);
+const PaymentsPage = lazy(() =>
+  import("./pages/payments/PaymentsPage").then((module) => ({
+    default: module.PaymentsPage
+  }))
+);
+const DeliveryPage = lazy(() =>
+  import("./pages/delivery/DeliveryPage").then((module) => ({ default: module.DeliveryPage }))
+);
+const SubscriptionsPage = lazy(() =>
+  import("./pages/subscriptions/SubscriptionsPage").then((module) => ({
+    default: module.SubscriptionsPage
+  }))
+);
+const ReportsPage = lazy(() =>
+  import("./pages/reports/ReportsPage").then((module) => ({ default: module.ReportsPage }))
+);
+const SettingsPage = lazy(() =>
+  import("./pages/settings/SettingsPage").then((module) => ({ default: module.SettingsPage }))
+);
+const NotificationsPage = lazy(() =>
+  import("./pages/notifications/NotificationsPage").then((module) => ({
+    default: module.NotificationsPage
+  }))
+);
+const AccountPage = lazy(() =>
+  import("./pages/account/AccountPage").then((module) => ({ default: module.AccountPage }))
+);
+
+function RouteLoader() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-6 text-sm text-gray-500 dark:bg-gray-950 dark:text-gray-400">
+      Loading BorrowBox...
+    </div>
+  );
+}
+
+function HomeRedirect() {
+  const { user, isLoading, setUser, setLoading, clearUser } = useAuthStore();
+
+  useEffect(() => {
+    if (user) {
+      setLoading(false);
+      return;
+    }
+
+    const initAuth = async () => {
+      const fetchedUser = await getCurrentUser();
+
+      if (fetchedUser) {
+        setUser(fetchedUser);
+      } else {
+        clearUser();
+      }
+
+      setLoading(false);
+    };
+
+    void initAuth();
+  }, [clearUser, setLoading, setUser, user]);
+
+  if (isLoading) {
+    return <RouteLoader />;
+  }
+
+  return <Navigate to={getPostLoginPath(user)} replace />;
+}
 
 function App() {
   return (
@@ -32,36 +131,47 @@ function App() {
           v7_relativeSplatPath: true
         }}
       >
-        <Routes>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Suspense fallback={<RouteLoader />}>
+          <Routes>
+            <Route path="/" element={<HomeRedirect />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/verify-account" element={<VerifyAccountPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route
+              path="/app"
+              element={
+                <ProtectedRoute>
+                  <UserPortalPage />
+                </ProtectedRoute>
+              }
+            />
 
-          <Route
-            element={
-              <ProtectedRoute requiredRole="ADMIN">
-                <AdminLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/users" element={<UsersPage />} />
-            <Route path="/tools" element={<ToolsPage />} />
-            <Route path="/orders" element={<OrdersPage />} />
-            <Route path="/orders/:id" element={<OrderDetailPage />} />
-            <Route path="/payments" element={<PaymentsPage />} />
-            <Route path="/delivery" element={<DeliveryPage />} />
-            <Route path="/subscriptions" element={<SubscriptionsPage />} />
-            <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
-            <Route path="/account" element={<AccountPage />} />
-          </Route>
+            <Route
+              element={
+                <ProtectedRoute requiredRole="ADMIN">
+                  <AdminLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/users" element={<UsersPage />} />
+              <Route path="/tools" element={<ToolsPage />} />
+              <Route path="/orders" element={<OrdersPage />} />
+              <Route path="/orders/:id" element={<OrderDetailPage />} />
+              <Route path="/payments" element={<PaymentsPage />} />
+              <Route path="/delivery" element={<DeliveryPage />} />
+              <Route path="/subscriptions" element={<SubscriptionsPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/account" element={<AccountPage />} />
+            </Route>
 
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
+            <Route path="*" element={<HomeRedirect />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
       <Toaster position="top-right" />
     </QueryClientProvider>

@@ -6,6 +6,8 @@ export interface AuthUser {
   email: string;
   roles: string[];
   totpEnabled?: boolean;
+  isEmailVerified?: boolean;
+  isPhoneVerified?: boolean;
 }
 
 export interface RegisterData {
@@ -31,6 +33,26 @@ export async function login(
 
 export async function register(registerData: RegisterData): Promise<{ message: string }> {
   const { data } = await api.post<{ message: string }>("/api/auth/register", registerData);
+  return data;
+}
+
+export async function resendVerificationOtp(phone: string): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>("/api/auth/otp/send", {
+    phone,
+    purpose: "VERIFY_PHONE"
+  });
+  return data;
+}
+
+export async function verifyRegistrationOtp(
+  phone: string,
+  otp: string
+): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>("/api/auth/otp/verify", {
+    phone,
+    otp,
+    purpose: "VERIFY_PHONE"
+  });
   return data;
 }
 

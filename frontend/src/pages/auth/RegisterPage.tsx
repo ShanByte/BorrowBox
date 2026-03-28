@@ -2,10 +2,11 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
 import { register as registerUser } from "../../services/auth.service";
+import { savePendingRegistration } from "../../utils/pendingRegistration";
 
 const registerSchema = z
   .object({
@@ -25,7 +26,7 @@ type RegisterForm = z.infer<typeof registerSchema>;
 
 export function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
-  const [registered, setRegistered] = useState(false);
+  const navigate = useNavigate();
 
   const {
     register: registerField,
@@ -46,8 +47,14 @@ export function RegisterPage() {
         password: data.password,
         roles: [data.role]
       });
-      setRegistered(true);
-      toast.success("OTP sent to your phone. Please verify to complete registration.");
+      savePendingRegistration({
+        name: data.name,
+        email: data.email,
+        phone: data.phone,
+        role: data.role
+      });
+      toast.success("Verification code sent. Please complete OTP verification.");
+      navigate("/verify-account", { replace: true });
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       toast.error(axiosErr.response?.data?.message || "Registration failed");
@@ -55,25 +62,6 @@ export function RegisterPage() {
       setIsLoading(false);
     }
   };
-
-  if (registered) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-        <div className="w-full max-w-md rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
-          <h1 className="text-xl font-bold text-gray-900">Check your phone</h1>
-          <p className="mt-2 text-gray-600">
-            We&apos;ve sent a verification code to your phone. Enter it to complete registration.
-          </p>
-          <Link
-            to="/login"
-            className="mt-6 inline-block font-medium text-primary hover:underline"
-          >
-            Back to login
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12">

@@ -1,8 +1,9 @@
 import { useEffect } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 
 import { useAuthStore } from "../store/authStore";
 import { getCurrentUser } from "../services/auth.service";
+import { getPostLoginPath } from "../utils/authNavigation";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -43,12 +44,22 @@ export function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) 
   }
 
   if (requiredRole && !user.roles.includes(requiredRole)) {
+    const fallbackPath = getPostLoginPath(user);
+
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-gray-50 p-6">
         <h1 className="text-2xl font-bold text-gray-900">403 Forbidden</h1>
         <p className="mt-2 text-gray-600">
           You do not have permission to access this page.
         </p>
+        {fallbackPath !== location.pathname && (
+          <Link
+            to={fallbackPath}
+            className="mt-4 inline-flex rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary/90"
+          >
+            Go to my allowed area
+          </Link>
+        )}
       </div>
     );
   }

@@ -3,6 +3,7 @@ services:
     name: borrowbox-cache
     plan: free
     region: singapore
+    maxmemoryPolicy: noeviction
     ipAllowList: []
 
   - type: web
