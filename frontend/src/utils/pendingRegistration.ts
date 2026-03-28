@@ -2,7 +2,7 @@ export type PendingRegistration = {
   name: string;
   email: string;
   phone: string;
-  role: "OWNER" | "RENTER";
+  role: "OWNER" | "RENTER" | "DELIVERY_AGENT";
 };
 
 const STORAGE_KEY = "borrowbox:pending-registration";

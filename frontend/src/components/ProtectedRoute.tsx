@@ -8,11 +8,17 @@ import { getPostLoginPath } from "../utils/authNavigation";
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requiredRole?: string;
+  requiredRoles?: string[];
 }
 
-export function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) {
+export function ProtectedRoute({
+  children,
+  requiredRole,
+  requiredRoles
+}: ProtectedRouteProps) {
   const { user, isLoading, setUser, setLoading, clearUser } = useAuthStore();
   const location = useLocation();
+  const allowedRoles = requiredRoles ?? (requiredRole ? [requiredRole] : undefined);
 
   useEffect(() => {
     const initAuth = async () => {
@@ -43,7 +49,7 @@ export function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) 
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (requiredRole && !user.roles.includes(requiredRole)) {
+  if (allowedRoles && !allowedRoles.some((role) => user.roles.includes(role))) {
     const fallbackPath = getPostLoginPath(user);
 
     return (

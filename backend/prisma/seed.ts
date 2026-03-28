@@ -118,6 +118,49 @@ async function ensureOrder(
   });
 }
 
+async function ensureApprovedKyc(input: {
+  userId: string;
+  docType: "AADHAAR" | "PAN" | "DRIVING_LICENSE" | "PASSPORT";
+  frontUrl: string;
+  backUrl?: string;
+  selfieUrl?: string;
+}) {
+  const existing = await prisma.kycDocument.findFirst({
+    where: {
+      userId: input.userId,
+      status: "APPROVED"
+    }
+  });
+
+  if (existing) {
+    return prisma.kycDocument.update({
+      where: { id: existing.id },
+      data: {
+        docType: input.docType,
+        frontUrl: input.frontUrl,
+        backUrl: input.backUrl,
+        selfieUrl: input.selfieUrl,
+        status: "APPROVED",
+        reviewedAt: new Date(),
+        rejectionReason: null
+      }
+    });
+  }
+
+  return prisma.kycDocument.create({
+    data: {
+      userId: input.userId,
+      docType: input.docType,
+      docNumberEncrypted: `${input.docType}-DEMO-${input.userId.slice(0, 6)}`,
+      frontUrl: input.frontUrl,
+      backUrl: input.backUrl,
+      selfieUrl: input.selfieUrl,
+      status: "APPROVED",
+      reviewedAt: new Date()
+    }
+  });
+}
+
 async function main() {
   const passwordHash = await bcrypt.hash(TEST_PASSWORD, BCRYPT_COST);
 
@@ -222,6 +265,21 @@ async function main() {
     }
   });
   await ensureRole(deliveryAgent.id, "DELIVERY_AGENT");
+
+  await ensureApprovedKyc({
+    userId: renter1.id,
+    docType: "AADHAAR",
+    frontUrl: "https://placehold.co/600x380?text=Renter1+KYC+Front",
+    backUrl: "https://placehold.co/600x380?text=Renter1+KYC+Back",
+    selfieUrl: "https://placehold.co/600x380?text=Renter1+Selfie"
+  });
+
+  await ensureApprovedKyc({
+    userId: renter2.id,
+    docType: "PAN",
+    frontUrl: "https://placehold.co/600x380?text=Renter2+KYC+Front",
+    selfieUrl: "https://placehold.co/600x380?text=Renter2+Selfie"
+  });
 
   // 5 Tool categories
   const categories = await Promise.all(

@@ -15,7 +15,7 @@ const registerSchema = z
     phone: z.string().min(10, "Phone must be at least 10 digits"),
     password: z.string().min(6, "Password must be at least 6 characters"),
     confirmPassword: z.string(),
-    role: z.enum(["OWNER", "RENTER"])
+    role: z.enum(["OWNER", "RENTER", "DELIVERY_AGENT"])
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",
@@ -75,7 +75,9 @@ export function RegisterPage() {
 
         <div className="rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
           <h1 className="text-2xl font-bold text-gray-900">Create account</h1>
-          <p className="mt-2 text-gray-600">Sign up to start renting or listing tools</p>
+          <p className="mt-2 text-gray-600">
+            Sign up to rent tools, list your own inventory, or join as a delivery agent
+          </p>
 
           <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)}>
             <div>
@@ -184,6 +186,7 @@ export function RegisterPage() {
               >
                 <option value="RENTER">Rent tools</option>
                 <option value="OWNER">List my tools</option>
+                <option value="DELIVERY_AGENT">Work as a delivery agent</option>
               </select>
               {errors.role && (
                 <p className="mt-1 text-sm text-red-600">{errors.role.message}</p>

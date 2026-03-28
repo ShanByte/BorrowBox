@@ -84,7 +84,7 @@ export function AccountPage() {
         </p>
         <h1 className="mt-2 text-3xl font-bold text-gray-900 dark:text-white">My Account</h1>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          Manage your profile details and strengthen admin access with two-factor authentication.
+          Manage your profile details and strengthen account access with two-factor authentication.
         </p>
       </div>
 
@@ -155,7 +155,7 @@ export function AccountPage() {
                     </p>
                     <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                       {totpStatusQuery.data?.enabled
-                        ? "2FA is active on this admin account."
+                        ? "2FA is active on this account."
                         : totpStatusQuery.data?.pendingSetup
                           ? "Setup is pending. Verify the authenticator code to finish enabling 2FA."
                           : "2FA is not enabled yet."}

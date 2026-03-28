@@ -30,7 +30,7 @@ import {
 const BCRYPT_COST = 12;
 const LOGIN_LOCK_MINUTES = 15;
 const LOGIN_MAX_ATTEMPTS = 5;
-const ALLOWED_SELF_SERVICE_ROLES = new Set(["OWNER", "RENTER"]);
+const ALLOWED_SELF_SERVICE_ROLES = new Set(["OWNER", "RENTER", "DELIVERY_AGENT"]);
 const TOTP_SETUP_TTL_SECONDS = 10 * 60;
 
 const registerSchema = z.object({
@@ -159,7 +159,9 @@ export async function register(req: Request, res: Response): Promise<void> {
   const roles = [...new Set(parsed.data.roles)];
 
   if (roles.some((role) => !ALLOWED_SELF_SERVICE_ROLES.has(role))) {
-    res.status(403).json({ message: "Only renter and owner accounts can be created here." });
+    res.status(403).json({
+      message: "Only renter, owner, and delivery agent accounts can be created here."
+    });
     return;
   }
 

@@ -104,7 +104,7 @@ export function VerifyAccountPage() {
 
         <p className="mt-4 text-sm leading-6 text-gray-600">
           Enter the 6-digit verification code we sent to your registered contact methods. This
-          step is required before you can sign in as an owner or renter.
+          step is required before you can sign in as an owner, renter, or delivery agent.
         </p>
 
         {pendingRegistration && (

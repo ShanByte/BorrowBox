@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AdminLayout } from "./components/layout/AdminLayout";
+import { MemberLayout } from "./components/layout/MemberLayout";
 import { getCurrentUser } from "./services/auth.service";
 import { useAuthStore } from "./store/authStore";
 import { getPostLoginPath } from "./utils/authNavigation";
@@ -31,9 +32,34 @@ const ResetPasswordPage = lazy(() =>
     default: module.ResetPasswordPage
   }))
 );
-const UserPortalPage = lazy(() =>
-  import("./pages/portal/UserPortalPage").then((module) => ({
-    default: module.UserPortalPage
+const MemberDashboardPage = lazy(() =>
+  import("./pages/member/MemberDashboardPage").then((module) => ({
+    default: module.MemberDashboardPage
+  }))
+);
+const OwnerToolsPage = lazy(() =>
+  import("./pages/member/OwnerToolsPage").then((module) => ({
+    default: module.OwnerToolsPage
+  }))
+);
+const MemberOrdersPage = lazy(() =>
+  import("./pages/member/MemberOrdersPage").then((module) => ({
+    default: module.MemberOrdersPage
+  }))
+);
+const RenterBrowsePage = lazy(() =>
+  import("./pages/member/RenterBrowsePage").then((module) => ({
+    default: module.RenterBrowsePage
+  }))
+);
+const DeliveryJobsPage = lazy(() =>
+  import("./pages/member/DeliveryJobsPage").then((module) => ({
+    default: module.DeliveryJobsPage
+  }))
+);
+const KycPage = lazy(() =>
+  import("./pages/member/KycPage").then((module) => ({
+    default: module.KycPage
   }))
 );
 const DashboardPage = lazy(() =>
@@ -143,10 +169,53 @@ function App() {
               path="/app"
               element={
                 <ProtectedRoute>
-                  <UserPortalPage />
+                  <MemberLayout />
                 </ProtectedRoute>
               }
-            />
+            >
+              <Route index element={<MemberDashboardPage />} />
+              <Route
+                path="browse"
+                element={
+                  <ProtectedRoute requiredRole="RENTER">
+                    <RenterBrowsePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="tools"
+                element={
+                  <ProtectedRoute requiredRole="OWNER">
+                    <OwnerToolsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="orders"
+                element={
+                  <ProtectedRoute requiredRoles={["OWNER", "RENTER"]}>
+                    <MemberOrdersPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="deliveries"
+                element={
+                  <ProtectedRoute requiredRole="DELIVERY_AGENT">
+                    <DeliveryJobsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="kyc"
+                element={
+                  <ProtectedRoute requiredRoles={["OWNER", "RENTER"]}>
+                    <KycPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="account" element={<AccountPage />} />
+            </Route>
 
             <Route
               element={
