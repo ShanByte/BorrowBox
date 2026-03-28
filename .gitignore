@@ -6,3 +6,8 @@ dist
 coverage
 logs
 *.tsbuildinfo
+*.tmp
+tmp_*
+node_modules/
+dist/
+build/
