@@ -41,6 +41,7 @@ export const loginLimiter = rateLimit({
   max: 5,
   standardHeaders: true,
   legacyHeaders: false,
+  passOnStoreError: true,
   store: loginStore,
   message: { message: "Too many login attempts. Try again later." }
 });
@@ -50,6 +51,7 @@ export const otpLimiter = rateLimit({
   max: 3,
   standardHeaders: true,
   legacyHeaders: false,
+  passOnStoreError: true,
   store: otpStore,
   message: { message: "Too many OTP requests. Try again later." }
 });
@@ -59,6 +61,7 @@ export const globalLimiter = rateLimit({
   max: 100,
   standardHeaders: true,
   legacyHeaders: false,
+  passOnStoreError: true,
   store: globalStore,
   message: { message: "Too many requests. Slow down." },
   keyGenerator: getGlobalRateLimitKey

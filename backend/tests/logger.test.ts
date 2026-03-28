@@ -44,7 +44,7 @@ describe("scrubSensitive", () => {
   });
 
   it("forwards JSON and plain-text messages through the winston stream", () => {
-    const httpSpy = jest.spyOn(logger, "http").mockImplementation(() => logger);
+    const infoSpy = jest.spyOn(logger, "info").mockImplementation(() => logger);
 
     winstonStream.write(
       JSON.stringify({
@@ -55,8 +55,8 @@ describe("scrubSensitive", () => {
     );
     winstonStream.write("plain request log");
 
-    expect(httpSpy).toHaveBeenCalledTimes(2);
-    expect(httpSpy).toHaveBeenNthCalledWith(
+    expect(infoSpy).toHaveBeenCalledTimes(2);
+    expect(infoSpy).toHaveBeenNthCalledWith(
       1,
       "HTTP request",
       expect.objectContaining({
@@ -64,7 +64,7 @@ describe("scrubSensitive", () => {
         status: 200
       })
     );
-    expect(httpSpy).toHaveBeenNthCalledWith(
+    expect(infoSpy).toHaveBeenNthCalledWith(
       2,
       "HTTP request",
       expect.objectContaining({
@@ -72,7 +72,7 @@ describe("scrubSensitive", () => {
       })
     );
 
-    httpSpy.mockRestore();
+    infoSpy.mockRestore();
   });
 
   it("logs structured errors without throwing", () => {

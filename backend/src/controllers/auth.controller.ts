@@ -120,6 +120,22 @@ function getTotpSetupKey(userId: string): string {
   return `totp:setup:${userId}`;
 }
 
+async function runRedisBestEffort<T>(
+  operation: () => Promise<T>,
+  fallback: T,
+  context: string
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    logger.warn("Redis unavailable during auth flow", {
+      context,
+      errorMessage: error instanceof Error ? error.message : String(error)
+    });
+    return fallback;
+  }
+}
+
 export async function register(req: Request, res: Response): Promise<void> {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -199,7 +215,11 @@ export async function login(req: Request, res: Response): Promise<void> {
   const totpCode = parsed.data.totpCode?.trim();
 
   const lockKey = `login:lock:${email}`;
-  const locked = await redis.get(lockKey);
+  const locked = await runRedisBestEffort(
+    () => redis.get(lockKey),
+    null,
+    "login-lock-read"
+  );
   if (locked) {
     res.status(429).json({ message: "Too many failed attempts. Try again later." });
     return;
@@ -231,17 +251,31 @@ export async function login(req: Request, res: Response): Promise<void> {
   const valid = await bcrypt.compare(password, user.passwordHash);
   if (!valid) {
     const failKey = `login:fail:${email}`;
-    const count = await redis.incr(failKey);
-    if (count === 1) await redis.expire(failKey, LOGIN_LOCK_MINUTES * 60);
+    const count = await runRedisBestEffort(
+      () => redis.incr(failKey),
+      0,
+      "login-fail-increment"
+    );
+    if (count === 1) {
+      await runRedisBestEffort(
+        () => redis.expire(failKey, LOGIN_LOCK_MINUTES * 60),
+        0,
+        "login-fail-expire"
+      );
+    }
     if (count >= LOGIN_MAX_ATTEMPTS) {
-      await redis.setex(lockKey, LOGIN_LOCK_MINUTES * 60, "1");
-      await redis.del(failKey);
+      await runRedisBestEffort(
+        () => redis.setex(lockKey, LOGIN_LOCK_MINUTES * 60, "1"),
+        "OK",
+        "login-lock-write"
+      );
+      await runRedisBestEffort(() => redis.del(failKey), 0, "login-fail-clear");
     }
     res.status(401).json({ message: "Invalid credentials" });
     return;
   }
 
-  await redis.del(`login:fail:${email}`);
+  await runRedisBestEffort(() => redis.del(`login:fail:${email}`), 0, "login-fail-reset");
 
   if (user.totpSecret) {
     if (!totpCode) {

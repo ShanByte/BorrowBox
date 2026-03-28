@@ -69,7 +69,7 @@ export async function getMetrics(_req: Request, res: Response): Promise<void> {
     rentalsCreatedYesterday,
     pendingKycCreatedToday,
     pendingKycCreatedYesterday
-  ] = await Promise.all([
+  ] = await prisma.$transaction([
     prisma.user.count({
       where: { deletedAt: null }
     }),
@@ -224,7 +224,7 @@ export async function getWeeklyRevenue(req: Request, res: Response): Promise<voi
 }
 
 export async function getSubscriptionSplit(_req: Request, res: Response): Promise<void> {
-  const [totalUsers, subscribers] = await Promise.all([
+  const [totalUsers, subscribers] = await prisma.$transaction([
     prisma.user.count({
       where: { deletedAt: null }
     }),
