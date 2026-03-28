@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import path from "path";
 
 import { initPaymentWebhookWorker, shutdownPaymentWebhookWorker } from "./jobs/payment-webhook.queue";
+import { getFrontendUrls } from "./utils/frontend-url";
 import { logError, logger } from "./utils/logger";
 import { initSocketServer } from "./utils/socket";
 
@@ -21,13 +22,6 @@ if (envResult.error && !isMissingEnvFile) {
 
 function isMissingOrPlaceholder(value: string | undefined): boolean {
   return !value || value === "REPLACE_ME";
-}
-
-function getFrontendUrls(): string[] {
-  return (process.env.FRONTEND_URL || "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
 }
 
 function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
@@ -76,7 +70,7 @@ async function bootstrap(): Promise<void> {
 
   logger.info("Backend server started", {
     port,
-    url: `http://localhost:${port}`
+    url: process.env.RENDER_EXTERNAL_URL ?? `http://localhost:${port}`
   });
 
   initSocketServer(server);

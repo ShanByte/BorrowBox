@@ -13,6 +13,7 @@ import {
 import { sendPasswordResetEmail } from "../utils/mail";
 import { logError, logger } from "../utils/logger";
 import { generateOtp, storeOtp, verifyOtp, clearOtp, hashOtp } from "../utils/otp";
+import { getPrimaryFrontendUrl } from "../utils/frontend-url";
 import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis";
 import { sendOtpSms } from "../utils/sms";
@@ -640,7 +641,7 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
     );
     const tokenHash = hashOtp(token);
     await redis.setex(`reset:${tokenHash}`, 900, "1");
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
+    const frontendUrl = getPrimaryFrontendUrl();
     const link = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
     try {

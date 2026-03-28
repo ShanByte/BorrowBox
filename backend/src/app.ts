@@ -1,7 +1,9 @@
+import { existsSync } from "fs";
 import cors from "cors";
 import express from "express";
 import cookieParser from "cookie-parser";
 import morgan from "morgan";
+import path from "path";
 
 import { webhookHandler } from "./controllers/payment.controller";
 import { globalLimiter } from "./middleware/rateLimit";
@@ -9,14 +11,13 @@ import { sanitizeInput } from "./middleware/sanitize";
 import { securityMiddleware } from "./middleware/security";
 import healthRoutes from "./routes/health.routes";
 import routes from "./routes";
+import { getFrontendUrls } from "./utils/frontend-url";
 import { attachRequestId, winstonStream } from "./utils/logger";
 import { handleControllerError } from "./utils/service-error";
 
 const app = express();
-const allowedFrontendOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
-  .split(",")
-  .map((value) => value.trim().replace(/\/+$/, ""))
-  .filter((value) => value.length > 0);
+const allowedFrontendOrigins = getFrontendUrls();
+const frontendDistPath = path.resolve(__dirname, "../../frontend/dist");
 
 app.disable("x-powered-by");
 
@@ -64,6 +65,28 @@ app.use(express.json({ limit: "10mb" }));
 app.use(sanitizeInput);
 app.use(globalLimiter);
 app.use("/api", routes);
+
+if (existsSync(frontendDistPath)) {
+  app.use(express.static(frontendDistPath, { index: false }));
+  app.use((req, res, next) => {
+    if (!["GET", "HEAD"].includes(req.method)) {
+      next();
+      return;
+    }
+
+    if (
+      req.path.startsWith("/api") ||
+      req.path.startsWith("/health") ||
+      req.path.startsWith("/socket.io") ||
+      path.extname(req.path).length > 0
+    ) {
+      next();
+      return;
+    }
+
+    res.sendFile(path.join(frontendDistPath, "index.html"));
+  });
+}
 
 app.use((_req, res) => {
   res.status(404).json({ message: "Not Found" });

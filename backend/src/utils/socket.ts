@@ -2,6 +2,7 @@ import type { Server as HttpServer } from "http";
 
 import { Server } from "socket.io";
 
+import { getFrontendUrls } from "./frontend-url";
 import { verifyAccessToken } from "./jwt";
 import { prisma } from "./prisma";
 
@@ -12,10 +13,6 @@ type SocketUser = {
   email: string;
   roles: string[];
 };
-
-function getAllowedOrigin(): string {
-  return (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
-}
 
 function getCookieValue(cookieHeader: string | undefined, name: string): string | null {
   if (!cookieHeader) {
@@ -39,7 +36,7 @@ export function initSocketServer(server: HttpServer): Server {
 
   io = new Server(server, {
     cors: {
-      origin: getAllowedOrigin(),
+      origin: getFrontendUrls(),
       credentials: true
     }
   });
