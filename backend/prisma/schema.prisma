@@ -1,0 +1,428 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ─────────────────────────────────────────────────────────────────
+enum Role {
+  ADMIN
+  OWNER
+  RENTER
+  DELIVERY_AGENT
+}
+
+enum KycStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum KycDocType {
+  AADHAAR
+  PAN
+  DRIVING_LICENSE
+  PASSPORT
+}
+
+enum ToolCondition {
+  NEW
+  GOOD
+  FAIR
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum PaymentType {
+  ADVANCE
+  DEPOSIT
+  PENALTY
+  REFUND
+  SUBSCRIPTION
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum DeliveryStatus {
+  UNASSIGNED
+  ASSIGNED
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  RETURN_PICKED
+  RETURNED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum NotificationType {
+  KYC
+  BOOKING
+  PAYMENT
+  DELIVERY
+  SYSTEM
+}
+
+enum ReviewType {
+  RENTER_TO_OWNER
+  OWNER_TO_RENTER
+  TOOL_REVIEW
+}
+
+enum OtpPurpose {
+  LOGIN
+  VERIFY_PHONE
+  RESET_PASSWORD
+}
+
+// ─── Models ─────────────────────────────────────────────────────────────────
+model User {
+  id                 String    @id @default(uuid())
+  email              String    @unique
+  phone              String    @unique
+  passwordHash       String
+  name               String
+  avatarUrl          String?
+  isEmailVerified    Boolean   @default(false)
+  isPhoneVerified    Boolean   @default(false)
+  isFrozen           Boolean   @default(false)
+  totpSecret         String?
+  razorpayCustomerId String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  roles                  UserRole[]
+  kycDocuments           KycDocument[]
+  toolsOwned             Tool[]
+  ordersAsRenter         Order[]         @relation("RenterOrders")
+  ordersAsOwner          Order[]         @relation("OwnerOrders")
+  payments               Payment[]
+  deliveryJobsAsAgent    DeliveryJob[]
+  subscription           Subscription?
+  reviewsGiven           Review[]        @relation("Reviewer")
+  reviewsReceived        Review[]        @relation("Reviewee")
+  notifications          Notification[]
+  refreshTokens          RefreshToken[]
+  auditLogsActed         AuditLog[]
+  kycReviewedBy          KycDocument[]   @relation("KycReviewer")
+  platformSettingsUpdated PlatformSetting[] @relation("PlatformSettingUpdatedBy")
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  role      Role
+  isActive  Boolean  @default(true)
+  grantedAt DateTime @default(now())
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  family    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model KycDocument {
+  id               String     @id @default(uuid())
+  userId           String
+  docType          KycDocType
+  docNumberEncrypted String?
+  frontUrl         String
+  backUrl          String?
+  selfieUrl        String?
+  status           KycStatus  @default(PENDING)
+  reviewedById     String?
+  reviewedAt       DateTime?
+  rejectionReason  String?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  user      User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("KycReviewer", fields: [reviewedById], references: [id])
+}
+
+model ToolCategory {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  iconUrl     String?
+  description String?
+  isActive    Boolean  @default(true)
+
+  tools Tool[]
+}
+
+model Tool {
+  id               String         @id @default(uuid())
+  ownerId          String
+  categoryId       String
+  name             String
+  description      String?
+  modelNumber      String?
+  sizeDescription  String?
+  weightKg         Decimal?
+  qualityRating    Int?
+  condition        ToolCondition  @default(GOOD)
+  priceHourly      Decimal?
+  priceDaily       Decimal
+  securityDeposit  Decimal
+  addressText      String
+  city             String
+  pincode          String
+  latitude         Decimal
+  longitude        Decimal
+  isAvailable      Boolean        @default(true)
+  approvalStatus   ApprovalStatus @default(PENDING)
+  rejectionReason  String?
+  isFeatured       Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+
+  owner       User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  category    ToolCategory           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images      ToolImage[]
+  availabilityBlocks ToolAvailabilityBlock[]
+  orders      Order[]
+  reviews     Review[]
+
+  @@index([approvalStatus, deletedAt, isAvailable])
+  @@index([city])
+  @@index([latitude, longitude])
+}
+
+model ToolImage {
+  id         String   @id @default(uuid())
+  toolId     String
+  url        String
+  isPrimary  Boolean  @default(false)
+  orderIndex Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  tool Tool @relation(fields: [toolId], references: [id], onDelete: Cascade)
+}
+
+model ToolAvailabilityBlock {
+  id        String   @id @default(uuid())
+  toolId    String
+  startDate DateTime
+  endDate   DateTime
+  reason    String?
+
+  tool Tool @relation(fields: [toolId], references: [id], onDelete: Cascade)
+
+  @@index([toolId, startDate, endDate])
+}
+
+model Order {
+  id                  String      @id @default(uuid())
+  renterId            String
+  ownerId             String
+  toolId              String
+  quantity            Int         @default(1)
+  startDatetime       DateTime
+  endDatetime         DateTime
+  actualReturnDatetime DateTime?
+  deliveryAddress     String
+  deliveryLat         Decimal
+  deliveryLng         Decimal
+  toolPrice           Decimal
+  deliveryCharge      Decimal
+  platformFeeRenter   Decimal
+  platformFeeOwner    Decimal
+  securityDeposit     Decimal
+  penaltyAmount       Decimal     @default(0)
+  totalAmount         Decimal
+  status              OrderStatus @default(PENDING)
+  cancellationReason  String?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  renter       User         @relation("RenterOrders", fields: [renterId], references: [id], onDelete: Restrict)
+  owner        User         @relation("OwnerOrders", fields: [ownerId], references: [id], onDelete: Restrict)
+  tool         Tool         @relation(fields: [toolId], references: [id], onDelete: Restrict)
+  payments     Payment[]
+  deliveryJob  DeliveryJob?
+  reviews      Review[]
+
+  @@index([status])
+  @@index([renterId])
+  @@index([ownerId])
+}
+
+model Payment {
+  id                 String        @id @default(uuid())
+  orderId            String?
+  userId             String
+  type               PaymentType
+  amount             Decimal
+  currency           String        @default("INR")
+  razorpayOrderId    String?
+  razorpayPaymentId  String?
+  razorpaySignature  String?
+  status             PaymentStatus @default(PENDING)
+  gatewayResponse    Json?
+  refundedAmount     Decimal       @default(0)
+  refundReason       String?
+  initiatedAt        DateTime      @default(now())
+  completedAt        DateTime?
+  createdAt          DateTime      @default(now())
+
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  user  User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@index([userId])
+}
+
+model DeliveryJob {
+  id                    String         @id @default(uuid())
+  orderId               String         @unique
+  agentId               String?
+  pickupAddress         String
+  pickupLat             Decimal
+  pickupLng             Decimal
+  dropoffAddress        String
+  dropoffLat            Decimal
+  dropoffLng            Decimal
+  distanceKm            Decimal
+  charge                Decimal
+  status                DeliveryStatus @default(UNASSIGNED)
+  assignedAt            DateTime?
+  pickedAt              DateTime?
+  deliveredAt           DateTime?
+  returnedAt            DateTime?
+  proofVideoPickupUrl   String?
+  proofVideoDeliveryUrl String?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  agent User? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+}
+
+model Subscription {
+  id                     String             @id @default(uuid())
+  userId                 String             @unique
+  planName               String
+  price                  Decimal
+  currency               String             @default("INR")
+  razorpaySubscriptionId String?
+  startsAt               DateTime
+  expiresAt              DateTime
+  status                 SubscriptionStatus @default(ACTIVE)
+  autoRenew              Boolean            @default(true)
+  cancelledAt            DateTime?
+  createdAt              DateTime           @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id         String     @id @default(uuid())
+  orderId    String
+  reviewerId String
+  revieweeId String
+  toolId     String?
+  rating     Int
+  comment    String?
+  reviewType ReviewType
+  createdAt  DateTime   @default(now())
+
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reviewer User @relation("Reviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewee User @relation("Reviewee", fields: [revieweeId], references: [id], onDelete: Cascade)
+  tool    Tool? @relation(fields: [toolId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, reviewerId, reviewType])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  title     String
+  body      String
+  type      NotificationType
+  isRead    Boolean          @default(false)
+  metadata  Json?
+  sentVia   String[]
+  createdAt DateTime         @default(now())
+  readAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  actorId      String
+  action       String
+  resourceType String
+  resourceId   String
+  oldValue     Json?
+  newValue     Json?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([actorId])
+  @@index([resourceType, resourceId])
+}
+
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation("PlatformSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+model OtpRecord {
+  id        String     @id @default(uuid())
+  phone     String
+  otpHash   String
+  purpose   OtpPurpose
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int        @default(0)
+  createdAt DateTime   @default(now())
+
+  @@index([phone, purpose])
+}

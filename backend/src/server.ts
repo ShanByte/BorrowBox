@@ -1,0 +1,78 @@
+import dotenv from "dotenv";
+import path from "path";
+
+import { initPaymentWebhookWorker, shutdownPaymentWebhookWorker } from "./jobs/payment-webhook.queue";
+import { logError, logger } from "./utils/logger";
+import { initSocketServer } from "./utils/socket";
+
+const envPath = path.resolve(process.cwd(), ".env");
+const envResult = dotenv.config({ path: envPath });
+
+const isMissingEnvFile =
+  envResult.error &&
+  typeof envResult.error === "object" &&
+  "code" in envResult.error &&
+  envResult.error.code === "ENOENT";
+
+if (envResult.error && !isMissingEnvFile) {
+  throw new Error(`Failed to load .env from ${envPath}`);
+}
+
+function isMissingOrPlaceholder(value: string | undefined): boolean {
+  return !value || value === "REPLACE_ME";
+}
+
+function getFrontendUrls(): string[] {
+  return (process.env.FRONTEND_URL || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+}
+
+async function bootstrap(): Promise<void> {
+  const requiredEnvVars = ["DATABASE_URL", "JWT_SECRET", "JWT_REFRESH_SECRET"] as const;
+  for (const envName of requiredEnvVars) {
+    if (isMissingOrPlaceholder(process.env[envName])) {
+      throw new Error(`${envName} is not configured`);
+    }
+  }
+
+  for (const frontendUrl of getFrontendUrls()) {
+    try {
+      new URL(frontendUrl);
+    } catch {
+      throw new Error("FRONTEND_URL must contain valid comma-separated URL values");
+    }
+  }
+
+  const { default: app } = await import("./app");
+  const port = Number(process.env.PORT || 3000);
+
+  const server = app.listen(port, () => {
+    logger.info("Backend server started", {
+      port,
+      url: `http://localhost:${port}`
+    });
+  });
+  initSocketServer(server);
+  initPaymentWebhookWorker();
+
+  const shutdown = () => {
+    server.close(async () => {
+      try {
+        await shutdownPaymentWebhookWorker();
+      } catch (error) {
+        logError("Failed to stop background workers cleanly", error);
+      }
+      process.exit(0);
+    });
+  };
+
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+}
+
+bootstrap().catch((error: unknown) => {
+  logError("Failed to start server", error);
+  process.exit(1);
+});

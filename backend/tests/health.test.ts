@@ -1,0 +1,53 @@
+jest.mock("../src/utils/prisma", () => ({
+  prisma: {
+    $queryRaw: jest.fn().mockResolvedValue([{ result: 1 }]),
+    $disconnect: jest.fn().mockResolvedValue(undefined)
+  }
+}));
+
+jest.mock("../src/utils/redis", () => ({
+  redis: {
+    ping: jest.fn().mockResolvedValue("PONG"),
+    quit: jest.fn().mockResolvedValue("OK")
+  }
+}));
+
+import express from "express";
+import request from "supertest";
+
+import healthRoutes from "../src/routes/health.routes";
+import { prisma } from "../src/utils/prisma";
+import { redis } from "../src/utils/redis";
+
+describe("health route", () => {
+  const app = express();
+
+  beforeAll(() => {
+    app.use("/health", healthRoutes);
+  });
+
+  it("returns healthy status when db and redis respond", async () => {
+    const response = await request(app).get("/health");
+
+    expect(response.status).toBe(200);
+    expect(response.body.status).toBe("ok");
+    expect(response.body.db).toBe("ok");
+    expect(response.body.redis).toBe("ok");
+    expect(typeof response.body.timestamp).toBe("string");
+  });
+
+  it("returns degraded status when a dependency check fails", async () => {
+    const dbMock = prisma.$queryRaw as jest.Mock;
+    const redisMock = redis.ping as jest.Mock;
+
+    dbMock.mockRejectedValueOnce(new Error("db unavailable"));
+    redisMock.mockResolvedValueOnce("PONG");
+
+    const response = await request(app).get("/health");
+
+    expect(response.status).toBe(503);
+    expect(response.body.status).toBe("degraded");
+    expect(response.body.db).toBe("error");
+    expect(response.body.redis).toBe("ok");
+  });
+});

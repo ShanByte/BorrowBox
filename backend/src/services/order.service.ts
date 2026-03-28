@@ -1,0 +1,993 @@
+import { DeliveryStatus, OrderStatus, Prisma, SubscriptionStatus } from "@prisma/client";
+import { z } from "zod";
+
+import { getEffectivePlatformSettings } from "../utils/platform-settings";
+import { prisma } from "../utils/prisma";
+import { ServiceError } from "../utils/service-error";
+
+const ORDER_BLOCK_REASON_PREFIX = "ORDER:";
+
+type Actor = {
+  id: string;
+  roles: string[];
+};
+
+type ParsedDateRange = {
+  start: Date;
+  end: Date;
+};
+
+const createOrderSchema = z
+  .object({
+    toolId: z.string().uuid(),
+    startDatetime: z.coerce.date(),
+    endDatetime: z.coerce.date(),
+    quantity: z.coerce.number().int().positive().max(20).default(1),
+    deliveryAddress: z.string().trim().min(5).max(300),
+    deliveryLat: z.coerce.number().min(-90).max(90),
+    deliveryLng: z.coerce.number().min(-180).max(180)
+  })
+  .superRefine((value, ctx) => {
+    if (value.endDatetime <= value.startDatetime) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDatetime"],
+        message: "endDatetime must be after startDatetime."
+      });
+    }
+  });
+
+function parseDateRangeInput(value: unknown): ParsedDateRange | unknown {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+
+  const tryBuildRange = (startValue: unknown, endValue: unknown): ParsedDateRange | undefined => {
+    const start = new Date(String(startValue));
+    const end = new Date(String(endValue));
+
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return undefined;
+    }
+
+    return { start, end };
+  };
+
+  if (Array.isArray(value) && value.length === 2) {
+    return tryBuildRange(value[0], value[1]);
+  }
+
+  if (typeof value === "object") {
+    const range = value as Record<string, unknown>;
+    return (
+      tryBuildRange(range.start, range.end) ??
+      tryBuildRange(range.from, range.to)
+    );
+  }
+
+  if (typeof value === "string") {
+    const separators = ["|", ",", "..", " to "];
+
+    for (const separator of separators) {
+      if (!value.includes(separator)) {
+        continue;
+      }
+
+      const [start, end] = value.split(separator).map((part) => part.trim());
+
+      if (start && end) {
+        const parsed = tryBuildRange(start, end);
+        if (parsed) {
+          return parsed;
+        }
+      }
+    }
+  }
+
+  return value;
+}
+
+const listOrdersSchema = z
+  .object({
+    status: z.nativeEnum(OrderStatus).optional(),
+    statuses: z.preprocess((value) => {
+      if (value === undefined || value === null || value === "") {
+        return undefined;
+      }
+
+      const values = Array.isArray(value) ? value : String(value).split(",");
+      return values.map((item) => String(item).trim()).filter(Boolean);
+    }, z.array(z.nativeEnum(OrderStatus)).optional()),
+    dateRange: z.preprocess(
+      parseDateRangeInput,
+      z
+        .object({
+          start: z.date(),
+          end: z.date()
+        })
+        .optional()
+    ),
+    dateFrom: z.coerce.date().optional(),
+    dateTo: z.coerce.date().optional(),
+    renterId: z.string().uuid().optional(),
+    ownerId: z.string().uuid().optional(),
+    renterSearch: z.string().trim().min(1).optional(),
+    toolSearch: z.string().trim().min(1).optional(),
+    scope: z.enum(["owner", "renter", "all"]).optional(),
+    page: z.coerce.number().int().positive().default(1),
+    limit: z.coerce.number().int().positive().max(100).default(20)
+  })
+  .superRefine((value, ctx) => {
+    if ((value.dateFrom && !value.dateTo) || (!value.dateFrom && value.dateTo)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["dateFrom"],
+        message: "dateFrom and dateTo must be provided together."
+      });
+    }
+
+    if (value.dateFrom && value.dateTo && value.dateTo < value.dateFrom) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["dateTo"],
+        message: "dateTo must be on or after dateFrom."
+      });
+    }
+
+    if (value.dateRange && value.dateRange.end < value.dateRange.start) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["dateRange"],
+        message: "dateRange end must be on or after dateRange start."
+      });
+    }
+
+    if (
+      value.dateRange &&
+      value.dateFrom &&
+      value.dateTo &&
+      (value.dateRange.start.getTime() !== value.dateFrom.getTime() ||
+        value.dateRange.end.getTime() !== value.dateTo.getTime())
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["dateRange"],
+        message: "dateRange conflicts with dateFrom/dateTo."
+      });
+    }
+  });
+
+const cancelOrderSchema = z.object({
+  reason: z.string().trim().min(5).max(500)
+});
+
+const disputeResolutionSchema = z.object({
+  resolution: z.enum(["RENTER", "OWNER"]),
+  notes: z.string().trim().min(1).max(1000)
+});
+
+function toNumber(value: Prisma.Decimal | number | null | undefined): number {
+  if (value === null || value === undefined) {
+    return 0;
+  }
+
+  return Number(value);
+}
+
+function roundCurrency(value: number): number {
+  return Number(value.toFixed(2));
+}
+
+function haversineKm(
+  latitudeA: number,
+  longitudeA: number,
+  latitudeB: number,
+  longitudeB: number
+): number {
+  const earthRadiusKm = 6371;
+  const toRadians = (value: number) => (value * Math.PI) / 180;
+  const deltaLat = toRadians(latitudeB - latitudeA);
+  const deltaLng = toRadians(longitudeB - longitudeA);
+  const latA = toRadians(latitudeA);
+  const latB = toRadians(latitudeB);
+
+  const a =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(latA) * Math.cos(latB) * Math.sin(deltaLng / 2) ** 2;
+
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getDeliveryCharge(
+  distanceKm: number,
+  settings: {
+    deliveryBaseCharge: number;
+    deliveryBaseDistanceKm: number;
+    deliveryPerKmRate: number;
+  }
+): number {
+  if (distanceKm <= settings.deliveryBaseDistanceKm) {
+    return settings.deliveryBaseCharge;
+  }
+
+  return roundCurrency(
+    settings.deliveryBaseCharge +
+      (distanceKm - settings.deliveryBaseDistanceKm) * settings.deliveryPerKmRate
+  );
+}
+
+function getOrderBlockReason(orderId: string): string {
+  return `${ORDER_BLOCK_REASON_PREFIX}${orderId}`;
+}
+
+function ensureHasRole(actor: Actor, ...roles: string[]): void {
+  if (!roles.some((role) => actor.roles.includes(role))) {
+    throw new ServiceError(403, "Forbidden");
+  }
+}
+
+function buildOrderAccessWhere(actor: Actor, scope?: "owner" | "renter" | "all") {
+  const isAdmin = actor.roles.includes("ADMIN");
+  const isOwner = actor.roles.includes("OWNER");
+  const isRenter = actor.roles.includes("RENTER");
+
+  if (isAdmin) {
+    return {};
+  }
+
+  if ((scope === "owner" || (!scope && isOwner && !isRenter)) && isOwner) {
+    return { ownerId: actor.id };
+  }
+
+  if ((scope === "renter" || (!scope && isRenter && !isOwner)) && isRenter) {
+    return { renterId: actor.id };
+  }
+
+  if (isOwner && isRenter) {
+    return {
+      OR: [{ ownerId: actor.id }, { renterId: actor.id }]
+    };
+  }
+
+  if (isOwner) {
+    return { ownerId: actor.id };
+  }
+
+  if (isRenter) {
+    return { renterId: actor.id };
+  }
+
+  throw new ServiceError(403, "Forbidden");
+}
+
+function canAccessOrder(order: { ownerId: string; renterId: string }, actor: Actor): boolean {
+  if (actor.roles.includes("ADMIN")) {
+    return true;
+  }
+
+  return order.ownerId === actor.id || order.renterId === actor.id;
+}
+
+function buildTimeline(order: {
+  status: OrderStatus;
+  createdAt: Date;
+  updatedAt: Date;
+  actualReturnDatetime: Date | null;
+  deliveryJob: {
+    createdAt: Date;
+    assignedAt: Date | null;
+    pickedAt: Date | null;
+    deliveredAt: Date | null;
+    returnedAt: Date | null;
+  } | null;
+  payments: Array<{
+    id: string;
+    type: string;
+    status: string;
+    createdAt: Date;
+    completedAt: Date | null;
+  }>;
+}) {
+  const events: Array<{ label: string; at: string; type: string }> = [
+    {
+      label: "Order created",
+      at: order.createdAt.toISOString(),
+      type: "ORDER_CREATED"
+    }
+  ];
+
+  if (order.deliveryJob) {
+    events.push({
+      label: "Order confirmed",
+      at: order.deliveryJob.createdAt.toISOString(),
+      type: "ORDER_CONFIRMED"
+    });
+
+    if (order.deliveryJob.assignedAt) {
+      events.push({
+        label: "Delivery assigned",
+        at: order.deliveryJob.assignedAt.toISOString(),
+        type: "DELIVERY_ASSIGNED"
+      });
+    }
+
+    if (order.deliveryJob.pickedAt) {
+      events.push({
+        label: "Item picked up",
+        at: order.deliveryJob.pickedAt.toISOString(),
+        type: "DELIVERY_PICKED_UP"
+      });
+    }
+
+    if (order.deliveryJob.deliveredAt) {
+      events.push({
+        label: "Item delivered",
+        at: order.deliveryJob.deliveredAt.toISOString(),
+        type: "DELIVERY_DELIVERED"
+      });
+    }
+
+    if (order.deliveryJob.returnedAt) {
+      events.push({
+        label: "Item returned",
+        at: order.deliveryJob.returnedAt.toISOString(),
+        type: "DELIVERY_RETURNED"
+      });
+    }
+  }
+
+  order.payments.forEach((payment) => {
+    events.push({
+      label: `${payment.type} payment ${payment.status.toLowerCase()}`,
+      at: (payment.completedAt ?? payment.createdAt).toISOString(),
+      type: "PAYMENT"
+    });
+  });
+
+  if (order.status === OrderStatus.CANCELLED) {
+    events.push({
+      label: "Order cancelled",
+      at: order.updatedAt.toISOString(),
+      type: "ORDER_CANCELLED"
+    });
+  }
+
+  if (order.status === OrderStatus.DISPUTED) {
+    events.push({
+      label: "Order disputed",
+      at: order.updatedAt.toISOString(),
+      type: "ORDER_DISPUTED"
+    });
+  }
+
+  if (order.status === OrderStatus.COMPLETED) {
+    events.push({
+      label: "Order completed",
+      at: (order.actualReturnDatetime ?? order.updatedAt).toISOString(),
+      type: "ORDER_COMPLETED"
+    });
+  }
+
+  return events.sort((left, right) => left.at.localeCompare(right.at));
+}
+
+export async function createOrder(actor: Actor, payload: unknown) {
+  ensureHasRole(actor, "RENTER");
+
+  const input = createOrderSchema.parse(payload);
+  const settings = await getEffectivePlatformSettings();
+
+  return prisma.$transaction(
+    async (tx) => {
+      const tool = await tx.tool.findFirst({
+        where: {
+          id: input.toolId,
+          approvalStatus: "APPROVED",
+          deletedAt: null,
+          isAvailable: true
+        },
+        select: {
+          id: true,
+          ownerId: true,
+          name: true,
+          priceHourly: true,
+          priceDaily: true,
+          securityDeposit: true,
+          latitude: true,
+          longitude: true
+        }
+      });
+
+      if (!tool) {
+        throw new ServiceError(404, "Tool not found or unavailable.");
+      }
+
+      if (tool.ownerId === actor.id) {
+        throw new ServiceError(400, "Owners cannot rent their own tool.");
+      }
+
+      const [kyc, subscription] = await Promise.all([
+        tx.kycDocument.findFirst({
+          where: {
+            userId: actor.id,
+            status: "APPROVED"
+          },
+          select: {
+            id: true
+          }
+        }),
+        tx.subscription.findFirst({
+          where: {
+            userId: actor.id,
+            status: SubscriptionStatus.ACTIVE,
+            expiresAt: {
+              gte: new Date()
+            }
+          },
+          select: {
+            id: true
+          }
+        })
+      ]);
+
+      if (settings.kycRequired && !kyc) {
+        throw new ServiceError(403, "Verified KYC is required before placing an order.");
+      }
+
+      await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`SELECT id FROM "Tool" WHERE id = ${tool.id} FOR UPDATE`
+      );
+
+      const overlappingBlocks = await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`
+          SELECT id
+          FROM "ToolAvailabilityBlock"
+          WHERE "toolId" = ${tool.id}
+            AND "startDate" < ${input.endDatetime}
+            AND "endDate" > ${input.startDatetime}
+          FOR UPDATE
+        `
+      );
+
+      if (overlappingBlocks.length > 0) {
+        throw new ServiceError(409, "Tool is not available for the selected dates.");
+      }
+
+      const durationHours = (input.endDatetime.getTime() - input.startDatetime.getTime()) / 3600000;
+      const rentalDays = Math.ceil(durationHours / 24);
+      const baseToolPrice =
+        durationHours >= 24
+          ? rentalDays * toNumber(tool.priceDaily)
+          : tool.priceHourly !== null
+            ? durationHours * toNumber(tool.priceHourly)
+            : toNumber(tool.priceDaily);
+      const toolPrice = roundCurrency(baseToolPrice * input.quantity);
+      const distanceKm = roundCurrency(
+        haversineKm(
+          toNumber(tool.latitude),
+          toNumber(tool.longitude),
+          input.deliveryLat,
+          input.deliveryLng
+        )
+      );
+      const deliveryCharge = getDeliveryCharge(distanceKm, settings);
+      const platformFeeRenter = subscription
+        ? 0
+        : roundCurrency(toolPrice * (settings.platformFeeRenter / 100));
+      const platformFeeOwner = roundCurrency(toolPrice * (settings.platformFeeOwner / 100));
+      const securityDeposit = roundCurrency(toNumber(tool.securityDeposit) * input.quantity);
+      const totalAmount = roundCurrency(
+        toolPrice + deliveryCharge + platformFeeRenter + securityDeposit
+      );
+
+      const order = await tx.order.create({
+        data: {
+          renterId: actor.id,
+          ownerId: tool.ownerId,
+          toolId: tool.id,
+          quantity: input.quantity,
+          startDatetime: input.startDatetime,
+          endDatetime: input.endDatetime,
+          deliveryAddress: input.deliveryAddress,
+          deliveryLat: input.deliveryLat,
+          deliveryLng: input.deliveryLng,
+          toolPrice,
+          deliveryCharge,
+          platformFeeRenter,
+          platformFeeOwner,
+          securityDeposit,
+          totalAmount,
+          status: OrderStatus.PENDING
+        },
+        include: {
+          tool: {
+            select: {
+              id: true,
+              name: true
+            }
+          }
+        }
+      });
+
+      await tx.toolAvailabilityBlock.create({
+        data: {
+          toolId: tool.id,
+          startDate: input.startDatetime,
+          endDate: input.endDatetime,
+          reason: getOrderBlockReason(order.id)
+        }
+      });
+
+      return {
+        id: order.id,
+        status: order.status,
+        quantity: order.quantity,
+        tool: order.tool,
+        startDatetime: order.startDatetime.toISOString(),
+        endDatetime: order.endDatetime.toISOString(),
+        deliveryAddress: order.deliveryAddress,
+        priceBreakdown: {
+          toolPrice,
+          deliveryCharge,
+          platformFeeRenter,
+          platformFeeOwner,
+          securityDeposit,
+          totalAmount,
+          distanceKm,
+          subscriberDiscountApplied: Boolean(subscription)
+        },
+        createdAt: order.createdAt.toISOString()
+      };
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable
+    }
+  );
+}
+
+export async function listOrders(actor: Actor, query: unknown) {
+  const input = listOrdersSchema.parse(query);
+  const accessWhere = buildOrderAccessWhere(actor, input.scope);
+  const isAdmin = actor.roles.includes("ADMIN");
+  const orderDateFrom = input.dateRange?.start ?? input.dateFrom;
+  const orderDateTo = input.dateRange?.end ?? input.dateTo;
+  const statusFilter =
+    input.statuses && input.statuses.length > 0 ? input.statuses : input.status ? [input.status] : [];
+
+  const where: Prisma.OrderWhereInput = {
+    ...accessWhere,
+    ...(statusFilter.length > 0
+      ? {
+          status: {
+            in: statusFilter
+          }
+        }
+      : {}),
+    ...(orderDateFrom && orderDateTo
+      ? {
+          createdAt: {
+            gte: orderDateFrom,
+            lte: orderDateTo
+          }
+        }
+      : {}),
+    ...(isAdmin && input.renterId ? { renterId: input.renterId } : {}),
+    ...(isAdmin && input.ownerId ? { ownerId: input.ownerId } : {}),
+    ...(isAdmin && input.renterSearch
+      ? {
+          renter: {
+            name: {
+              contains: input.renterSearch,
+              mode: "insensitive"
+            }
+          }
+        }
+      : {}),
+    ...(input.toolSearch
+      ? {
+          tool: {
+            name: {
+              contains: input.toolSearch,
+              mode: "insensitive"
+            }
+          }
+        }
+      : {})
+  };
+
+  const [total, orders] = await Promise.all([
+    prisma.order.count({ where }),
+    prisma.order.findMany({
+      where,
+      orderBy: {
+        createdAt: "desc"
+      },
+      skip: (input.page - 1) * input.limit,
+      take: input.limit,
+      include: {
+        tool: {
+          select: {
+            id: true,
+            name: true,
+            images: {
+              orderBy: [{ isPrimary: "desc" }, { orderIndex: "asc" }],
+              take: 1,
+              select: {
+                url: true
+              }
+            }
+          }
+        },
+        renter: {
+          select: {
+            id: true,
+            name: true
+          }
+        },
+        owner: {
+          select: {
+            id: true,
+            name: true
+          }
+        },
+        deliveryJob: {
+          select: {
+            status: true
+          }
+        }
+      }
+    })
+  ]);
+
+  return {
+    items: orders.map((order) => ({
+      id: order.id,
+      status: order.status,
+      quantity: order.quantity,
+      toolPrice: toNumber(order.toolPrice),
+      deliveryCharge: toNumber(order.deliveryCharge),
+      platformFeeRenter: toNumber(order.platformFeeRenter),
+      platformFeeOwner: toNumber(order.platformFeeOwner),
+      securityDeposit: toNumber(order.securityDeposit),
+      totalAmount: toNumber(order.totalAmount),
+      startDatetime: order.startDatetime.toISOString(),
+      endDatetime: order.endDatetime.toISOString(),
+      createdAt: order.createdAt.toISOString(),
+      tool: {
+        id: order.tool.id,
+        name: order.tool.name,
+        image: order.tool.images[0]?.url ?? null
+      },
+      renter: order.renter,
+      owner: order.owner,
+      deliveryStatus: order.deliveryJob?.status ?? DeliveryStatus.UNASSIGNED
+    })),
+    total,
+    page: input.page,
+    limit: input.limit,
+    totalPages: Math.max(Math.ceil(total / input.limit), 1)
+  };
+}
+
+export async function getOrderById(orderId: string, actor: Actor) {
+  const id = z.string().uuid().parse(orderId);
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: {
+      tool: {
+        include: {
+          images: {
+            orderBy: [{ isPrimary: "desc" }, { orderIndex: "asc" }]
+          }
+        }
+      },
+      renter: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true
+        }
+      },
+      owner: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true
+        }
+      },
+      payments: {
+        orderBy: {
+          createdAt: "asc"
+        }
+      },
+      deliveryJob: true
+    }
+  });
+
+  if (!order) {
+    throw new ServiceError(404, "Order not found.");
+  }
+
+  if (!canAccessOrder(order, actor)) {
+    throw new ServiceError(403, "Forbidden");
+  }
+
+  return {
+    id: order.id,
+    status: order.status,
+    quantity: order.quantity,
+    startDatetime: order.startDatetime.toISOString(),
+    endDatetime: order.endDatetime.toISOString(),
+    actualReturnDatetime: order.actualReturnDatetime?.toISOString() ?? null,
+    deliveryAddress: order.deliveryAddress,
+    deliveryLat: toNumber(order.deliveryLat),
+    deliveryLng: toNumber(order.deliveryLng),
+    toolPrice: toNumber(order.toolPrice),
+    deliveryCharge: toNumber(order.deliveryCharge),
+    platformFeeRenter: toNumber(order.platformFeeRenter),
+    platformFeeOwner: toNumber(order.platformFeeOwner),
+    securityDeposit: toNumber(order.securityDeposit),
+    penaltyAmount: toNumber(order.penaltyAmount),
+    totalAmount: toNumber(order.totalAmount),
+    cancellationReason: order.cancellationReason,
+    createdAt: order.createdAt.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
+    tool: {
+      id: order.tool.id,
+      name: order.tool.name,
+      description: order.tool.description,
+      city: order.tool.city,
+      images: order.tool.images.map((image) => ({
+        id: image.id,
+        url: image.url,
+        isPrimary: image.isPrimary,
+        orderIndex: image.orderIndex
+      }))
+    },
+    renter: order.renter,
+    owner: order.owner,
+    payments: order.payments.map((payment) => ({
+      id: payment.id,
+      type: payment.type,
+      status: payment.status,
+      amount: toNumber(payment.amount),
+      currency: payment.currency,
+      initiatedAt: payment.initiatedAt.toISOString(),
+      completedAt: payment.completedAt?.toISOString() ?? null,
+      createdAt: payment.createdAt.toISOString(),
+      refundedAmount: toNumber(payment.refundedAmount),
+      refundReason: payment.refundReason
+    })),
+    deliveryJob: order.deliveryJob
+      ? {
+          id: order.deliveryJob.id,
+          status: order.deliveryJob.status,
+          pickupAddress: order.deliveryJob.pickupAddress,
+          pickupLat: toNumber(order.deliveryJob.pickupLat),
+          pickupLng: toNumber(order.deliveryJob.pickupLng),
+          dropoffAddress: order.deliveryJob.dropoffAddress,
+          dropoffLat: toNumber(order.deliveryJob.dropoffLat),
+          dropoffLng: toNumber(order.deliveryJob.dropoffLng),
+          distanceKm: toNumber(order.deliveryJob.distanceKm),
+          charge: toNumber(order.deliveryJob.charge),
+          assignedAt: order.deliveryJob.assignedAt?.toISOString() ?? null,
+          pickedAt: order.deliveryJob.pickedAt?.toISOString() ?? null,
+          deliveredAt: order.deliveryJob.deliveredAt?.toISOString() ?? null,
+          returnedAt: order.deliveryJob.returnedAt?.toISOString() ?? null,
+          createdAt: order.deliveryJob.createdAt.toISOString(),
+          updatedAt: order.deliveryJob.updatedAt.toISOString()
+        }
+      : null,
+    timeline: buildTimeline(order)
+  };
+}
+
+export async function confirmOrder(orderId: string, actor: Actor) {
+  ensureHasRole(actor, "OWNER");
+
+  const id = z.string().uuid().parse(orderId);
+
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id },
+      include: {
+        tool: {
+          select: {
+            addressText: true,
+            latitude: true,
+            longitude: true
+          }
+        },
+        deliveryJob: {
+          select: {
+            id: true
+          }
+        }
+      }
+    });
+
+    if (!order) {
+      throw new ServiceError(404, "Order not found.");
+    }
+
+    if (order.ownerId !== actor.id) {
+      throw new ServiceError(403, "Forbidden");
+    }
+
+    const distanceKm = roundCurrency(
+      haversineKm(
+        toNumber(order.tool.latitude),
+        toNumber(order.tool.longitude),
+        toNumber(order.deliveryLat),
+        toNumber(order.deliveryLng)
+      )
+    );
+
+    if (
+      order.status !== OrderStatus.PENDING &&
+      order.status !== OrderStatus.CONFIRMED
+    ) {
+      throw new ServiceError(409, "Only pending or confirmed orders can be processed here.");
+    }
+
+    const updatedOrder =
+      order.status === OrderStatus.PENDING
+        ? await tx.order.update({
+            where: { id },
+            data: {
+              status: OrderStatus.CONFIRMED
+            }
+          })
+        : order;
+
+    if (!order.deliveryJob) {
+      await tx.deliveryJob.create({
+        data: {
+          orderId: order.id,
+          pickupAddress: order.tool.addressText,
+          pickupLat: order.tool.latitude,
+          pickupLng: order.tool.longitude,
+          dropoffAddress: order.deliveryAddress,
+          dropoffLat: order.deliveryLat,
+          dropoffLng: order.deliveryLng,
+          distanceKm,
+          charge: order.deliveryCharge,
+          status: DeliveryStatus.UNASSIGNED
+        }
+      });
+    }
+
+    return {
+      id: updatedOrder.id,
+      status: updatedOrder.status
+    };
+  });
+}
+
+export async function cancelOrder(orderId: string, actor: Actor, payload: unknown) {
+  const id = z.string().uuid().parse(orderId);
+  const { reason } = cancelOrderSchema.parse(payload);
+
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        ownerId: true,
+        renterId: true,
+        toolId: true,
+        startDatetime: true,
+        endDatetime: true,
+        status: true
+      }
+    });
+
+    if (!order) {
+      throw new ServiceError(404, "Order not found.");
+    }
+
+    const isParticipant = order.ownerId === actor.id || order.renterId === actor.id;
+    if (!isParticipant) {
+      throw new ServiceError(403, "Forbidden");
+    }
+
+    if (
+      order.status !== OrderStatus.PENDING &&
+      order.status !== OrderStatus.CONFIRMED
+    ) {
+      throw new ServiceError(409, "Only pending or confirmed orders can be cancelled.");
+    }
+
+    const updatedOrder = await tx.order.update({
+      where: { id },
+      data: {
+        status: OrderStatus.CANCELLED,
+        cancellationReason: reason
+      }
+    });
+
+    await tx.toolAvailabilityBlock.deleteMany({
+      where: {
+        toolId: order.toolId,
+        startDate: order.startDatetime,
+        endDate: order.endDatetime,
+        reason: getOrderBlockReason(order.id)
+      }
+    });
+
+    await tx.deliveryJob.deleteMany({
+      where: {
+        orderId: order.id
+      }
+    });
+
+    return {
+      id: updatedOrder.id,
+      status: updatedOrder.status,
+      cancellationReason: updatedOrder.cancellationReason
+    };
+  });
+}
+
+export async function resolveOrderDispute(
+  orderId: string,
+  actorId: string,
+  payload: unknown,
+  ipAddress?: string,
+  userAgent?: string
+) {
+  const id = z.string().uuid().parse(orderId);
+  const input = disputeResolutionSchema.parse(payload);
+
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true
+      }
+    });
+
+    if (!order) {
+      throw new ServiceError(404, "Order not found.");
+    }
+
+    if (order.status !== OrderStatus.DISPUTED) {
+      throw new ServiceError(409, "Only disputed orders can be resolved.");
+    }
+
+    const updatedOrder = await tx.order.update({
+      where: { id },
+      data: {
+        status: OrderStatus.COMPLETED
+      }
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        action: "ORDER_DISPUTE_RESOLVED",
+        resourceType: "ORDER",
+        resourceId: id,
+        oldValue: {
+          status: order.status
+        },
+        newValue: {
+          status: updatedOrder.status,
+          resolution: input.resolution,
+          notes: input.notes
+        },
+        ipAddress,
+        userAgent
+      }
+    });
+
+    return {
+      id: updatedOrder.id,
+      status: updatedOrder.status,
+      resolution: input.resolution
+    };
+  });
+}

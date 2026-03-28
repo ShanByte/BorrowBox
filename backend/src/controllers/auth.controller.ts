@@ -1,0 +1,693 @@
+import { Request, Response } from "express";
+import bcrypt from "bcrypt";
+import { z } from "zod";
+import { createHash } from "crypto";
+import { Prisma } from "@prisma/client";
+
+import {
+  generateAccessToken,
+  generateRefreshToken,
+  generateRefreshFamily,
+  verifyRefreshToken
+} from "../utils/jwt";
+import { sendPasswordResetEmail } from "../utils/mail";
+import { logError, logger } from "../utils/logger";
+import { generateOtp, storeOtp, verifyOtp, clearOtp, hashOtp } from "../utils/otp";
+import { prisma } from "../utils/prisma";
+import { redis } from "../utils/redis";
+import { sendOtpSms } from "../utils/sms";
+import {
+  buildTotpOtpAuthUrl,
+  generateTotpSecret,
+  verifyTotpCode
+} from "../utils/totp";
+
+const BCRYPT_COST = 12;
+const LOGIN_LOCK_MINUTES = 15;
+const LOGIN_MAX_ATTEMPTS = 5;
+const ALLOWED_SELF_SERVICE_ROLES = new Set(["OWNER", "RENTER"]);
+const TOTP_SETUP_TTL_SECONDS = 10 * 60;
+
+const registerSchema = z.object({
+  name: z.string().min(1).max(100),
+  email: z.string().email(),
+  phone: z.string().min(10).max(15),
+  password: z.string().min(6).max(128),
+  roles: z.array(z.enum(["ADMIN", "OWNER", "RENTER", "DELIVERY_AGENT"])).min(1)
+});
+
+const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+  totpCode: z.string().trim().length(6).optional()
+});
+
+const otpSendSchema = z.object({
+  phone: z.string().min(10).max(15),
+  purpose: z.enum(["LOGIN", "VERIFY_PHONE", "RESET_PASSWORD"])
+});
+
+const otpVerifySchema = z.object({
+  phone: z.string().min(10).max(15),
+  purpose: z.enum(["LOGIN", "VERIFY_PHONE", "RESET_PASSWORD"]),
+  otp: z.string().length(6)
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().email()
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().min(1),
+  newPassword: z.string().min(6).max(128)
+});
+
+const totpCodeSchema = z.object({
+  code: z.string().trim().length(6)
+});
+
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function normalizePhone(phone: string): string {
+  return phone.trim();
+}
+
+function shouldLogSensitiveAuthDebug(): boolean {
+  return process.env.AUTH_DEBUG_LOGS === "true";
+}
+
+function logAuthDebug(message: string): void {
+  if (shouldLogSensitiveAuthDebug()) {
+    logger.info(message);
+  }
+}
+
+function setAuthCookies(res: Response, accessToken: string, refreshToken: string): void {
+  const isProd = process.env.NODE_ENV === "production";
+  res.cookie("accessToken", accessToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: "strict",
+    maxAge: 15 * 60 * 1000
+  });
+  res.cookie("refreshToken", refreshToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: "strict",
+    maxAge: 7 * 24 * 60 * 60 * 1000
+  });
+}
+
+function clearAuthCookies(res: Response): void {
+  const isProd = process.env.NODE_ENV === "production";
+  const baseOptions = {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: "strict" as const
+  };
+
+  res.clearCookie("accessToken", baseOptions);
+  res.clearCookie("refreshToken", baseOptions);
+}
+
+function getTotpSetupKey(userId: string): string {
+  return `totp:setup:${userId}`;
+}
+
+export async function register(req: Request, res: Response): Promise<void> {
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
+    return;
+  }
+  const name = parsed.data.name.trim();
+  const email = normalizeEmail(parsed.data.email);
+  const phone = normalizePhone(parsed.data.phone);
+  const password = parsed.data.password;
+  const roles = [...new Set(parsed.data.roles)];
+
+  if (roles.some((role) => !ALLOWED_SELF_SERVICE_ROLES.has(role))) {
+    res.status(403).json({ message: "Only renter and owner accounts can be created here." });
+    return;
+  }
+
+  const existing = await prisma.user.findFirst({
+    where: {
+      OR: [
+        {
+          email: {
+            equals: email,
+            mode: "insensitive"
+          }
+        },
+        { phone }
+      ]
+    }
+  });
+  if (existing) {
+    res.status(400).json({ message: "An account with this email or phone already exists." });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: { name, email, phone, passwordHash }
+      });
+      for (const role of roles) {
+        await tx.userRole.create({
+          data: { userId: user.id, role }
+        });
+      }
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      res.status(400).json({ message: "An account with this email or phone already exists." });
+      return;
+    }
+    throw e;
+  }
+
+  const otp = generateOtp();
+  await storeOtp(phone, "VERIFY_PHONE", otp);
+  const delivered = await sendOtpSms(phone, otp, "VERIFY_PHONE");
+  logAuthDebug(
+    delivered
+      ? `Verification OTP delivered to phone ${phone}.`
+      : `Verification OTP generated for phone ${phone}, but SMS delivery is not configured.`
+  );
+
+  res.status(201).json({ message: "OTP sent to your phone" });
+}
+
+export async function login(req: Request, res: Response): Promise<void> {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
+    return;
+  }
+  const email = normalizeEmail(parsed.data.email);
+  const password = parsed.data.password;
+  const totpCode = parsed.data.totpCode?.trim();
+
+  const lockKey = `login:lock:${email}`;
+  const locked = await redis.get(lockKey);
+  if (locked) {
+    res.status(429).json({ message: "Too many failed attempts. Try again later." });
+    return;
+  }
+
+  const user = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: email,
+        mode: "insensitive"
+      },
+      deletedAt: null
+    },
+    include: {
+      roles: { where: { isActive: true } }
+    }
+  });
+
+  if (!user) {
+    res.status(401).json({ message: "Invalid credentials" });
+    return;
+  }
+
+  if (user.isFrozen) {
+    res.status(403).json({ message: "Account suspended" });
+    return;
+  }
+
+  const valid = await bcrypt.compare(password, user.passwordHash);
+  if (!valid) {
+    const failKey = `login:fail:${email}`;
+    const count = await redis.incr(failKey);
+    if (count === 1) await redis.expire(failKey, LOGIN_LOCK_MINUTES * 60);
+    if (count >= LOGIN_MAX_ATTEMPTS) {
+      await redis.setex(lockKey, LOGIN_LOCK_MINUTES * 60, "1");
+      await redis.del(failKey);
+    }
+    res.status(401).json({ message: "Invalid credentials" });
+    return;
+  }
+
+  await redis.del(`login:fail:${email}`);
+
+  if (user.totpSecret) {
+    if (!totpCode) {
+      res.status(401).json({ message: "Two-factor code required" });
+      return;
+    }
+
+    if (!verifyTotpCode(user.totpSecret, totpCode)) {
+      res.status(401).json({ message: "Invalid two-factor code" });
+      return;
+    }
+  }
+
+  const family = generateRefreshFamily();
+  const accessToken = generateAccessToken(
+    user.id,
+    user.roles.map((r) => r.role)
+  );
+  const refreshToken = generateRefreshToken(user.id, family);
+  const tokenHash = hashToken(refreshToken);
+
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash,
+      family,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    }
+  });
+
+  setAuthCookies(res, accessToken, refreshToken);
+  res.status(200).json({
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      roles: user.roles.map((r) => r.role),
+      totpEnabled: Boolean(user.totpSecret)
+    }
+  });
+}
+
+export async function refresh(req: Request, res: Response): Promise<void> {
+  const token = req.cookies?.refreshToken;
+  if (!token) {
+    res.status(401).json({ message: "Session expired" });
+    return;
+  }
+
+  let payload;
+  try {
+    payload = verifyRefreshToken(token);
+  } catch {
+    clearAuthCookies(res);
+    res.status(401).json({ message: "Session expired" });
+    return;
+  }
+
+  const tokenHash = hashToken(token);
+  const stored = await prisma.refreshToken.findFirst({
+    where: { tokenHash, revokedAt: null }
+  });
+
+  if (!stored) {
+    await prisma.refreshToken.updateMany({
+      where: { userId: payload.userId, family: payload.family },
+      data: { revokedAt: new Date() }
+    });
+    clearAuthCookies(res);
+    res.status(401).json({ message: "Session expired" });
+    return;
+  }
+
+  if (stored.expiresAt < new Date()) {
+    clearAuthCookies(res);
+    res.status(401).json({ message: "Session expired" });
+    return;
+  }
+
+  const user = await prisma.user.findFirst({
+    where: {
+      id: payload.userId,
+      deletedAt: null
+    },
+    include: {
+      roles: {
+        where: {
+          isActive: true
+        }
+      }
+    }
+  });
+
+  if (!user) {
+    await prisma.refreshToken.updateMany({
+      where: { userId: payload.userId, family: payload.family },
+      data: { revokedAt: new Date() }
+    });
+    clearAuthCookies(res);
+    res.status(401).json({ message: "Session expired" });
+    return;
+  }
+
+  if (user.isFrozen) {
+    await prisma.refreshToken.updateMany({
+      where: { userId: payload.userId, family: payload.family },
+      data: { revokedAt: new Date() }
+    });
+    clearAuthCookies(res);
+    res.status(403).json({ message: "Account suspended" });
+    return;
+  }
+
+  const newAccessToken = generateAccessToken(payload.userId, user.roles.map((r) => r.role));
+  const newRefreshToken = generateRefreshToken(payload.userId, payload.family);
+  const newTokenHash = hashToken(newRefreshToken);
+
+  await prisma.refreshToken.update({
+    where: { id: stored.id },
+    data: { revokedAt: new Date() }
+  });
+
+  await prisma.refreshToken.create({
+    data: {
+      userId: payload.userId,
+      tokenHash: newTokenHash,
+      family: payload.family,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    }
+  });
+
+  setAuthCookies(res, newAccessToken, newRefreshToken);
+  res.status(200).json({ message: "Token refreshed" });
+}
+
+export async function logout(req: Request, res: Response): Promise<void> {
+  const token = req.cookies?.refreshToken;
+  if (token) {
+    const tokenHash = hashToken(token);
+    await prisma.refreshToken.updateMany({
+      where: { tokenHash },
+      data: { revokedAt: new Date() }
+    });
+  }
+  clearAuthCookies(res);
+  res.status(200).json({ message: "Logged out" });
+}
+
+export async function getTotpStatus(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  const [user, pendingSetup] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: {
+        totpSecret: true
+      }
+    }),
+    redis.exists(getTotpSetupKey(req.user.id))
+  ]);
+
+  if (!user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  res.status(200).json({
+    enabled: Boolean(user.totpSecret),
+    pendingSetup: pendingSetup > 0
+  });
+}
+
+export async function setupTotp(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: {
+      id: true,
+      email: true,
+      totpSecret: true
+    }
+  });
+
+  if (!user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  if (user.totpSecret) {
+    res.status(409).json({ message: "Two-factor authentication is already enabled" });
+    return;
+  }
+
+  const secret = generateTotpSecret();
+  await redis.setex(getTotpSetupKey(user.id), TOTP_SETUP_TTL_SECONDS, secret);
+
+  res.status(200).json({
+    secret,
+    otpauthUrl: buildTotpOtpAuthUrl(secret, user.email),
+    expiresInSeconds: TOTP_SETUP_TTL_SECONDS
+  });
+}
+
+export async function verifyTotpSetup(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  const parsed = totpCodeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
+    return;
+  }
+
+  const setupKey = getTotpSetupKey(req.user.id);
+  const secret = await redis.get(setupKey);
+
+  if (!secret) {
+    res.status(400).json({ message: "Two-factor setup has expired. Generate a new secret." });
+    return;
+  }
+
+  if (!verifyTotpCode(secret, parsed.data.code)) {
+    res.status(400).json({ message: "Invalid two-factor code" });
+    return;
+  }
+
+  await prisma.user.update({
+    where: { id: req.user.id },
+    data: {
+      totpSecret: secret
+    }
+  });
+  await redis.del(setupKey);
+
+  res.status(200).json({ message: "Two-factor authentication enabled" });
+}
+
+export async function disableTotp(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  const parsed = totpCodeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: {
+      totpSecret: true
+    }
+  });
+
+  if (!user?.totpSecret) {
+    res.status(409).json({ message: "Two-factor authentication is not enabled" });
+    return;
+  }
+
+  if (!verifyTotpCode(user.totpSecret, parsed.data.code)) {
+    res.status(400).json({ message: "Invalid two-factor code" });
+    return;
+  }
+
+  await Promise.all([
+    prisma.user.update({
+      where: { id: req.user.id },
+      data: {
+        totpSecret: null
+      }
+    }),
+    redis.del(getTotpSetupKey(req.user.id))
+  ]);
+
+  res.status(200).json({ message: "Two-factor authentication disabled" });
+}
+
+export async function sendOtp(req: Request, res: Response): Promise<void> {
+  const parsed = otpSendSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
+    return;
+  }
+  const phone = normalizePhone(parsed.data.phone);
+  const purpose = parsed.data.purpose;
+
+  const otp = generateOtp();
+  await storeOtp(phone, purpose, otp);
+  const delivered = await sendOtpSms(phone, otp, purpose);
+  logAuthDebug(
+    delivered
+      ? `OTP delivered for ${purpose} on phone ${phone}.`
+      : `OTP generated for ${purpose} on phone ${phone}, but SMS delivery is not configured.`
+  );
+
+  res.status(200).json({ message: "OTP sent" });
+}
+
+export async function verifyOtpHandler(req: Request, res: Response): Promise<void> {
+  const parsed = otpVerifySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
+    return;
+  }
+  const phone = normalizePhone(parsed.data.phone);
+  const purpose = parsed.data.purpose;
+  const otp = parsed.data.otp;
+
+  const valid = await verifyOtp(phone, purpose, otp);
+  if (!valid) {
+    res.status(400).json({ message: "Invalid or expired OTP" });
+    return;
+  }
+
+  await clearOtp(phone, purpose);
+
+  const user = await prisma.user.findFirst({ where: { phone } });
+  if (user && purpose === "VERIFY_PHONE") {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { isPhoneVerified: true }
+    });
+  }
+
+  res.status(200).json({ message: "Phone verified" });
+}
+
+export async function forgotPassword(req: Request, res: Response): Promise<void> {
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
+    return;
+  }
+  const email = normalizeEmail(parsed.data.email);
+
+  const user = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: email,
+        mode: "insensitive"
+      },
+      deletedAt: null
+    }
+  });
+  if (user) {
+    const jwt = await import("jsonwebtoken");
+    const token = jwt.sign(
+      { userId: user.id, purpose: "reset" },
+      process.env.JWT_SECRET!,
+      { expiresIn: "15m" }
+    );
+    const tokenHash = hashOtp(token);
+    await redis.setex(`reset:${tokenHash}`, 900, "1");
+    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
+    const link = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
+
+    try {
+      await sendPasswordResetEmail({
+        email,
+        resetLink: link
+      });
+    } catch (error) {
+      logError("Failed to send password reset email", error, {
+        requestId: req.requestId
+      });
+    }
+  }
+
+  res.status(200).json({ message: "If that email exists, a reset link was sent" });
+}
+
+export async function resetPassword(req: Request, res: Response): Promise<void> {
+  const parsed = resetPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
+    return;
+  }
+  const { token, newPassword } = parsed.data;
+
+  const jwt = await import("jsonwebtoken");
+  let decoded: { userId: string; purpose?: string };
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string; purpose?: string };
+  } catch {
+    res.status(400).json({ message: "Invalid or expired reset link" });
+    return;
+  }
+
+  if (decoded.purpose !== "reset") {
+    res.status(400).json({ message: "Invalid or expired reset link" });
+    return;
+  }
+
+  const tokenHash = hashOtp(token);
+  const used = await redis.get(`reset:${tokenHash}`);
+  if (!used) {
+    res.status(400).json({ message: "Invalid or expired reset link" });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
+  await prisma.user.update({
+    where: { id: decoded.userId },
+    data: { passwordHash }
+  });
+
+  await redis.del(`reset:${tokenHash}`);
+  await prisma.refreshToken.updateMany({
+    where: { userId: decoded.userId },
+    data: { revokedAt: new Date() }
+  });
+
+  res.status(200).json({ message: "Password reset successful" });
+}
+
+export async function me(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    include: { roles: { where: { isActive: true } } }
+  });
+  if (!user) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+  res.status(200).json({
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      roles: user.roles.map((r) => r.role),
+      totpEnabled: Boolean(user.totpSecret)
+    }
+  });
+}

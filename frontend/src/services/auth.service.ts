@@ -1,0 +1,73 @@
+import api from "./api";
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  roles: string[];
+  totpEnabled?: boolean;
+}
+
+export interface RegisterData {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  roles: string[];
+}
+
+export async function login(
+  email: string,
+  password: string,
+  totpCode?: string
+): Promise<{ user: AuthUser }> {
+  const { data } = await api.post<{ user: AuthUser }>("/api/auth/login", {
+    email,
+    password,
+    ...(totpCode ? { totpCode } : {})
+  });
+  return data;
+}
+
+export async function register(registerData: RegisterData): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>("/api/auth/register", registerData);
+  return data;
+}
+
+export async function logout(): Promise<void> {
+  await api.post("/api/auth/logout");
+}
+
+export async function forgotPassword(email: string): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>("/api/auth/forgot-password", {
+    email
+  });
+  return data;
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>("/api/auth/reset-password", {
+    token,
+    newPassword
+  });
+  return data;
+}
+
+export async function refreshToken(): Promise<void> {
+  await api.post("/api/auth/refresh");
+}
+
+export async function getCurrentUser(): Promise<AuthUser | null> {
+  try {
+    const { data } = await api.get<{ user: AuthUser }>("/api/auth/me");
+    return data.user;
+  } catch {
+    try {
+      await api.post("/api/auth/refresh");
+      const { data } = await api.get<{ user: AuthUser }>("/api/auth/me");
+      return data.user;
+    } catch {
+      return null;
+    }
+  }
+}

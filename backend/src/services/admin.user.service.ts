@@ -1,0 +1,518 @@
+import { KycStatus, Prisma, Role } from "@prisma/client";
+import { z } from "zod";
+
+import { prisma } from "../utils/prisma";
+import { ServiceError } from "../utils/service-error";
+
+type Actor = {
+  id: string;
+  roles: string[];
+};
+
+const usersQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).optional(),
+    role: z.nativeEnum(Role).optional(),
+    kycStatus: z.nativeEnum(KycStatus).optional(),
+    dateFrom: z.coerce.date().optional(),
+    dateTo: z.coerce.date().optional(),
+    page: z.coerce.number().int().positive().default(1),
+    limit: z.coerce.number().int().positive().max(100).default(20)
+  })
+  .superRefine((value, ctx) => {
+    if ((value.dateFrom && !value.dateTo) || (!value.dateFrom && value.dateTo)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["dateFrom"],
+        message: "dateFrom and dateTo must be provided together."
+      });
+    }
+
+    if (value.dateFrom && value.dateTo && value.dateTo < value.dateFrom) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["dateTo"],
+        message: "dateTo must be on or after dateFrom."
+      });
+    }
+  });
+
+const userIdSchema = z.string().uuid();
+const kycRejectSchema = z.object({
+  reason: z.string().trim().min(10).max(500)
+});
+
+function ensureAdmin(actor: Actor): void {
+  if (!actor.roles.includes("ADMIN")) {
+    throw new ServiceError(403, "Forbidden");
+  }
+}
+
+function maskDocumentNumber(value: string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const visible = value.slice(-4);
+  const hiddenLength = Math.max(value.length - 4, 0);
+  return `${"*".repeat(hiddenLength)}${visible}`;
+}
+
+function getKycStatusSummary(
+  docs: Array<{ status: KycStatus; createdAt: Date }>
+): KycStatus | "NOT_SUBMITTED" {
+  if (docs.length === 0) {
+    return "NOT_SUBMITTED";
+  }
+
+  const [latest] = [...docs].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+  return latest.status;
+}
+
+export async function getUsers(actor: Actor, query: unknown) {
+  ensureAdmin(actor);
+
+  const input = usersQuerySchema.parse(query);
+
+  const where: Prisma.UserWhereInput = {
+    deletedAt: null,
+    ...(input.q
+      ? {
+          OR: [
+            { name: { contains: input.q, mode: "insensitive" } },
+            { email: { contains: input.q, mode: "insensitive" } },
+            { phone: { contains: input.q, mode: "insensitive" } }
+          ]
+        }
+      : {}),
+    ...(input.role
+      ? {
+          roles: {
+            some: {
+              role: input.role,
+              isActive: true
+            }
+          }
+        }
+      : {}),
+    ...(input.kycStatus
+      ? {
+          kycDocuments: {
+            some: {
+              status: input.kycStatus
+            }
+          }
+        }
+      : {}),
+    ...(input.dateFrom && input.dateTo
+      ? {
+          createdAt: {
+            gte: input.dateFrom,
+            lte: input.dateTo
+          }
+        }
+      : {})
+  };
+
+  const [total, users] = await Promise.all([
+    prisma.user.count({ where }),
+    prisma.user.findMany({
+      where,
+      skip: (input.page - 1) * input.limit,
+      take: input.limit,
+      orderBy: {
+        createdAt: "desc"
+      },
+      include: {
+        roles: {
+          where: { isActive: true },
+          orderBy: {
+            grantedAt: "asc"
+          }
+        },
+        kycDocuments: {
+          orderBy: {
+            createdAt: "desc"
+          }
+        }
+      }
+    })
+  ]);
+
+  return {
+    items: users.map((user) => {
+      const latestKyc = user.kycDocuments[0] ?? null;
+
+      return {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        avatarUrl: user.avatarUrl,
+        roles: user.roles.map((role) => role.role),
+        kycStatus: getKycStatusSummary(user.kycDocuments),
+        latestKyc: latestKyc
+          ? {
+              id: latestKyc.id,
+              docType: latestKyc.docType,
+              status: latestKyc.status,
+              reviewedAt: latestKyc.reviewedAt?.toISOString() ?? null,
+              rejectionReason: latestKyc.rejectionReason,
+              createdAt: latestKyc.createdAt.toISOString()
+            }
+          : null,
+        isFrozen: user.isFrozen,
+        createdAt: user.createdAt.toISOString()
+      };
+    }),
+    total,
+    page: input.page,
+    limit: input.limit,
+    totalPages: Math.max(Math.ceil(total / input.limit), 1)
+  };
+}
+
+export async function getUserById(actor: Actor, userId: string) {
+  ensureAdmin(actor);
+
+  const id = userIdSchema.parse(userId);
+  const user = await prisma.user.findFirst({
+    where: {
+      id,
+      deletedAt: null
+    },
+    include: {
+      roles: {
+        where: { isActive: true },
+        orderBy: {
+          grantedAt: "asc"
+        }
+      },
+      kycDocuments: {
+        orderBy: {
+          createdAt: "desc"
+        },
+        include: {
+          reviewedBy: {
+            select: {
+              id: true,
+              name: true
+            }
+          }
+        }
+      }
+    }
+  });
+
+  if (!user) {
+    throw new ServiceError(404, "User not found.");
+  }
+
+  const [toolsOwnedCount, renterOrdersCount, ownerOrdersCount] = await Promise.all([
+    prisma.tool.count({
+      where: {
+        ownerId: user.id,
+        deletedAt: null
+      }
+    }),
+    prisma.order.count({
+      where: {
+        renterId: user.id
+      }
+    }),
+    prisma.order.count({
+      where: {
+        ownerId: user.id
+      }
+    })
+  ]);
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    avatarUrl: user.avatarUrl,
+    isFrozen: user.isFrozen,
+    isEmailVerified: user.isEmailVerified,
+    isPhoneVerified: user.isPhoneVerified,
+    createdAt: user.createdAt.toISOString(),
+    updatedAt: user.updatedAt.toISOString(),
+    roles: user.roles.map((role) => role.role),
+    stats: {
+      toolsOwnedCount,
+      renterOrdersCount,
+      ownerOrdersCount
+    },
+    kycDocuments: user.kycDocuments.map((doc) => ({
+      id: doc.id,
+      docType: doc.docType,
+      docNumberMasked: maskDocumentNumber(doc.docNumberEncrypted),
+      frontUrl: doc.frontUrl,
+      backUrl: doc.backUrl,
+      selfieUrl: doc.selfieUrl,
+      status: doc.status,
+      rejectionReason: doc.rejectionReason,
+      reviewedAt: doc.reviewedAt?.toISOString() ?? null,
+      reviewedBy: doc.reviewedBy
+        ? {
+            id: doc.reviewedBy.id,
+            name: doc.reviewedBy.name
+          }
+        : null,
+      createdAt: doc.createdAt.toISOString()
+    }))
+  };
+}
+
+export async function approveKyc(
+  actor: Actor,
+  kycId: string,
+  ipAddress?: string,
+  userAgent?: string
+) {
+  ensureAdmin(actor);
+
+  const id = userIdSchema.parse(kycId);
+  const kyc = await prisma.kycDocument.findUnique({
+    where: { id }
+  });
+
+  if (!kyc) {
+    throw new ServiceError(404, "KYC document not found.");
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const next = await tx.kycDocument.update({
+      where: { id },
+      data: {
+        status: KycStatus.APPROVED,
+        reviewedById: actor.id,
+        reviewedAt: new Date(),
+        rejectionReason: null
+      }
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: "KYC_APPROVED",
+        resourceType: "KYC_DOCUMENT",
+        resourceId: id,
+        oldValue: {
+          status: kyc.status,
+          rejectionReason: kyc.rejectionReason
+        },
+        newValue: {
+          status: next.status
+        },
+        ipAddress,
+        userAgent
+      }
+    });
+
+    return next;
+  });
+
+  return {
+    id: updated.id,
+    status: updated.status,
+    reviewedAt: updated.reviewedAt?.toISOString() ?? null
+  };
+}
+
+export async function rejectKyc(
+  actor: Actor,
+  kycId: string,
+  payload: unknown,
+  ipAddress?: string,
+  userAgent?: string
+) {
+  ensureAdmin(actor);
+
+  const id = userIdSchema.parse(kycId);
+  const { reason } = kycRejectSchema.parse(payload);
+  const kyc = await prisma.kycDocument.findUnique({
+    where: { id }
+  });
+
+  if (!kyc) {
+    throw new ServiceError(404, "KYC document not found.");
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const next = await tx.kycDocument.update({
+      where: { id },
+      data: {
+        status: KycStatus.REJECTED,
+        reviewedById: actor.id,
+        reviewedAt: new Date(),
+        rejectionReason: reason
+      }
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: "KYC_REJECTED",
+        resourceType: "KYC_DOCUMENT",
+        resourceId: id,
+        oldValue: {
+          status: kyc.status,
+          rejectionReason: kyc.rejectionReason
+        },
+        newValue: {
+          status: next.status,
+          rejectionReason: next.rejectionReason
+        },
+        ipAddress,
+        userAgent
+      }
+    });
+
+    return next;
+  });
+
+  return {
+    id: updated.id,
+    status: updated.status,
+    rejectionReason: updated.rejectionReason,
+    reviewedAt: updated.reviewedAt?.toISOString() ?? null
+  };
+}
+
+export async function freezeUser(
+  actor: Actor,
+  userId: string,
+  ipAddress?: string,
+  userAgent?: string
+) {
+  ensureAdmin(actor);
+
+  const id = userIdSchema.parse(userId);
+  if (id === actor.id) {
+    throw new ServiceError(400, "Admins cannot freeze their own account.");
+  }
+
+  const user = await prisma.user.findFirst({
+    where: {
+      id,
+      deletedAt: null
+    }
+  });
+
+  if (!user) {
+    throw new ServiceError(404, "User not found.");
+  }
+
+  if (user.isFrozen) {
+    return {
+      id: user.id,
+      isFrozen: user.isFrozen
+    };
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const next = await tx.user.update({
+      where: { id },
+      data: {
+        isFrozen: true
+      }
+    });
+
+    await tx.refreshToken.updateMany({
+      where: {
+        userId: id,
+        revokedAt: null
+      },
+      data: {
+        revokedAt: new Date()
+      }
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: "USER_FROZEN",
+        resourceType: "USER",
+        resourceId: id,
+        oldValue: {
+          isFrozen: user.isFrozen
+        },
+        newValue: {
+          isFrozen: next.isFrozen
+        },
+        ipAddress,
+        userAgent
+      }
+    });
+
+    return next;
+  });
+
+  return {
+    id: updated.id,
+    isFrozen: updated.isFrozen
+  };
+}
+
+export async function unfreezeUser(
+  actor: Actor,
+  userId: string,
+  ipAddress?: string,
+  userAgent?: string
+) {
+  ensureAdmin(actor);
+
+  const id = userIdSchema.parse(userId);
+  const user = await prisma.user.findFirst({
+    where: {
+      id,
+      deletedAt: null
+    }
+  });
+
+  if (!user) {
+    throw new ServiceError(404, "User not found.");
+  }
+
+  if (!user.isFrozen) {
+    return {
+      id: user.id,
+      isFrozen: user.isFrozen
+    };
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const next = await tx.user.update({
+      where: { id },
+      data: {
+        isFrozen: false
+      }
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: "USER_UNFROZEN",
+        resourceType: "USER",
+        resourceId: id,
+        oldValue: {
+          isFrozen: user.isFrozen
+        },
+        newValue: {
+          isFrozen: next.isFrozen
+        },
+        ipAddress,
+        userAgent
+      }
+    });
+
+    return next;
+  });
+
+  return {
+    id: updated.id,
+    isFrozen: updated.isFrozen
+  };
+}

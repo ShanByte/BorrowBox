@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+logs
+.env
+npm-debug.log
+Dockerfile
+jest.config.cjs
+tests
