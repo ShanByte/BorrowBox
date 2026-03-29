@@ -6,7 +6,8 @@ import {
   PackagePlus,
   Search,
   Truck,
-  UserCog
+  UserCog,
+  Wallet
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 
@@ -53,9 +54,9 @@ export function MemberLayout() {
     },
     RENTER: {
       eyebrow: "Renter workspace",
-      title: "Browse tools and keep your bookings organized",
+      title: "Book tools, manage orders, and keep delivery details ready",
       description:
-        "This renter view keeps browsing, orders, and KYC readiness in one place before you book."
+        "This renter view keeps discovery, booking, saved delivery addresses, subscription savings, and order follow-up together."
     },
     DELIVERY_AGENT: {
       eyebrow: "Delivery workspace",
@@ -134,9 +135,21 @@ export function MemberLayout() {
               visible: true
             },
             {
-              to: "/app/orders",
-              label: "Orders",
+              to: "/my-orders",
+              label: "My Orders",
               icon: ClipboardList,
+              visible: true
+            },
+            {
+              to: "/subscription",
+              label: "Subscription",
+              icon: Wallet,
+              visible: true
+            },
+            {
+              to: "/profile",
+              label: "Profile",
+              icon: UserCog,
               visible: true
             },
             {
@@ -147,7 +160,7 @@ export function MemberLayout() {
             },
             {
               to: "/app/account",
-              label: "Account",
+              label: "Security",
               icon: UserCog,
               visible: true
             }

@@ -6,12 +6,14 @@ import {
   createOrderHandler,
   getOrderHandler,
   listOrdersHandler,
+  previewOrderHandler,
   resolveOrderDisputeHandler
 } from "../controllers/order.controller";
 import { authenticate, requireRole } from "../middleware/auth";
 
 const router = Router();
 
+router.post("/orders/preview", authenticate, requireRole("RENTER"), previewOrderHandler);
 router.post("/orders", authenticate, requireRole("RENTER"), createOrderHandler);
 router.get("/orders", authenticate, listOrdersHandler);
 router.get("/orders/:id", authenticate, getOrderHandler);

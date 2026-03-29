@@ -57,6 +57,7 @@ export function ToolDetailPage() {
 
   const tool = toolQuery.data;
   const accountPath = getWorkspaceHomePath(user, activeRole);
+  const canBookAsRenter = user?.roles.includes("RENTER") ?? false;
   const activeImage = tool?.images[activeImageIndex] ?? tool?.images[0] ?? null;
 
   const bookingSummary = useMemo(() => {
@@ -350,9 +351,15 @@ export function ToolDetailPage() {
 
                 <div className="mt-6 space-y-3">
                   {user ? (
-                    <Link to={accountPath}>
-                      <Button className="w-full">Continue in my BorrowBox app</Button>
-                    </Link>
+                    canBookAsRenter ? (
+                      <Link to={`/book/${tool.id}`}>
+                        <Button className="w-full">Continue to booking wizard</Button>
+                      </Link>
+                    ) : (
+                      <Link to={accountPath}>
+                        <Button className="w-full">Continue in my BorrowBox app</Button>
+                      </Link>
+                    )
                   ) : (
                     <>
                       <Link to="/register">

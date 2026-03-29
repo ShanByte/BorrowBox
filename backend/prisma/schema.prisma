@@ -127,6 +127,7 @@ model User {
   subscription           Subscription?
   reviewsGiven           Review[]        @relation("Reviewer")
   reviewsReceived        Review[]        @relation("Reviewee")
+  savedAddresses         SavedAddress[]
   notifications          Notification[]
   refreshTokens          RefreshToken[]
   auditLogsActed         AuditLog[]
@@ -333,6 +334,25 @@ model DeliveryJob {
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   agent User? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+}
+
+model SavedAddress {
+  id            String   @id @default(uuid())
+  userId        String
+  label         String
+  addressText   String
+  city          String?
+  pincode       String?
+  latitude      Decimal
+  longitude     Decimal
+  isDefault     Boolean  @default(false)
+  deliveryNotes String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Subscription {

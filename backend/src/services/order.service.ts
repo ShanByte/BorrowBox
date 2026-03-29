@@ -17,6 +17,38 @@ type ParsedDateRange = {
   end: Date;
 };
 
+type PreparedOrderQuote = {
+  tool: {
+    id: string;
+    ownerId: string;
+    name: string;
+    priceHourly: Prisma.Decimal | null;
+    priceDaily: Prisma.Decimal;
+    securityDeposit: Prisma.Decimal;
+    latitude: Prisma.Decimal;
+    longitude: Prisma.Decimal;
+  };
+  subscription: {
+    active: boolean;
+  };
+  kyc: {
+    approved: boolean;
+    required: boolean;
+  };
+  priceBreakdown: {
+    toolPrice: number;
+    deliveryCharge: number;
+    platformFeeRenter: number;
+    platformFeeOwner: number;
+    securityDeposit: number;
+    totalAmount: number;
+    distanceKm: number;
+    subscriberDiscountApplied: boolean;
+    rentalHours: number;
+    rentalDays: number;
+  };
+};
+
 const createOrderSchema = z
   .object({
     toolId: z.string().uuid(),
@@ -220,6 +252,160 @@ function getOrderBlockReason(orderId: string): string {
   return `${ORDER_BLOCK_REASON_PREFIX}${orderId}`;
 }
 
+async function prepareOrderQuote(
+  tx: Prisma.TransactionClient,
+  actor: Actor,
+  input: z.infer<typeof createOrderSchema>,
+  options?: {
+    lockAvailability?: boolean;
+    enforceKyc?: boolean;
+  }
+): Promise<PreparedOrderQuote> {
+  const settings = await getEffectivePlatformSettings();
+
+  const tool = await tx.tool.findFirst({
+    where: {
+      id: input.toolId,
+      approvalStatus: "APPROVED",
+      deletedAt: null,
+      isAvailable: true
+    },
+    select: {
+      id: true,
+      ownerId: true,
+      name: true,
+      priceHourly: true,
+      priceDaily: true,
+      securityDeposit: true,
+      latitude: true,
+      longitude: true
+    }
+  });
+
+  if (!tool) {
+    throw new ServiceError(404, "Tool not found or unavailable.");
+  }
+
+  if (tool.ownerId === actor.id) {
+    throw new ServiceError(400, "Owners cannot rent their own tool.");
+  }
+
+  const [kyc, subscription] = await Promise.all([
+    tx.kycDocument.findFirst({
+      where: {
+        userId: actor.id,
+        status: "APPROVED"
+      },
+      select: {
+        id: true
+      }
+    }),
+    tx.subscription.findFirst({
+      where: {
+        userId: actor.id,
+        status: SubscriptionStatus.ACTIVE,
+        expiresAt: {
+          gte: new Date()
+        }
+      },
+      select: {
+        id: true
+      }
+    })
+  ]);
+
+  if ((options?.enforceKyc ?? true) && settings.kycRequired && !kyc) {
+    throw new ServiceError(403, "Verified KYC is required before placing an order.");
+  }
+
+  if (options?.lockAvailability) {
+    await tx.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`SELECT id FROM "Tool" WHERE id = ${tool.id} FOR UPDATE`
+    );
+
+    const overlappingBlocks = await tx.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`
+        SELECT id
+        FROM "ToolAvailabilityBlock"
+        WHERE "toolId" = ${tool.id}
+          AND "startDate" < ${input.endDatetime}
+          AND "endDate" > ${input.startDatetime}
+        FOR UPDATE
+      `
+    );
+
+    if (overlappingBlocks.length > 0) {
+      throw new ServiceError(409, "Tool is not available for the selected dates.");
+    }
+  } else {
+    const overlappingBlocks = await tx.toolAvailabilityBlock.count({
+      where: {
+        toolId: tool.id,
+        startDate: {
+          lt: input.endDatetime
+        },
+        endDate: {
+          gt: input.startDatetime
+        }
+      }
+    });
+
+    if (overlappingBlocks > 0) {
+      throw new ServiceError(409, "Tool is not available for the selected dates.");
+    }
+  }
+
+  const durationHours = (input.endDatetime.getTime() - input.startDatetime.getTime()) / 3600000;
+  const rentalDays = Math.ceil(durationHours / 24);
+  const baseToolPrice =
+    durationHours >= 24
+      ? rentalDays * toNumber(tool.priceDaily)
+      : tool.priceHourly !== null
+        ? durationHours * toNumber(tool.priceHourly)
+        : toNumber(tool.priceDaily);
+  const toolPrice = roundCurrency(baseToolPrice * input.quantity);
+  const distanceKm = roundCurrency(
+    haversineKm(
+      toNumber(tool.latitude),
+      toNumber(tool.longitude),
+      input.deliveryLat,
+      input.deliveryLng
+    )
+  );
+  const deliveryCharge = getDeliveryCharge(distanceKm, settings);
+  const platformFeeRenter = subscription
+    ? 0
+    : roundCurrency(toolPrice * (settings.platformFeeRenter / 100));
+  const platformFeeOwner = roundCurrency(toolPrice * (settings.platformFeeOwner / 100));
+  const securityDeposit = roundCurrency(toNumber(tool.securityDeposit) * input.quantity);
+  const totalAmount = roundCurrency(
+    toolPrice + deliveryCharge + platformFeeRenter + securityDeposit
+  );
+
+  return {
+    tool,
+    subscription: {
+      active: Boolean(subscription)
+    },
+    kyc: {
+      approved: Boolean(kyc),
+      required: settings.kycRequired
+    },
+    priceBreakdown: {
+      toolPrice,
+      deliveryCharge,
+      platformFeeRenter,
+      platformFeeOwner,
+      securityDeposit,
+      totalAmount,
+      distanceKm,
+      subscriberDiscountApplied: Boolean(subscription),
+      rentalHours: Number(durationHours.toFixed(2)),
+      rentalDays
+    }
+  };
+}
+
 function ensureHasRole(actor: Actor, ...roles: string[]): void {
   if (!roles.some((role) => actor.roles.includes(role))) {
     throw new ServiceError(403, "Forbidden");
@@ -375,128 +561,31 @@ export async function createOrder(actor: Actor, payload: unknown) {
   ensureHasRole(actor, "RENTER");
 
   const input = createOrderSchema.parse(payload);
-  const settings = await getEffectivePlatformSettings();
 
   return prisma.$transaction(
     async (tx) => {
-      const tool = await tx.tool.findFirst({
-        where: {
-          id: input.toolId,
-          approvalStatus: "APPROVED",
-          deletedAt: null,
-          isAvailable: true
-        },
-        select: {
-          id: true,
-          ownerId: true,
-          name: true,
-          priceHourly: true,
-          priceDaily: true,
-          securityDeposit: true,
-          latitude: true,
-          longitude: true
-        }
+      const quote = await prepareOrderQuote(tx, actor, input, {
+        lockAvailability: true,
+        enforceKyc: true
       });
-
-      if (!tool) {
-        throw new ServiceError(404, "Tool not found or unavailable.");
-      }
-
-      if (tool.ownerId === actor.id) {
-        throw new ServiceError(400, "Owners cannot rent their own tool.");
-      }
-
-      const [kyc, subscription] = await Promise.all([
-        tx.kycDocument.findFirst({
-          where: {
-            userId: actor.id,
-            status: "APPROVED"
-          },
-          select: {
-            id: true
-          }
-        }),
-        tx.subscription.findFirst({
-          where: {
-            userId: actor.id,
-            status: SubscriptionStatus.ACTIVE,
-            expiresAt: {
-              gte: new Date()
-            }
-          },
-          select: {
-            id: true
-          }
-        })
-      ]);
-
-      if (settings.kycRequired && !kyc) {
-        throw new ServiceError(403, "Verified KYC is required before placing an order.");
-      }
-
-      await tx.$queryRaw<Array<{ id: string }>>(
-        Prisma.sql`SELECT id FROM "Tool" WHERE id = ${tool.id} FOR UPDATE`
-      );
-
-      const overlappingBlocks = await tx.$queryRaw<Array<{ id: string }>>(
-        Prisma.sql`
-          SELECT id
-          FROM "ToolAvailabilityBlock"
-          WHERE "toolId" = ${tool.id}
-            AND "startDate" < ${input.endDatetime}
-            AND "endDate" > ${input.startDatetime}
-          FOR UPDATE
-        `
-      );
-
-      if (overlappingBlocks.length > 0) {
-        throw new ServiceError(409, "Tool is not available for the selected dates.");
-      }
-
-      const durationHours = (input.endDatetime.getTime() - input.startDatetime.getTime()) / 3600000;
-      const rentalDays = Math.ceil(durationHours / 24);
-      const baseToolPrice =
-        durationHours >= 24
-          ? rentalDays * toNumber(tool.priceDaily)
-          : tool.priceHourly !== null
-            ? durationHours * toNumber(tool.priceHourly)
-            : toNumber(tool.priceDaily);
-      const toolPrice = roundCurrency(baseToolPrice * input.quantity);
-      const distanceKm = roundCurrency(
-        haversineKm(
-          toNumber(tool.latitude),
-          toNumber(tool.longitude),
-          input.deliveryLat,
-          input.deliveryLng
-        )
-      );
-      const deliveryCharge = getDeliveryCharge(distanceKm, settings);
-      const platformFeeRenter = subscription
-        ? 0
-        : roundCurrency(toolPrice * (settings.platformFeeRenter / 100));
-      const platformFeeOwner = roundCurrency(toolPrice * (settings.platformFeeOwner / 100));
-      const securityDeposit = roundCurrency(toNumber(tool.securityDeposit) * input.quantity);
-      const totalAmount = roundCurrency(
-        toolPrice + deliveryCharge + platformFeeRenter + securityDeposit
-      );
 
       const order = await tx.order.create({
         data: {
           renterId: actor.id,
-          ownerId: tool.ownerId,
-          toolId: tool.id,
+          ownerId: quote.tool.ownerId,
+          toolId: quote.tool.id,
           quantity: input.quantity,
           startDatetime: input.startDatetime,
           endDatetime: input.endDatetime,
           deliveryAddress: input.deliveryAddress,
           deliveryLat: input.deliveryLat,
           deliveryLng: input.deliveryLng,
-          toolPrice,
-          deliveryCharge,
-          platformFeeRenter,
-          platformFeeOwner,
-          securityDeposit,
-          totalAmount,
+          toolPrice: quote.priceBreakdown.toolPrice,
+          deliveryCharge: quote.priceBreakdown.deliveryCharge,
+          platformFeeRenter: quote.priceBreakdown.platformFeeRenter,
+          platformFeeOwner: quote.priceBreakdown.platformFeeOwner,
+          securityDeposit: quote.priceBreakdown.securityDeposit,
+          totalAmount: quote.priceBreakdown.totalAmount,
           status: OrderStatus.PENDING
         },
         include: {
@@ -511,7 +600,7 @@ export async function createOrder(actor: Actor, payload: unknown) {
 
       await tx.toolAvailabilityBlock.create({
         data: {
-          toolId: tool.id,
+          toolId: quote.tool.id,
           startDate: input.startDatetime,
           endDate: input.endDatetime,
           reason: getOrderBlockReason(order.id)
@@ -526,16 +615,7 @@ export async function createOrder(actor: Actor, payload: unknown) {
         startDatetime: order.startDatetime.toISOString(),
         endDatetime: order.endDatetime.toISOString(),
         deliveryAddress: order.deliveryAddress,
-        priceBreakdown: {
-          toolPrice,
-          deliveryCharge,
-          platformFeeRenter,
-          platformFeeOwner,
-          securityDeposit,
-          totalAmount,
-          distanceKm,
-          subscriberDiscountApplied: Boolean(subscription)
-        },
+        priceBreakdown: quote.priceBreakdown,
         createdAt: order.createdAt.toISOString()
       };
     },
@@ -543,6 +623,33 @@ export async function createOrder(actor: Actor, payload: unknown) {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable
     }
   );
+}
+
+export async function previewOrder(actor: Actor, payload: unknown) {
+  ensureHasRole(actor, "RENTER");
+
+  const input = createOrderSchema.parse(payload);
+
+  return prisma.$transaction(async (tx) => {
+    const quote = await prepareOrderQuote(tx, actor, input, {
+      lockAvailability: false,
+      enforceKyc: false
+    });
+
+    return {
+      tool: {
+        id: quote.tool.id,
+        name: quote.tool.name
+      },
+      rentalWindow: {
+        startDatetime: input.startDatetime.toISOString(),
+        endDatetime: input.endDatetime.toISOString()
+      },
+      quantity: input.quantity,
+      kyc: quote.kyc,
+      priceBreakdown: quote.priceBreakdown
+    };
+  });
 }
 
 export async function listOrders(actor: Actor, query: unknown) {

@@ -1,52 +1,17 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
-import { Loader2, MapPin, ShieldAlert, Star } from "lucide-react";
-import toast from "react-hot-toast";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { ArrowRight, MapPin, ShieldAlert, Star } from "lucide-react";
 
-import {
-  createRentalOrder,
-  getMyKyc,
-  getPublicTool,
-  getPublicTools,
-  getToolCategories
-} from "../../services/member.service";
-import {
-  formatCurrency,
-  formatDateTime,
-  formatStatusLabel,
-  toDateTimeLocalValue,
-  toIsoFromLocalDateTime
-} from "../../utils/memberUi";
-
-function buildDefaultStart(): string {
-  const value = new Date();
-  value.setDate(value.getDate() + 1);
-  value.setHours(9, 0, 0, 0);
-  return toDateTimeLocalValue(value);
-}
-
-function buildDefaultEnd(): string {
-  const value = new Date();
-  value.setDate(value.getDate() + 2);
-  value.setHours(18, 0, 0, 0);
-  return toDateTimeLocalValue(value);
-}
+import { getMyKyc, getPublicTool, getPublicTools, getToolCategories } from "../../services/member.service";
+import { formatCurrency, formatDateTime, formatStatusLabel } from "../../utils/memberUi";
 
 export function RenterBrowsePage() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [city, setCity] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [sort, setSort] = useState<"price_asc" | "price_desc" | "rating">("rating");
   const [selectedToolId, setSelectedToolId] = useState<string | null>(null);
-  const [startDatetime, setStartDatetime] = useState(buildDefaultStart());
-  const [endDatetime, setEndDatetime] = useState(buildDefaultEnd());
-  const [quantity, setQuantity] = useState("1");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
-  const [deliveryLat, setDeliveryLat] = useState("");
-  const [deliveryLng, setDeliveryLng] = useState("");
 
   const browseQuery = useQuery({
     queryKey: ["member", "browse", { search, city, categoryId, sort }],
@@ -92,46 +57,16 @@ export function RenterBrowsePage() {
     queryFn: getMyKyc
   });
 
-  const createOrderMutation = useMutation({
-    mutationFn: () =>
-      createRentalOrder({
-        toolId: selectedToolId!,
-        startDatetime: toIsoFromLocalDateTime(startDatetime),
-        endDatetime: toIsoFromLocalDateTime(endDatetime),
-        quantity: Number(quantity),
-        deliveryAddress: deliveryAddress.trim(),
-        deliveryLat: Number(deliveryLat),
-        deliveryLng: Number(deliveryLng)
-      }),
-    onSuccess: async () => {
-      toast.success("Order created. You can follow it from the orders page.");
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["member", "orders"] }),
-        queryClient.invalidateQueries({ queryKey: ["member", "browse"] })
-      ]);
-      navigate("/app/orders");
-    },
-    onError: (error: unknown) => {
-      const axiosError = error as { response?: { status?: number; data?: { message?: string } } };
-      const message = axiosError.response?.data?.message || "Could not create order";
-      toast.error(message);
-
-      if (axiosError.response?.status === 403 && message.includes("KYC")) {
-        navigate("/app/kyc");
-      }
-    }
-  });
-
   return (
     <div className="space-y-6">
       <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
         <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
           Renter Workspace
         </p>
-        <h2 className="mt-2 text-3xl font-bold text-slate-900">Browse available tools</h2>
+        <h2 className="mt-2 text-3xl font-bold text-slate-900">Browse approved tools</h2>
         <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
-          Discover approved listings, review pricing and owner ratings, and place bookings directly
-          from your renter workspace.
+          Compare listings, review owner trust signals, and jump into the booking wizard when a tool
+          fits your schedule.
         </p>
 
         {kycQuery.data?.requiredForRenting && kycQuery.data.latestStatus !== "APPROVED" && (
@@ -319,85 +254,39 @@ export function RenterBrowsePage() {
                 </article>
 
                 <article className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
-                  <h4 className="text-lg font-semibold text-slate-900">Book this tool</h4>
-                  <div className="mt-4 grid gap-4">
-                    <label className="block">
-                      <span className="text-sm font-medium text-slate-700">Start</span>
-                      <input
-                        type="datetime-local"
-                        value={startDatetime}
-                        onChange={(event) => setStartDatetime(event.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-sm font-medium text-slate-700">End</span>
-                      <input
-                        type="datetime-local"
-                        value={endDatetime}
-                        onChange={(event) => setEndDatetime(event.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-sm font-medium text-slate-700">Quantity</span>
-                      <input
-                        type="number"
-                        min="1"
-                        max="20"
-                        value={quantity}
-                        onChange={(event) => setQuantity(event.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-sm font-medium text-slate-700">Delivery address</span>
-                      <textarea
-                        rows={3}
-                        value={deliveryAddress}
-                        onChange={(event) => setDeliveryAddress(event.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                      />
-                    </label>
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <label className="block">
-                        <span className="text-sm font-medium text-slate-700">Delivery latitude</span>
-                        <input
-                          type="number"
-                          step="0.000001"
-                          value={deliveryLat}
-                          onChange={(event) => setDeliveryLat(event.target.value)}
-                          className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="text-sm font-medium text-slate-700">Delivery longitude</span>
-                        <input
-                          type="number"
-                          step="0.000001"
-                          value={deliveryLng}
-                          onChange={(event) => setDeliveryLng(event.target.value)}
-                          className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                        />
-                      </label>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={
-                        createOrderMutation.isPending ||
-                        !selectedToolId ||
-                        !deliveryAddress.trim() ||
-                        !deliveryLat ||
-                        !deliveryLng ||
-                        !startDatetime ||
-                        !endDatetime
-                      }
-                      onClick={() => createOrderMutation.mutate()}
-                      className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  <h4 className="text-lg font-semibold text-slate-900">Start the booking wizard</h4>
+                  <p className="mt-3 text-sm leading-6 text-slate-600">
+                    Move through schedule, delivery details, and final review in the renter booking
+                    flow before the order is created.
+                  </p>
+
+                  <div className="mt-5 space-y-3 rounded-3xl bg-white p-4 text-sm text-slate-600">
+                    <p>
+                      KYC status:{" "}
+                      <span className="font-semibold text-slate-900">
+                        {formatStatusLabel(kycQuery.data?.latestStatus ?? "NOT_SUBMITTED")}
+                      </span>
+                    </p>
+                    <p>
+                      The wizard calculates pricing, delivery fees, and the refundable deposit using
+                      the same server-side rules as the final order.
+                    </p>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap gap-3">
+                    <Link
+                      to={`/book/${selectedToolQuery.data.id}`}
+                      className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700"
                     >
-                      {createOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                      Create order
-                    </button>
+                      Open booking wizard
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                    <Link
+                      to={`/tools/${selectedToolQuery.data.id}`}
+                      className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary"
+                    >
+                      Open public detail page
+                    </Link>
                   </div>
                 </article>
               </div>

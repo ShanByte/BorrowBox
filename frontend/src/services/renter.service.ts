@@ -1,0 +1,235 @@
+import api from "./api";
+
+export interface SavedAddress {
+  id: string;
+  label: string;
+  addressText: string;
+  city: string | null;
+  pincode: string | null;
+  latitude: number;
+  longitude: number;
+  isDefault: boolean;
+  deliveryNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RenterProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  avatarUrl: string | null;
+  isEmailVerified: boolean;
+  isPhoneVerified: boolean;
+  createdAt: string;
+  roles: string[];
+  kyc: {
+    id: string;
+    status: string;
+    createdAt: string;
+    rejectionReason: string | null;
+  } | null;
+  savedAddresses: SavedAddress[];
+  recentDeliveryAddresses: Array<{
+    id: string;
+    addressText: string;
+    latitude: number;
+    longitude: number;
+    createdAt: string;
+  }>;
+}
+
+export interface SavedAddressesResponse {
+  items: SavedAddress[];
+}
+
+export interface SavedAddressPayload {
+  label: string;
+  addressText: string;
+  city?: string;
+  pincode?: string;
+  latitude: number;
+  longitude: number;
+  isDefault?: boolean;
+  deliveryNotes?: string;
+}
+
+export interface RentalOrderPreviewPayload {
+  toolId: string;
+  startDatetime: string;
+  endDatetime: string;
+  quantity: number;
+  deliveryAddress: string;
+  deliveryLat: number;
+  deliveryLng: number;
+}
+
+export interface RentalOrderPreview {
+  tool: {
+    id: string;
+    name: string;
+  };
+  rentalWindow: {
+    startDatetime: string;
+    endDatetime: string;
+  };
+  quantity: number;
+  kyc: {
+    approved: boolean;
+    required: boolean;
+  };
+  priceBreakdown: {
+    toolPrice: number;
+    deliveryCharge: number;
+    platformFeeRenter: number;
+    platformFeeOwner: number;
+    securityDeposit: number;
+    totalAmount: number;
+    distanceKm: number;
+    subscriberDiscountApplied: boolean;
+    rentalHours: number;
+    rentalDays: number;
+  };
+}
+
+export interface RenterSubscriptionSummary {
+  plan: {
+    name: string;
+    annualPrice: number;
+    currency: string;
+    renterFeePercentWaived: number;
+  };
+  currentSubscription: {
+    id: string;
+    planName: string;
+    price: number;
+    currency: string;
+    startsAt: string;
+    expiresAt: string;
+    status: string;
+    autoRenew: boolean;
+  } | null;
+  savings: {
+    lifetimeBookings: number;
+    platformFeesPaid: number;
+    projectedAnnualSavings: number;
+    breakEvenBookings: number | null;
+  };
+}
+
+export interface RenterReviewStatus {
+  eligible: boolean;
+  reason: string | null;
+  order: {
+    id: string;
+    status: string;
+    endDatetime: string;
+    actualReturnDatetime: string | null;
+    tool: {
+      id: string;
+      name: string;
+      image: string | null;
+    };
+    owner: {
+      id: string;
+      name: string;
+      avatarUrl: string | null;
+    };
+  };
+  existingReview: {
+    ownerReview: {
+      id: string;
+      rating: number;
+      comment: string | null;
+      createdAt: string;
+    } | null;
+    toolReview: {
+      id: string;
+      rating: number;
+      comment: string | null;
+      createdAt: string;
+    } | null;
+  } | null;
+}
+
+export interface SubmitRenterReviewPayload {
+  ownerRating: number;
+  ownerComment?: string;
+  toolRating: number;
+  toolComment?: string;
+}
+
+export interface PaymentInitiationResponse {
+  alreadyPaid: boolean;
+  paymentId: string;
+  razorpayOrderId: string;
+  keyId: string;
+  amountPaise: number;
+  currency: string;
+}
+
+export interface UpdateRenterProfilePayload {
+  name: string;
+  avatarUrl?: string;
+}
+
+export async function getRenterProfile() {
+  const { data } = await api.get<RenterProfile>("/api/member/renter/profile");
+  return data;
+}
+
+export async function updateRenterProfile(payload: UpdateRenterProfilePayload) {
+  const { data } = await api.patch<RenterProfile>("/api/member/renter/profile", payload);
+  return data;
+}
+
+export async function getSavedAddresses() {
+  const { data } = await api.get<SavedAddressesResponse>("/api/member/renter/addresses");
+  return data;
+}
+
+export async function createSavedAddress(payload: SavedAddressPayload) {
+  const { data } = await api.post<SavedAddress>("/api/member/renter/addresses", payload);
+  return data;
+}
+
+export async function updateSavedAddress(id: string, payload: Partial<SavedAddressPayload>) {
+  const { data } = await api.patch<SavedAddress>(`/api/member/renter/addresses/${id}`, payload);
+  return data;
+}
+
+export async function deleteSavedAddress(id: string) {
+  const { data } = await api.delete<{ id: string; deleted: boolean }>(
+    `/api/member/renter/addresses/${id}`
+  );
+  return data;
+}
+
+export async function previewRentalOrder(payload: RentalOrderPreviewPayload) {
+  const { data } = await api.post<RentalOrderPreview>("/api/orders/preview", payload);
+  return data;
+}
+
+export async function getRenterSubscriptionSummary() {
+  const { data } = await api.get<RenterSubscriptionSummary>("/api/member/renter/subscription");
+  return data;
+}
+
+export async function getRenterReviewStatus(orderId: string) {
+  const { data } = await api.get<RenterReviewStatus>(`/api/member/renter/orders/${orderId}/review`);
+  return data;
+}
+
+export async function submitRenterReview(orderId: string, payload: SubmitRenterReviewPayload) {
+  const { data } = await api.post(`/api/member/renter/orders/${orderId}/review`, payload);
+  return data;
+}
+
+export async function initiateRenterPayment(orderId: string, renterId: string) {
+  const { data } = await api.post<PaymentInitiationResponse>("/api/payments/initiate", {
+    orderId,
+    renterId
+  });
+  return data;
+}

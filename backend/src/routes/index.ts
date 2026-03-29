@@ -12,6 +12,7 @@ import authRoutes from "./auth.routes";
 import memberRoutes from "./member.routes";
 import orderRoutes from "./order.routes";
 import paymentRoutes from "./payment.routes";
+import renterRoutes from "./renter.routes";
 import toolRoutes from "./tool.routes";
 
 const router = Router();
@@ -26,6 +27,7 @@ router.use(adminSettingsRoutes);
 router.use(adminNotificationRoutes);
 router.use(adminUserRoutes);
 router.use(memberRoutes);
+router.use(renterRoutes);
 router.use(toolRoutes);
 router.use(orderRoutes);
 router.use(paymentRoutes);

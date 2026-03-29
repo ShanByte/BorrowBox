@@ -6,6 +6,7 @@ import {
   createOrder,
   getOrderById,
   listOrders,
+  previewOrder,
   resolveOrderDispute
 } from "../services/order.service";
 import { handleControllerError, ServiceError } from "../utils/service-error";
@@ -25,6 +26,15 @@ export async function createOrderHandler(req: Request, res: Response): Promise<v
   try {
     const order = await createOrder(getActor(req), req.body);
     res.status(201).json(order);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function previewOrderHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const orderPreview = await previewOrder(getActor(req), req.body);
+    res.status(200).json(orderPreview);
   } catch (error) {
     handleControllerError(res, error);
   }

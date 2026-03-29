@@ -52,6 +52,41 @@ const MemberDashboardPage = lazy(() =>
     default: module.MemberDashboardPage
   }))
 );
+const RenterHomePage = lazy(() =>
+  import("./pages/member/RenterHomePage").then((module) => ({
+    default: module.RenterHomePage
+  }))
+);
+const BookToolPage = lazy(() =>
+  import("./pages/member/BookToolPage").then((module) => ({
+    default: module.BookToolPage
+  }))
+);
+const RenterOrdersPage = lazy(() =>
+  import("./pages/member/RenterOrdersPage").then((module) => ({
+    default: module.RenterOrdersPage
+  }))
+);
+const RenterOrderDetailPage = lazy(() =>
+  import("./pages/member/RenterOrderDetailPage").then((module) => ({
+    default: module.RenterOrderDetailPage
+  }))
+);
+const RenterReviewPage = lazy(() =>
+  import("./pages/member/RenterReviewPage").then((module) => ({
+    default: module.RenterReviewPage
+  }))
+);
+const RenterProfilePage = lazy(() =>
+  import("./pages/member/RenterProfilePage").then((module) => ({
+    default: module.RenterProfilePage
+  }))
+);
+const RenterSubscriptionPage = lazy(() =>
+  import("./pages/member/RenterSubscriptionPage").then((module) => ({
+    default: module.RenterSubscriptionPage
+  }))
+);
 const OwnerToolsPage = lazy(() =>
   import("./pages/member/OwnerToolsPage").then((module) => ({
     default: module.OwnerToolsPage
@@ -195,9 +230,11 @@ function App() {
               <Route
                 path="/home"
                 element={
-                  <MemberRouteScope>
-                    <MemberDashboardPage />
-                  </MemberRouteScope>
+                  <ProtectedRoute requiredRole="RENTER">
+                    <MemberRouteScope role="RENTER">
+                      <RenterHomePage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
                 }
               />
               <Route
@@ -216,6 +253,66 @@ function App() {
                   <ProtectedRoute requiredRole="DELIVERY_AGENT">
                     <MemberRouteScope role="DELIVERY_AGENT">
                       <MemberDashboardPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/book/:toolId"
+                element={
+                  <ProtectedRoute requiredRole="RENTER">
+                    <MemberRouteScope role="RENTER">
+                      <BookToolPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/my-orders"
+                element={
+                  <ProtectedRoute requiredRole="RENTER">
+                    <MemberRouteScope role="RENTER">
+                      <RenterOrdersPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/my-orders/:id"
+                element={
+                  <ProtectedRoute requiredRole="RENTER">
+                    <MemberRouteScope role="RENTER">
+                      <RenterOrderDetailPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/review/:orderId"
+                element={
+                  <ProtectedRoute requiredRole="RENTER">
+                    <MemberRouteScope role="RENTER">
+                      <RenterReviewPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute requiredRole="RENTER">
+                    <MemberRouteScope role="RENTER">
+                      <RenterProfilePage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/subscription"
+                element={
+                  <ProtectedRoute requiredRole="RENTER">
+                    <MemberRouteScope role="RENTER">
+                      <RenterSubscriptionPage />
                     </MemberRouteScope>
                   </ProtectedRoute>
                 }
