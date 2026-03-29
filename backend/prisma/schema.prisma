@@ -34,6 +34,12 @@ enum ToolCondition {
   FAIR
 }
 
+enum PricingMode {
+  DAILY
+  HOURLY
+  SLOT_BASED
+}
+
 enum ApprovalStatus {
   PENDING
   APPROVED
@@ -198,6 +204,8 @@ model Tool {
   weightKg         Decimal?
   qualityRating    Int?
   condition        ToolCondition  @default(GOOD)
+  pricingMode      PricingMode    @default(DAILY)
+  slotLabel        String?
   priceHourly      Decimal?
   priceDaily       Decimal
   securityDeposit  Decimal

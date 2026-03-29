@@ -48,9 +48,9 @@ export function MemberLayout() {
   const workspaceCopy = {
     OWNER: {
       eyebrow: "Owner workspace",
-      title: "Manage listings, requests, and account readiness",
+      title: "Manage listings, booking requests, earnings, and account readiness",
       description:
-        "This owner view keeps your tool inventory, approval flow, and booking activity together."
+        "This owner view keeps your tool inventory, add-tool workflow, request approvals, payout visibility, and KYC readiness together."
     },
     RENTER: {
       eyebrow: "Renter workspace",
@@ -76,15 +76,27 @@ export function MemberLayout() {
             visible: true
           },
           {
-            to: "/app/tools",
+            to: "/owner/add-tool",
+            label: "Add Tool",
+            icon: PackagePlus,
+            visible: true
+          },
+          {
+            to: "/owner/listings",
             label: "My Listings",
             icon: PackagePlus,
             visible: true
           },
           {
-            to: "/app/orders",
-            label: "Orders",
+            to: "/owner/requests",
+            label: "Requests",
             icon: ClipboardList,
+            visible: true
+          },
+          {
+            to: "/owner/earnings",
+            label: "Earnings",
+            icon: Wallet,
             visible: true
           },
           {

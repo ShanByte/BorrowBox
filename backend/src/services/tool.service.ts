@@ -1,5 +1,11 @@
 import { createHash } from "crypto";
-import { ApprovalStatus, KycStatus, Prisma, ToolCondition } from "@prisma/client";
+import {
+  ApprovalStatus,
+  KycStatus,
+  PricingMode,
+  Prisma,
+  ToolCondition
+} from "@prisma/client";
 import { z } from "zod";
 
 import { prisma } from "../utils/prisma";
@@ -11,6 +17,7 @@ const SEARCH_CACHE_PREFIX = "tool-search:";
 const SEARCH_CACHE_TTL_SECONDS = 120;
 const TOOL_BLOCK_REASON_PREFIX = "ORDER:";
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+const MIN_OWNER_TOOL_IMAGES = 2;
 
 type Actor = {
   id: string;
@@ -154,7 +161,7 @@ const toolSearchSchema = z
     }
   });
 
-const createToolSchema = z.object({
+const toolWriteSchemaBase = z.object({
   categoryId: z.string().uuid(),
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(4000).optional(),
@@ -162,6 +169,8 @@ const createToolSchema = z.object({
   sizeDescription: z.string().trim().max(200).optional(),
   weightKg: optionalNumber,
   condition: z.nativeEnum(ToolCondition).default(ToolCondition.GOOD),
+  pricingMode: z.nativeEnum(PricingMode).default(PricingMode.DAILY),
+  slotLabel: z.string().trim().max(80).optional(),
   priceHourly: optionalNumber,
   priceDaily: z.coerce.number().positive(),
   securityDeposit: z.coerce.number().nonnegative(),
@@ -174,14 +183,54 @@ const createToolSchema = z.object({
   images: z.array(z.string().url()).max(10).optional()
 });
 
-const updateToolSchema = createToolSchema
+const createToolSchema = toolWriteSchemaBase.superRefine((value, ctx) => {
+  if (value.images === undefined || value.images.length < MIN_OWNER_TOOL_IMAGES) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["images"],
+      message: `At least ${MIN_OWNER_TOOL_IMAGES} images are required before submitting a listing.`
+    });
+  }
+
+  if (
+    (value.pricingMode === PricingMode.HOURLY || value.pricingMode === PricingMode.SLOT_BASED) &&
+    value.priceHourly === undefined
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["priceHourly"],
+      message: "An hourly or slot rate is required for this pricing mode."
+    });
+  }
+
+  if (value.pricingMode === PricingMode.SLOT_BASED && !value.slotLabel?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["slotLabel"],
+      message: "A slot label is required when using slot-based pricing."
+    });
+  }
+});
+
+const updateToolSchemaBase = toolWriteSchemaBase
   .partial()
   .extend({
     approvalStatus: z.nativeEnum(ApprovalStatus).optional(),
     rejectionReason: z.string().trim().min(10).max(500).optional()
-  })
+  });
+
+const updateToolSchema = updateToolSchemaBase
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field is required."
+  })
+  .superRefine((value, ctx) => {
+    if (value.images !== undefined && value.images.length < MIN_OWNER_TOOL_IMAGES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["images"],
+        message: `At least ${MIN_OWNER_TOOL_IMAGES} images are required before submitting a listing.`
+      });
+    }
   });
 
 const rejectToolSchema = z.object({
@@ -435,6 +484,22 @@ async function ensureToolCategoryExists(categoryId: string): Promise<void> {
 
   if (!category) {
     throw new ServiceError(404, "Tool category not found.");
+  }
+}
+
+async function ensureOwnerKycApproved(ownerId: string): Promise<void> {
+  const approvedKyc = await prisma.kycDocument.findFirst({
+    where: {
+      userId: ownerId,
+      status: KycStatus.APPROVED
+    },
+    select: {
+      id: true
+    }
+  });
+
+  if (!approvedKyc) {
+    throw new ServiceError(403, "Approved KYC is required before publishing owner listings.");
   }
 }
 
@@ -808,6 +873,7 @@ export async function createTool(actor: Actor, payload: unknown) {
   }
 
   const input = createToolSchema.parse(payload);
+  await ensureOwnerKycApproved(actor.id);
   await ensureToolCategoryExists(input.categoryId);
 
   const tool = await prisma.tool.create({
@@ -820,6 +886,9 @@ export async function createTool(actor: Actor, payload: unknown) {
       sizeDescription: input.sizeDescription,
       weightKg: input.weightKg,
       condition: input.condition,
+      pricingMode: input.pricingMode,
+      slotLabel:
+        input.pricingMode === PricingMode.SLOT_BASED ? input.slotLabel?.trim() ?? null : null,
       priceHourly: input.priceHourly,
       priceDaily: input.priceDaily,
       securityDeposit: input.securityDeposit,
@@ -833,7 +902,7 @@ export async function createTool(actor: Actor, payload: unknown) {
       ...(input.images?.length
         ? {
             images: {
-              create: input.images.map((url, index) => ({
+              create: input.images.map((url: string, index: number) => ({
                 url,
                 isPrimary: index === 0,
                 orderIndex: index
@@ -867,6 +936,8 @@ export async function createTool(actor: Actor, payload: unknown) {
     id: tool.id,
     name: tool.name,
     approvalStatus: tool.approvalStatus,
+    pricingMode: tool.pricingMode,
+    slotLabel: tool.slotLabel,
     category: tool.category,
     images: tool.images.map((image) => ({
       id: image.id,
@@ -890,6 +961,33 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
     throw new ServiceError(403, "Owners cannot change approval status.");
   }
 
+  if (!isAdmin) {
+    await ensureOwnerKycApproved(actor.id);
+
+    const nextPricingMode = input.pricingMode ?? tool.pricingMode;
+    const nextPriceHourly = input.priceHourly !== undefined ? input.priceHourly : toNumber(tool.priceHourly);
+    const nextSlotLabel = input.slotLabel !== undefined ? input.slotLabel : tool.slotLabel ?? undefined;
+    const nextImageCount = input.images !== undefined ? input.images.length : tool.images.length;
+
+    if (nextImageCount < MIN_OWNER_TOOL_IMAGES) {
+      throw new ServiceError(
+        400,
+        `At least ${MIN_OWNER_TOOL_IMAGES} images are required before submitting a listing.`
+      );
+    }
+
+    if (
+      (nextPricingMode === PricingMode.HOURLY || nextPricingMode === PricingMode.SLOT_BASED) &&
+      !nextPriceHourly
+    ) {
+      throw new ServiceError(400, "An hourly or slot rate is required for this pricing mode.");
+    }
+
+    if (nextPricingMode === PricingMode.SLOT_BASED && !nextSlotLabel?.trim()) {
+      throw new ServiceError(400, "A slot label is required when using slot-based pricing.");
+    }
+  }
+
   if (input.categoryId) {
     await ensureToolCategoryExists(input.categoryId);
   }
@@ -902,7 +1000,7 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
 
       if (input.images.length > 0) {
         await tx.toolImage.createMany({
-          data: input.images.map((url, index) => ({
+          data: input.images.map((url: string, index: number) => ({
             toolId: id,
             url,
             isPrimary: index === 0,
@@ -922,6 +1020,15 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
         ...(input.sizeDescription !== undefined ? { sizeDescription: input.sizeDescription } : {}),
         ...(input.weightKg !== undefined ? { weightKg: input.weightKg } : {}),
         ...(input.condition !== undefined ? { condition: input.condition } : {}),
+        ...(input.pricingMode !== undefined ? { pricingMode: input.pricingMode } : {}),
+        ...(input.slotLabel !== undefined
+          ? {
+              slotLabel:
+                (input.pricingMode ?? tool.pricingMode) === PricingMode.SLOT_BASED
+                  ? input.slotLabel
+                  : null
+            }
+          : {}),
         ...(input.priceHourly !== undefined ? { priceHourly: input.priceHourly } : {}),
         ...(input.priceDaily !== undefined ? { priceDaily: input.priceDaily } : {}),
         ...(input.securityDeposit !== undefined ? { securityDeposit: input.securityDeposit } : {}),
@@ -964,6 +1071,8 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
     approvalStatus: updatedTool.approvalStatus,
     rejectionReason: updatedTool.rejectionReason,
     isAvailable: updatedTool.isAvailable,
+    pricingMode: updatedTool.pricingMode,
+    slotLabel: updatedTool.slotLabel,
     category: updatedTool.category,
     images: updatedTool.images.map((image) => ({
       id: image.id,

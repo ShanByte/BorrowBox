@@ -21,6 +21,8 @@ export interface OwnedToolListItem {
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   rejectionReason: string | null;
   isAvailable: boolean;
+  pricingMode: "DAILY" | "HOURLY" | "SLOT_BASED";
+  slotLabel?: string | null;
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
@@ -53,6 +55,8 @@ export interface OwnedToolDetail {
   sizeDescription: string | null;
   weightKg: number | null;
   condition: string;
+  pricingMode: "DAILY" | "HOURLY" | "SLOT_BASED";
+  slotLabel?: string | null;
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
@@ -99,6 +103,8 @@ export interface ToolMutationPayload {
   sizeDescription?: string;
   weightKg?: number;
   condition: string;
+  pricingMode?: "DAILY" | "HOURLY" | "SLOT_BASED";
+  slotLabel?: string;
   priceHourly?: number;
   priceDaily: number;
   securityDeposit: number;
@@ -340,6 +346,133 @@ export interface MemberKycResponse {
   items: MemberKycDocument[];
 }
 
+export interface OwnerOverviewResponse {
+  summary: {
+    totalListings: number;
+    approvedListings: number;
+    pendingListings: number;
+    rejectedListings: number;
+    pausedListings: number;
+    incomingRequests: number;
+    activeRentals: number;
+    completedRentals: number;
+    grossBooked: number;
+    netEarnings: number;
+  };
+  kyc: {
+    latestStatus: string;
+    approved: boolean;
+    rejectionReason: string | null;
+    reviewedAt: string | null;
+    createdAt: string | null;
+  };
+  monthlyTrend: Array<{
+    month: string;
+    gross: number;
+    net: number;
+    completedOrders: number;
+  }>;
+  recentListings: Array<{
+    id: string;
+    name: string;
+    city: string;
+    category: {
+      id: string;
+      name: string;
+    };
+    approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
+    isAvailable: boolean;
+    pricingMode: "DAILY" | "HOURLY" | "SLOT_BASED";
+    slotLabel?: string | null;
+    priceHourly: number | null;
+    priceDaily: number;
+    primaryImage: string | null;
+    activeOrdersCount: number;
+    updatedAt: string;
+  }>;
+  incomingRequests: Array<{
+    id: string;
+    status: string;
+    quantity: number;
+    tool: {
+      id: string;
+      name: string;
+    };
+    renter: {
+      id: string;
+      name: string;
+    };
+    totalAmount: number;
+    netAmount: number;
+    startDatetime: string;
+    endDatetime: string;
+    deliveryStatus: string;
+    createdAt: string;
+  }>;
+}
+
+export interface OwnerEarningsResponse {
+  summary: {
+    grossLifetime: number;
+    netLifetime: number;
+    pendingClearance: number;
+    completedPayouts: number;
+    averageCompletedOrderValue: number;
+    listingsCount: number;
+  };
+  monthlyTrend: Array<{
+    month: string;
+    gross: number;
+    net: number;
+    orders: number;
+  }>;
+  toolPerformance: Array<{
+    toolId: string;
+    toolName: string;
+    bookings: number;
+    gross: number;
+    net: number;
+    averageOrderValue: number;
+  }>;
+  recentPayouts: Array<{
+    orderId: string;
+    tool: {
+      id: string;
+      name: string;
+    };
+    renter: {
+      id: string;
+      name: string;
+    };
+    grossAmount: number;
+    netAmount: number;
+    completedAt: string;
+    rentalWindow: {
+      startDatetime: string;
+      endDatetime: string;
+    };
+  }>;
+  settlementQueue: Array<{
+    orderId: string;
+    status: string;
+    tool: {
+      id: string;
+      name: string;
+    };
+    renter: {
+      id: string;
+      name: string;
+    };
+    projectedNetAmount: number;
+    grossAmount: number;
+    createdAt: string;
+    rentalWindow: {
+      startDatetime: string;
+      endDatetime: string;
+    };
+  }>;
+}
+
 export interface SubmitKycPayload {
   docType: "AADHAAR" | "PAN" | "DRIVING_LICENSE" | "PASSPORT";
   docNumber: string;
@@ -355,6 +488,16 @@ export async function getOwnedTools(params: OwnedToolsParams) {
 
 export async function getOwnedTool(id: string) {
   const { data } = await api.get<OwnedToolDetail>(`/api/member/tools/${id}`);
+  return data;
+}
+
+export async function getOwnerOverview() {
+  const { data } = await api.get<OwnerOverviewResponse>("/api/member/owner/overview");
+  return data;
+}
+
+export async function getOwnerEarnings() {
+  const { data } = await api.get<OwnerEarningsResponse>("/api/member/owner/earnings");
   return data;
 }
 

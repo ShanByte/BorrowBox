@@ -87,9 +87,29 @@ const RenterSubscriptionPage = lazy(() =>
     default: module.RenterSubscriptionPage
   }))
 );
-const OwnerToolsPage = lazy(() =>
-  import("./pages/member/OwnerToolsPage").then((module) => ({
-    default: module.OwnerToolsPage
+const OwnerDashboardPage = lazy(() =>
+  import("./pages/member/OwnerDashboardPage").then((module) => ({
+    default: module.OwnerDashboardPage
+  }))
+);
+const OwnerAddToolPage = lazy(() =>
+  import("./pages/member/OwnerAddToolPage").then((module) => ({
+    default: module.OwnerAddToolPage
+  }))
+);
+const OwnerListingsPage = lazy(() =>
+  import("./pages/member/OwnerListingsPage").then((module) => ({
+    default: module.OwnerListingsPage
+  }))
+);
+const OwnerRequestsPage = lazy(() =>
+  import("./pages/member/OwnerRequestsPage").then((module) => ({
+    default: module.OwnerRequestsPage
+  }))
+);
+const OwnerEarningsPage = lazy(() =>
+  import("./pages/member/OwnerEarningsPage").then((module) => ({
+    default: module.OwnerEarningsPage
   }))
 );
 const MemberOrdersPage = lazy(() =>
@@ -242,7 +262,47 @@ function App() {
                 element={
                   <ProtectedRoute requiredRole="OWNER">
                     <MemberRouteScope role="OWNER">
-                      <MemberDashboardPage />
+                      <OwnerDashboardPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/owner/add-tool"
+                element={
+                  <ProtectedRoute requiredRole="OWNER">
+                    <MemberRouteScope role="OWNER">
+                      <OwnerAddToolPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/owner/listings"
+                element={
+                  <ProtectedRoute requiredRole="OWNER">
+                    <MemberRouteScope role="OWNER">
+                      <OwnerListingsPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/owner/requests"
+                element={
+                  <ProtectedRoute requiredRole="OWNER">
+                    <MemberRouteScope role="OWNER">
+                      <OwnerRequestsPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/owner/earnings"
+                element={
+                  <ProtectedRoute requiredRole="OWNER">
+                    <MemberRouteScope role="OWNER">
+                      <OwnerEarningsPage />
                     </MemberRouteScope>
                   </ProtectedRoute>
                 }
@@ -340,9 +400,7 @@ function App() {
                   path="tools"
                   element={
                     <ProtectedRoute requiredRole="OWNER">
-                      <MemberRouteScope role="OWNER">
-                        <OwnerToolsPage />
-                      </MemberRouteScope>
+                      <Navigate to="/owner/listings" replace />
                     </ProtectedRoute>
                   }
                 />

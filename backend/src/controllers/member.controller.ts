@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 
 import {
+  getOwnerEarnings,
+  getOwnerOverview,
   getMyDeliveryJobs,
   getMyKyc,
   getOwnedTool,
@@ -33,6 +35,24 @@ export async function listOwnedToolsHandler(req: Request, res: Response): Promis
 export async function getOwnedToolHandler(req: Request, res: Response): Promise<void> {
   try {
     const result = await getOwnedTool(getActor(req), req.params.id);
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getOwnerOverviewHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await getOwnerOverview(getActor(req));
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getOwnerEarningsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await getOwnerEarnings(getActor(req));
     res.status(200).json(result);
   } catch (error) {
     handleControllerError(res, error);

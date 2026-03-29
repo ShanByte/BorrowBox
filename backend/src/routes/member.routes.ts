@@ -2,6 +2,8 @@ import { Router } from "express";
 
 import {
   getMyDeliveryJobsHandler,
+  getOwnerEarningsHandler,
+  getOwnerOverviewHandler,
   getMyKycHandler,
   getOwnedToolHandler,
   listOwnedToolsHandler,
@@ -14,6 +16,18 @@ const router = Router();
 
 router.get("/member/tools", authenticate, requireRole("OWNER"), listOwnedToolsHandler);
 router.get("/member/tools/:id", authenticate, requireRole("OWNER"), getOwnedToolHandler);
+router.get(
+  "/member/owner/overview",
+  authenticate,
+  requireRole("OWNER"),
+  getOwnerOverviewHandler
+);
+router.get(
+  "/member/owner/earnings",
+  authenticate,
+  requireRole("OWNER"),
+  getOwnerEarningsHandler
+);
 
 router.get(
   "/member/delivery/jobs",
