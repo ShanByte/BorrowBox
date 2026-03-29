@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { ApprovalStatus, Prisma, ToolCondition } from "@prisma/client";
+import { ApprovalStatus, KycStatus, Prisma, ToolCondition } from "@prisma/client";
 import { z } from "zod";
 
 import { prisma } from "../utils/prisma";
@@ -35,17 +35,62 @@ const optionalNonNegativeNumber = z.preprocess((value) => {
   return Number.isFinite(parsed) ? parsed : value;
 }, z.number().nonnegative().optional());
 
+const optionalBoolean = z.preprocess((value) => {
+  if (value === "" || value === null || value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (value === "true") {
+    return true;
+  }
+
+  if (value === "false") {
+    return false;
+  }
+
+  return value;
+}, z.boolean().optional());
+
+const optionalUuidArray = z.preprocess((value) => {
+  if (value === "" || value === null || value === undefined) {
+    return undefined;
+  }
+
+  if (Array.isArray(value)) {
+    return value
+      .flatMap((item) => String(item).split(","))
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  if (typeof value === "string") {
+    return value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  return value;
+}, z.array(z.string().uuid()).min(1).optional());
+
 const toolSearchSchema = z
   .object({
     q: z.string().trim().min(1).optional(),
     categoryId: z.string().uuid().optional(),
+    categoryIds: optionalUuidArray,
     city: z.string().trim().min(1).optional(),
     minPrice: optionalNonNegativeNumber,
     maxPrice: optionalNonNegativeNumber,
+    minRating: optionalNonNegativeNumber,
     condition: z.nativeEnum(ToolCondition).optional(),
     lat: z.coerce.number().min(-90).max(90).optional(),
     lng: z.coerce.number().min(-180).max(180).optional(),
     radiusKm: optionalNonNegativeNumber,
+    availableNow: optionalBoolean,
     availableFrom: z.coerce.date().optional(),
     availableTo: z.coerce.date().optional(),
     page: z.coerce.number().int().positive().default(1),
@@ -97,6 +142,14 @@ const toolSearchSchema = z
         code: z.ZodIssueCode.custom,
         path: ["minPrice"],
         message: "minPrice cannot be greater than maxPrice."
+      });
+    }
+
+    if (value.minRating !== undefined && value.minRating > 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["minRating"],
+        message: "minRating must be less than or equal to 5."
       });
     }
   });
@@ -255,22 +308,35 @@ function getPrimaryImageUrl(
 
 async function buildOwnerStats(
   ownerIds: string[]
-): Promise<Map<string, { avgRating: number; totalReviews: number }>> {
+): Promise<Map<string, { avgRating: number; totalReviews: number; kycVerified: boolean }>> {
   if (ownerIds.length === 0) {
     return new Map();
   }
 
-  const reviews = await prisma.review.findMany({
-    where: {
-      revieweeId: { in: ownerIds }
-    },
-    select: {
-      revieweeId: true,
-      rating: true
-    }
-  });
+  const [reviews, approvedKycDocuments] = await Promise.all([
+    prisma.review.findMany({
+      where: {
+        revieweeId: { in: ownerIds }
+      },
+      select: {
+        revieweeId: true,
+        rating: true
+      }
+    }),
+    prisma.kycDocument.findMany({
+      where: {
+        userId: { in: ownerIds },
+        status: KycStatus.APPROVED
+      },
+      select: {
+        userId: true
+      },
+      distinct: ["userId"]
+    })
+  ]);
 
   const buckets = new Map<string, { totalReviews: number; ratingSum: number }>();
+  const approvedOwnerIds = new Set(approvedKycDocuments.map((document) => document.userId));
   reviews.forEach((review) => {
     const current = buckets.get(review.revieweeId) ?? { totalReviews: 0, ratingSum: 0 };
     current.totalReviews += 1;
@@ -278,19 +344,31 @@ async function buildOwnerStats(
     buckets.set(review.revieweeId, current);
   });
 
-  const stats = new Map<string, { avgRating: number; totalReviews: number }>();
+  const stats = new Map<string, { avgRating: number; totalReviews: number; kycVerified: boolean }>();
   ownerIds.forEach((ownerId) => {
     const bucket = buckets.get(ownerId);
     stats.set(ownerId, {
       avgRating: bucket ? roundCurrency(bucket.ratingSum / bucket.totalReviews) : 0,
-      totalReviews: bucket?.totalReviews ?? 0
+      totalReviews: bucket?.totalReviews ?? 0,
+      kycVerified: approvedOwnerIds.has(ownerId)
     });
   });
 
   return stats;
 }
 
-async function buildToolRatingMap(toolIds: string[]): Promise<Map<string, number>> {
+async function buildToolReviewStatsMap(
+  toolIds: string[]
+): Promise<
+  Map<
+    string,
+    {
+      avgRating: number;
+      totalReviews: number;
+      ratingBreakdown: Record<1 | 2 | 3 | 4 | 5, number>;
+    }
+  >
+> {
   if (toolIds.length === 0) {
     return new Map();
   }
@@ -305,22 +383,45 @@ async function buildToolRatingMap(toolIds: string[]): Promise<Map<string, number
     }
   });
 
-  const buckets = new Map<string, { count: number; sum: number }>();
+  const buckets = new Map<
+    string,
+    {
+      count: number;
+      sum: number;
+      ratingBreakdown: Record<1 | 2 | 3 | 4 | 5, number>;
+    }
+  >();
   reviews.forEach((review) => {
     if (!review.toolId) {
       return;
     }
 
-    const current = buckets.get(review.toolId) ?? { count: 0, sum: 0 };
+    const current = buckets.get(review.toolId) ?? {
+      count: 0,
+      sum: 0,
+      ratingBreakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+    };
     current.count += 1;
     current.sum += review.rating;
+    current.ratingBreakdown[review.rating as 1 | 2 | 3 | 4 | 5] += 1;
     buckets.set(review.toolId, current);
   });
 
-  const ratings = new Map<string, number>();
+  const ratings = new Map<
+    string,
+    {
+      avgRating: number;
+      totalReviews: number;
+      ratingBreakdown: Record<1 | 2 | 3 | 4 | 5, number>;
+    }
+  >();
   toolIds.forEach((toolId) => {
     const bucket = buckets.get(toolId);
-    ratings.set(toolId, bucket ? roundCurrency(bucket.sum / bucket.count) : 0);
+    ratings.set(toolId, {
+      avgRating: bucket ? roundCurrency(bucket.sum / bucket.count) : 0,
+      totalReviews: bucket?.count ?? 0,
+      ratingBreakdown: bucket?.ratingBreakdown ?? { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+    });
   });
 
   return ratings;
@@ -397,7 +498,11 @@ export async function searchTools(query: unknown) {
       approvalStatus: ApprovalStatus.APPROVED,
       deletedAt: null,
       isAvailable: true,
-      ...(input.categoryId ? { categoryId: input.categoryId } : {}),
+      ...(input.categoryIds?.length
+        ? { categoryId: { in: input.categoryIds } }
+        : input.categoryId
+          ? { categoryId: input.categoryId }
+          : {}),
       ...(input.city ? { city: { equals: input.city, mode: "insensitive" } } : {}),
       ...(input.condition ? { condition: input.condition } : {}),
       ...(input.minPrice !== undefined || input.maxPrice !== undefined
@@ -442,13 +547,17 @@ export async function searchTools(query: unknown) {
   });
 
   let filteredTools = tools;
+  const effectiveAvailableFrom = input.availableNow ? new Date() : input.availableFrom;
+  const effectiveAvailableTo = input.availableNow
+    ? new Date(Date.now() + 60 * 1000)
+    : input.availableTo;
 
-  if (input.availableFrom && input.availableTo && tools.length > 0) {
+  if (effectiveAvailableFrom && effectiveAvailableTo && tools.length > 0) {
     const overlappingBlocks = await prisma.toolAvailabilityBlock.findMany({
       where: {
         toolId: { in: tools.map((tool) => tool.id) },
-        startDate: { lt: input.availableTo },
-        endDate: { gt: input.availableFrom }
+        startDate: { lt: effectiveAvailableTo },
+        endDate: { gt: effectiveAvailableFrom }
       },
       select: {
         toolId: true
@@ -462,11 +571,20 @@ export async function searchTools(query: unknown) {
   const ownerStats = await buildOwnerStats(
     Array.from(new Set(filteredTools.map((tool) => tool.owner.id)))
   );
-  const toolRatings = await buildToolRatingMap(filteredTools.map((tool) => tool.id));
+  const toolReviewStats = await buildToolReviewStatsMap(filteredTools.map((tool) => tool.id));
 
   const toolsWithMetadata = filteredTools
     .map((tool) => {
-      const owner = ownerStats.get(tool.owner.id) ?? { avgRating: 0, totalReviews: 0 };
+      const owner = ownerStats.get(tool.owner.id) ?? {
+        avgRating: 0,
+        totalReviews: 0,
+        kycVerified: false
+      };
+      const reviewStats = toolReviewStats.get(tool.id) ?? {
+        avgRating: 0,
+        totalReviews: 0,
+        ratingBreakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+      };
       const hasCoordinates = input.lat !== undefined && input.lng !== undefined;
       const distanceKm = hasCoordinates
         ? roundCurrency(
@@ -493,10 +611,14 @@ export async function searchTools(query: unknown) {
         owner: {
           id: tool.owner.id,
           name: tool.owner.name,
-          avgRating: owner.avgRating
+          avgRating: owner.avgRating,
+          kycVerified: owner.kycVerified
         },
-        rating: toolRatings.get(tool.id) ?? 0,
+        rating: reviewStats.avgRating,
+        reviewCount: reviewStats.totalReviews,
         distanceKm,
+        latitude: toNumber(tool.latitude),
+        longitude: toNumber(tool.longitude),
         createdAt: tool.createdAt.toISOString()
       };
     })
@@ -506,6 +628,13 @@ export async function searchTools(query: unknown) {
       }
 
       return tool.distanceKm <= input.radiusKm;
+    })
+    .filter((tool) => {
+      if (input.minRating === undefined) {
+        return true;
+      }
+
+      return tool.rating >= input.minRating;
     });
 
   toolsWithMetadata.sort((left, right) => {
@@ -607,8 +736,17 @@ export async function getToolById(toolId: string) {
     })
   ]);
 
-  const owner = ownerStats.get(tool.owner.id) ?? { avgRating: 0, totalReviews: 0 };
-  const toolRatingMap = await buildToolRatingMap([tool.id]);
+  const owner = ownerStats.get(tool.owner.id) ?? {
+    avgRating: 0,
+    totalReviews: 0,
+    kycVerified: false
+  };
+  const toolReviewStats = await buildToolReviewStatsMap([tool.id]);
+  const reviewStats = toolReviewStats.get(tool.id) ?? {
+    avgRating: 0,
+    totalReviews: 0,
+    ratingBreakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+  };
 
   return {
     id: tool.id,
@@ -641,9 +779,12 @@ export async function getToolById(toolId: string) {
       name: tool.owner.name,
       avatar: tool.owner.avatarUrl,
       avgRating: owner.avgRating,
-      totalReviews: owner.totalReviews
+      totalReviews: owner.totalReviews,
+      kycVerified: owner.kycVerified
     },
-    avgRating: toolRatingMap.get(tool.id) ?? 0,
+    avgRating: reviewStats.avgRating,
+    reviewCount: reviewStats.totalReviews,
+    ratingBreakdown: reviewStats.ratingBreakdown,
     unavailableRanges: serializeToolAvailability(upcomingBlocks),
     recentReviews: recentReviews.map((review) => ({
       id: review.id,
@@ -1158,12 +1299,21 @@ export async function getAdminToolById(actor: Actor, toolId: string) {
     throw new ServiceError(404, "Tool not found.");
   }
 
-  const [ownerStats, toolRatingMap] = await Promise.all([
+  const [ownerStats, toolReviewStats] = await Promise.all([
     buildOwnerStats([tool.owner.id]),
-    buildToolRatingMap([tool.id])
+    buildToolReviewStatsMap([tool.id])
   ]);
 
-  const owner = ownerStats.get(tool.owner.id) ?? { avgRating: 0, totalReviews: 0 };
+  const owner = ownerStats.get(tool.owner.id) ?? {
+    avgRating: 0,
+    totalReviews: 0,
+    kycVerified: false
+  };
+  const reviewStats = toolReviewStats.get(tool.id) ?? {
+    avgRating: 0,
+    totalReviews: 0,
+    ratingBreakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+  };
 
   return {
     id: tool.id,
@@ -1184,12 +1334,15 @@ export async function getAdminToolById(actor: Actor, toolId: string) {
     isAvailable: tool.isAvailable,
     approvalStatus: tool.approvalStatus,
     rejectionReason: tool.rejectionReason,
-    avgRating: toolRatingMap.get(tool.id) ?? 0,
+    avgRating: reviewStats.avgRating,
+    reviewCount: reviewStats.totalReviews,
+    ratingBreakdown: reviewStats.ratingBreakdown,
     category: tool.category,
     owner: {
       ...tool.owner,
       avgRating: owner.avgRating,
-      totalReviews: owner.totalReviews
+      totalReviews: owner.totalReviews,
+      kycVerified: owner.kycVerified
     },
     images: tool.images.map((image) => ({
       id: image.id,

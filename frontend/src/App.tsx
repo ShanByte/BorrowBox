@@ -6,11 +6,24 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AdminLayout } from "./components/layout/AdminLayout";
 import { MemberLayout } from "./components/layout/MemberLayout";
+import { PublicLayout } from "./components/public/PublicLayout";
 import { getCurrentUser } from "./services/auth.service";
 import { useAuthStore } from "./store/authStore";
-import { getPostLoginPath } from "./utils/authNavigation";
 
 const queryClient = new QueryClient();
+const LandingPage = lazy(() =>
+  import("./pages/public/LandingPage").then((module) => ({ default: module.LandingPage }))
+);
+const BrowseToolsPage = lazy(() =>
+  import("./pages/public/BrowseToolsPage").then((module) => ({
+    default: module.BrowseToolsPage
+  }))
+);
+const ToolDetailPage = lazy(() =>
+  import("./pages/public/ToolDetailPage").then((module) => ({
+    default: module.ToolDetailPage
+  }))
+);
 const LoginPage = lazy(() =>
   import("./pages/auth/LoginPage").then((module) => ({ default: module.LoginPage }))
 );
@@ -117,10 +130,14 @@ function RouteLoader() {
   );
 }
 
-function HomeRedirect() {
+function AuthBootstrap() {
   const { user, isLoading, setUser, setLoading, clearUser } = useAuthStore();
 
   useEffect(() => {
+    if (!isLoading) {
+      return;
+    }
+
     if (user) {
       setLoading(false);
       return;
@@ -139,13 +156,9 @@ function HomeRedirect() {
     };
 
     void initAuth();
-  }, [clearUser, setLoading, setUser, user]);
+  }, [clearUser, isLoading, setLoading, setUser, user]);
 
-  if (isLoading) {
-    return <RouteLoader />;
-  }
-
-  return <Navigate to={getPostLoginPath(user)} replace />;
+  return null;
 }
 
 function App() {
@@ -157,9 +170,14 @@ function App() {
           v7_relativeSplatPath: true
         }}
       >
+        <AuthBootstrap />
         <Suspense fallback={<RouteLoader />}>
           <Routes>
-            <Route path="/" element={<HomeRedirect />} />
+            <Route element={<PublicLayout />}>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/tools" element={<BrowseToolsPage />} />
+              <Route path="/tools/:id" element={<ToolDetailPage />} />
+            </Route>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/register" element={<RegisterPage />} />
@@ -226,7 +244,7 @@ function App() {
             >
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/users" element={<UsersPage />} />
-              <Route path="/tools" element={<ToolsPage />} />
+              <Route path="/admin/tools" element={<ToolsPage />} />
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/orders/:id" element={<OrderDetailPage />} />
               <Route path="/payments" element={<PaymentsPage />} />
@@ -238,7 +256,7 @@ function App() {
               <Route path="/account" element={<AccountPage />} />
             </Route>
 
-            <Route path="*" element={<HomeRedirect />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </BrowserRouter>
