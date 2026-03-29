@@ -74,7 +74,7 @@ async function bootstrap(): Promise<void> {
   });
 
   initSocketServer(server);
-  initPaymentWebhookWorker();
+  await initPaymentWebhookWorker();
 
   const shutdown = () => {
     server.close(async () => {

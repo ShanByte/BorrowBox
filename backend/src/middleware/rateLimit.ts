@@ -2,10 +2,10 @@ import { Request } from "express";
 import rateLimit from "express-rate-limit";
 import { RedisStore, type RedisReply } from "rate-limit-redis";
 
-import { redis } from "../utils/redis";
+import { redis, shouldUseRedisBackedFeatures } from "../utils/redis";
 import { verifyAccessToken } from "../utils/jwt";
 
-const useRedis = process.env.REDIS_URL && process.env.REDIS_URL !== "REPLACE_ME";
+const useRedis = shouldUseRedisBackedFeatures();
 const ACCESS_TOKEN_COOKIE = "accessToken";
 
 function createStore(prefix: string) {

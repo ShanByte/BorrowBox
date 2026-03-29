@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 
 import { logError, logger } from "../utils/logger";
 import { processWebhook } from "../services/payment.service";
+import { ensureRedisConnection, shouldUseRedisBackedFeatures } from "../utils/redis";
 
 const PAYMENT_WEBHOOK_QUEUE = "payment-webhooks";
 
@@ -58,8 +59,19 @@ export async function enqueuePaymentWebhook(job: PaymentWebhookJob): Promise<voi
   });
 }
 
-export function initPaymentWebhookWorker(): void {
+export async function initPaymentWebhookWorker(): Promise<void> {
   if (paymentWebhookWorker) {
+    return;
+  }
+
+  if (!shouldUseRedisBackedFeatures()) {
+    logger.warn("Payment webhook worker disabled because Redis-backed features are unavailable");
+    return;
+  }
+
+  const redisReady = await ensureRedisConnection();
+  if (!redisReady) {
+    logger.warn("Payment webhook worker disabled because Redis is unreachable");
     return;
   }
 
