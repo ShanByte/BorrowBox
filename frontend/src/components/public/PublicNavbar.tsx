@@ -6,7 +6,7 @@ import { Logo } from "../Logo";
 import { Button } from "../ui/Button";
 import { cn } from "../../utils/adminUi";
 import { useAuthStore } from "../../store/authStore";
-import { getPostLoginPath } from "../../utils/authNavigation";
+import { getWorkspaceHomePath } from "../../utils/authNavigation";
 
 const navItems = [
   { label: "Browse Tools", to: "/tools" },
@@ -15,9 +15,13 @@ const navItems = [
 ];
 
 export function PublicNavbar() {
-  const { user, isLoading } = useAuthStore();
+  const { user, activeRole, isLoading } = useAuthStore();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const accountPath = useMemo(() => getPostLoginPath(user), [user]);
+  const accountPath = useMemo(
+    () => getWorkspaceHomePath(user, activeRole),
+    [activeRole, user]
+  );
+  const accountLabel = accountPath === "/dashboard" ? "Admin Console" : "Open App";
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/70 bg-white/80 backdrop-blur-xl">
@@ -49,7 +53,7 @@ export function PublicNavbar() {
           {user ? (
             <Link to={accountPath}>
               <Button className="min-w-[140px]" leadingIcon={<UserRound className="h-4 w-4" />}>
-                {isLoading ? "Checking..." : user.roles.includes("ADMIN") ? "Admin Console" : "Open App"}
+                {isLoading ? "Checking..." : accountLabel}
               </Button>
             </Link>
           ) : (
@@ -107,7 +111,7 @@ export function PublicNavbar() {
               onClick={() => setMobileOpen(false)}
               className="block rounded-2xl bg-primary px-3 py-3 text-sm font-semibold text-white"
             >
-              {user.roles.includes("ADMIN") ? "Open Admin Console" : "Open My App"}
+              {accountPath === "/dashboard" ? "Open Admin Console" : "Open My App"}
             </NavLink>
           ) : (
             <div className="grid grid-cols-2 gap-3">

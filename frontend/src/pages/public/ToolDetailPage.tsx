@@ -18,7 +18,7 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { getPublicToolById, getPublicTools } from "../../services/publicTool.service";
 import { useAuthStore } from "../../store/authStore";
-import { getPostLoginPath } from "../../utils/authNavigation";
+import { getWorkspaceHomePath } from "../../utils/authNavigation";
 import { formatCompactCurrency, calculateBookingDays, calculateDeliveryFee } from "../../utils/publicSite";
 
 function buildInitialDate(offsetDays: number) {
@@ -27,7 +27,7 @@ function buildInitialDate(offsetDays: number) {
 
 export function ToolDetailPage() {
   const { id = "" } = useParams();
-  const { user } = useAuthStore();
+  const { user, activeRole } = useAuthStore();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [bookingStart, setBookingStart] = useState(buildInitialDate(1));
   const [bookingEnd, setBookingEnd] = useState(buildInitialDate(2));
@@ -56,7 +56,7 @@ export function ToolDetailPage() {
   });
 
   const tool = toolQuery.data;
-  const accountPath = getPostLoginPath(user);
+  const accountPath = getWorkspaceHomePath(user, activeRole);
   const activeImage = tool?.images[activeImageIndex] ?? tool?.images[0] ?? null;
 
   const bookingSummary = useMemo(() => {

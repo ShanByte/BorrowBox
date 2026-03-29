@@ -1,10 +1,11 @@
 import api from "./api";
+import type { BorrowBoxRole } from "../utils/authNavigation";
 
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  roles: string[];
+  roles: BorrowBoxRole[];
   totpEnabled?: boolean;
   isEmailVerified?: boolean;
   isPhoneVerified?: boolean;
@@ -15,7 +16,7 @@ export interface RegisterData {
   email: string;
   phone: string;
   password: string;
-  roles: string[];
+  roles: BorrowBoxRole[];
 }
 
 export async function login(
@@ -31,13 +32,21 @@ export async function login(
   return data;
 }
 
-export async function register(registerData: RegisterData): Promise<{ message: string }> {
-  const { data } = await api.post<{ message: string }>("/api/auth/register", registerData);
+export interface OtpDeliveryResponse {
+  message: string;
+  delivery: {
+    sms: boolean;
+    email: boolean;
+  };
+}
+
+export async function register(registerData: RegisterData): Promise<OtpDeliveryResponse> {
+  const { data } = await api.post<OtpDeliveryResponse>("/api/auth/register", registerData);
   return data;
 }
 
-export async function resendVerificationOtp(phone: string): Promise<{ message: string }> {
-  const { data } = await api.post<{ message: string }>("/api/auth/otp/send", {
+export async function resendVerificationOtp(phone: string): Promise<OtpDeliveryResponse> {
+  const { data } = await api.post<OtpDeliveryResponse>("/api/auth/otp/send", {
     phone,
     purpose: "VERIFY_PHONE"
   });

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Loader2, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { RoleSwitcher } from "../../components/member/RoleSwitcher";
 import {
   disableTotp,
   getTotpStatus,
@@ -10,10 +11,14 @@ import {
   verifyTotpSetup
 } from "../../services/account.service";
 import { useAuthStore } from "../../store/authStore";
+import { getPreferredWorkspaceRole } from "../../utils/authNavigation";
+import { getRoleLabel } from "../../utils/memberUi";
 
 export function AccountPage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
+  const activeRole = useAuthStore((state) => state.activeRole);
+  const currentWorkspaceRole = getPreferredWorkspaceRole(user, activeRole);
   const [setupSecret, setSetupSecret] = useState<string | null>(null);
   const [setupUrl, setSetupUrl] = useState<string | null>(null);
   const [verifyCode, setVerifyCode] = useState("");
@@ -125,6 +130,19 @@ export function AccountPage() {
                 ))}
               </div>
             </div>
+
+            {currentWorkspaceRole && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+                  Active workspace
+                </p>
+                <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-white">
+                  {getRoleLabel(currentWorkspaceRole)}
+                </p>
+              </div>
+            )}
+
+            <RoleSwitcher className="dark:border-gray-800 dark:bg-gray-950 dark:shadow-none" compact />
           </div>
         </section>
 

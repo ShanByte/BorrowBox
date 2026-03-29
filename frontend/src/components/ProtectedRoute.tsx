@@ -3,12 +3,15 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 
 import { useAuthStore } from "../store/authStore";
 import { getCurrentUser } from "../services/auth.service";
-import { getPostLoginPath } from "../utils/authNavigation";
+import {
+  getWorkspaceHomePath,
+  type BorrowBoxRole
+} from "../utils/authNavigation";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  requiredRole?: string;
-  requiredRoles?: string[];
+  requiredRole?: BorrowBoxRole;
+  requiredRoles?: BorrowBoxRole[];
 }
 
 export function ProtectedRoute({
@@ -16,7 +19,7 @@ export function ProtectedRoute({
   requiredRole,
   requiredRoles
 }: ProtectedRouteProps) {
-  const { user, isLoading, setUser, setLoading, clearUser } = useAuthStore();
+  const { user, activeRole, isLoading, setUser, setLoading, clearUser } = useAuthStore();
   const location = useLocation();
   const allowedRoles = requiredRoles ?? (requiredRole ? [requiredRole] : undefined);
 
@@ -50,7 +53,7 @@ export function ProtectedRoute({
   }
 
   if (allowedRoles && !allowedRoles.some((role) => user.roles.includes(role))) {
-    const fallbackPath = getPostLoginPath(user);
+    const fallbackPath = getWorkspaceHomePath(user, activeRole);
 
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-gray-50 p-6">

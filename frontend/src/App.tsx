@@ -6,9 +6,11 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AdminLayout } from "./components/layout/AdminLayout";
 import { MemberLayout } from "./components/layout/MemberLayout";
+import { MemberRouteScope } from "./components/member/MemberRouteScope";
 import { PublicLayout } from "./components/public/PublicLayout";
 import { getCurrentUser } from "./services/auth.service";
 import { useAuthStore } from "./store/authStore";
+import { MEMBER_ROLES } from "./utils/authNavigation";
 
 const queryClient = new QueryClient();
 const LandingPage = lazy(() =>
@@ -184,55 +186,97 @@ function App() {
             <Route path="/verify-account" element={<VerifyAccountPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route
-              path="/app"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute requiredRoles={MEMBER_ROLES}>
                   <MemberLayout />
                 </ProtectedRoute>
               }
             >
-              <Route index element={<MemberDashboardPage />} />
               <Route
-                path="browse"
+                path="/home"
                 element={
-                  <ProtectedRoute requiredRole="RENTER">
-                    <RenterBrowsePage />
-                  </ProtectedRoute>
+                  <MemberRouteScope>
+                    <MemberDashboardPage />
+                  </MemberRouteScope>
                 }
               />
               <Route
-                path="tools"
+                path="/owner/dashboard"
                 element={
                   <ProtectedRoute requiredRole="OWNER">
-                    <OwnerToolsPage />
+                    <MemberRouteScope role="OWNER">
+                      <MemberDashboardPage />
+                    </MemberRouteScope>
                   </ProtectedRoute>
                 }
               />
               <Route
-                path="orders"
-                element={
-                  <ProtectedRoute requiredRoles={["OWNER", "RENTER"]}>
-                    <MemberOrdersPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="deliveries"
+                path="/delivery/dashboard"
                 element={
                   <ProtectedRoute requiredRole="DELIVERY_AGENT">
-                    <DeliveryJobsPage />
+                    <MemberRouteScope role="DELIVERY_AGENT">
+                      <MemberDashboardPage />
+                    </MemberRouteScope>
                   </ProtectedRoute>
                 }
               />
-              <Route
-                path="kyc"
-                element={
-                  <ProtectedRoute requiredRoles={["OWNER", "RENTER"]}>
-                    <KycPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="account" element={<AccountPage />} />
+              <Route path="/app">
+                <Route
+                  index
+                  element={
+                    <MemberRouteScope>
+                      <MemberDashboardPage />
+                    </MemberRouteScope>
+                  }
+                />
+                <Route
+                  path="browse"
+                  element={
+                    <ProtectedRoute requiredRole="RENTER">
+                      <MemberRouteScope role="RENTER">
+                        <RenterBrowsePage />
+                      </MemberRouteScope>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="tools"
+                  element={
+                    <ProtectedRoute requiredRole="OWNER">
+                      <MemberRouteScope role="OWNER">
+                        <OwnerToolsPage />
+                      </MemberRouteScope>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="orders"
+                  element={
+                    <ProtectedRoute requiredRoles={["OWNER", "RENTER"]}>
+                      <MemberOrdersPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="deliveries"
+                  element={
+                    <ProtectedRoute requiredRole="DELIVERY_AGENT">
+                      <MemberRouteScope role="DELIVERY_AGENT">
+                        <DeliveryJobsPage />
+                      </MemberRouteScope>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="kyc"
+                  element={
+                    <ProtectedRoute requiredRoles={["OWNER", "RENTER"]}>
+                      <KycPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="account" element={<AccountPage />} />
+              </Route>
             </Route>
 
             <Route

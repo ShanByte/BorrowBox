@@ -8,7 +8,10 @@ import toast from "react-hot-toast";
 
 import { useAuthStore } from "../../store/authStore";
 import { login } from "../../services/auth.service";
-import { getPostLoginPath } from "../../utils/authNavigation";
+import {
+  getAvailableWorkspaceRoles,
+  getPostLoginPath
+} from "../../utils/authNavigation";
 import { loadPendingRegistration } from "../../utils/pendingRegistration";
 
 const loginSchema = z.object({
@@ -52,6 +55,11 @@ export function LoginPage() {
       const { user } = await login(data.email, data.password, data.totpCode?.trim() || undefined);
       setUser(user);
       setLoading(false);
+
+      if (getAvailableWorkspaceRoles(user).length > 1) {
+        toast.success("Signed in. You can switch workspaces from your account menu.");
+      }
+
       navigate(getPostLoginPath(user), { replace: true });
     } catch (err: unknown) {
       setIsLoading(false);
@@ -127,8 +135,19 @@ export function LoginPage() {
 
           <h1 className="text-2xl font-bold text-gray-900">Sign in</h1>
           <p className="mt-2 text-gray-600">
-            Enter your credentials to access your BorrowBox account
+            Access your BorrowBox admin, owner, renter, or delivery workspace with one account.
           </p>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {["Renter", "Owner", "Delivery Agent", "Admin"].map((label) => (
+              <span
+                key={label}
+                className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-primary"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
 
           <form className="mt-8 space-y-6" onSubmit={handleSubmit(onSubmit)}>
             <div>
@@ -232,9 +251,9 @@ export function LoginPage() {
             </div>
 
             <p className="text-center text-sm text-gray-600">
-              Don&apos;t have an account?{" "}
+              Don&apos;t have an account yet?{" "}
               <Link to="/register" className="font-medium text-primary hover:underline">
-                Sign up
+                Choose your roles and sign up
               </Link>
             </p>
 

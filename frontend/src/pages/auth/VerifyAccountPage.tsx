@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, Mail, Smartphone } from "lucide-react";
+import { Loader2, Mail, ShieldCheck, Smartphone } from "lucide-react";
 import toast from "react-hot-toast";
 
 import {
@@ -11,6 +11,7 @@ import {
   clearPendingRegistration,
   loadPendingRegistration
 } from "../../utils/pendingRegistration";
+import { getRoleLabel } from "../../utils/memberUi";
 
 function maskEmail(email: string): string {
   const [localPart, domain = ""] = email.split("@");
@@ -77,8 +78,17 @@ export function VerifyAccountPage() {
     setIsResending(true);
 
     try {
-      await resendVerificationOtp(phone.trim());
-      toast.success("Verification code sent again.");
+      const response = await resendVerificationOtp(phone.trim());
+      const channels = [
+        response.delivery.sms ? "SMS" : null,
+        response.delivery.email ? "email" : null
+      ].filter(Boolean);
+
+      toast.success(
+        channels.length > 0
+          ? `Verification code sent again by ${channels.join(" and ")}.`
+          : "Verification code sent again."
+      );
     } catch (error: unknown) {
       const axiosError = error as { response?: { data?: { message?: string } } };
       toast.error(axiosError.response?.data?.message || "Could not resend OTP");
@@ -104,31 +114,68 @@ export function VerifyAccountPage() {
 
         <p className="mt-4 text-sm leading-6 text-gray-600">
           Enter the 6-digit verification code we sent to your registered contact methods. This
-          step is required before you can sign in as an owner, renter, or delivery agent.
+          step must be completed before BorrowBox unlocks sign-in for the roles attached to this
+          account.
         </p>
 
         {pendingRegistration && (
-          <div className="mt-6 grid gap-4 rounded-3xl border border-blue-100 bg-blue-50/70 p-5 sm:grid-cols-2">
-            <div className="rounded-2xl bg-white/80 p-4">
-              <div className="flex items-center gap-2 text-primary">
-                <Smartphone className="h-4 w-4" />
-                <span className="text-xs font-semibold uppercase tracking-[0.18em]">
-                  Phone
-                </span>
+          <div className="mt-6 space-y-4 rounded-3xl border border-blue-100 bg-blue-50/70 p-5">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                Roles on this account
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {pendingRegistration.roles.map((role) => (
+                  <span
+                    key={role}
+                    className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary ring-1 ring-inset ring-blue-100"
+                  >
+                    {getRoleLabel(role)}
+                  </span>
+                ))}
               </div>
-              <p className="mt-3 text-sm font-medium text-gray-900">{maskPhone(phone)}</p>
             </div>
 
-            <div className="rounded-2xl bg-white/80 p-4">
-              <div className="flex items-center gap-2 text-primary">
-                <Mail className="h-4 w-4" />
-                <span className="text-xs font-semibold uppercase tracking-[0.18em]">
-                  Email
-                </span>
+            {pendingRegistration.delivery && (
+              <div className="rounded-2xl bg-white/80 p-4">
+                <div className="flex items-center gap-2 text-primary">
+                  <ShieldCheck className="h-4 w-4" />
+                  <span className="text-xs font-semibold uppercase tracking-[0.18em]">
+                    Delivery channels
+                  </span>
+                </div>
+                <p className="mt-3 text-sm text-gray-700">
+                  {pendingRegistration.delivery.sms && pendingRegistration.delivery.email
+                    ? "We sent the OTP by SMS and email."
+                    : pendingRegistration.delivery.sms
+                      ? "We sent the OTP by SMS."
+                      : "We sent the OTP by email."}
+                </p>
               </div>
-              <p className="mt-3 text-sm font-medium text-gray-900">
-                {maskEmail(pendingRegistration.email)}
-              </p>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-2xl bg-white/80 p-4">
+                <div className="flex items-center gap-2 text-primary">
+                  <Smartphone className="h-4 w-4" />
+                  <span className="text-xs font-semibold uppercase tracking-[0.18em]">
+                    Phone
+                  </span>
+                </div>
+                <p className="mt-3 text-sm font-medium text-gray-900">{maskPhone(phone)}</p>
+              </div>
+
+              <div className="rounded-2xl bg-white/80 p-4">
+                <div className="flex items-center gap-2 text-primary">
+                  <Mail className="h-4 w-4" />
+                  <span className="text-xs font-semibold uppercase tracking-[0.18em]">
+                    Email
+                  </span>
+                </div>
+                <p className="mt-3 text-sm font-medium text-gray-900">
+                  {maskEmail(pendingRegistration.email)}
+                </p>
+              </div>
             </div>
           </div>
         )}
@@ -160,7 +207,8 @@ export function VerifyAccountPage() {
               className="mt-1 block w-full rounded-2xl border border-gray-300 px-4 py-3 tracking-[0.35em] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <p className="mt-2 text-sm text-gray-500">
-              Didn&apos;t receive it? You can resend the verification code below.
+              Didn&apos;t receive it? You can resend the verification code below with the same
+              phone number.
             </p>
           </div>
         </div>

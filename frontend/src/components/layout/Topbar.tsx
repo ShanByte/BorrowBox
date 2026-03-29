@@ -11,6 +11,7 @@ import {
 } from "../../services/notificationAdmin.service";
 import { getAdminSocket } from "../../services/socket";
 import { useAuthStore } from "../../store/authStore";
+import { getMemberWorkspaceHomePath } from "../../utils/authNavigation";
 
 type Theme = "light" | "dark";
 
@@ -27,7 +28,9 @@ export function Topbar() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
+  const activeRole = useAuthStore((state) => state.activeRole);
   const clearUser = useAuthStore((state) => state.clearUser);
+  const memberWorkspacePath = getMemberWorkspaceHomePath(user, activeRole);
 
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window === "undefined") {
@@ -300,6 +303,14 @@ export function Topbar() {
               </div>
 
               <div className="p-2">
+                {memberWorkspacePath && (
+                  <Link
+                    to={memberWorkspacePath}
+                    className="block rounded-xl px-3 py-2 text-sm font-medium text-gray-700 transition-colors duration-200 ease-in-out hover:bg-blue-50 hover:text-primary dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
+                  >
+                    Member Workspace
+                  </Link>
+                )}
                 <Link
                   to="/account"
                   className="block rounded-xl px-3 py-2 text-sm font-medium text-gray-700 transition-colors duration-200 ease-in-out hover:bg-blue-50 hover:text-primary dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"

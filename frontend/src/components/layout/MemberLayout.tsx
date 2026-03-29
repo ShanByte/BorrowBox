@@ -10,8 +10,13 @@ import {
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 
+import { RoleSwitcher } from "../member/RoleSwitcher";
 import { logout } from "../../services/auth.service";
 import { useAuthStore } from "../../store/authStore";
+import {
+  getMemberWorkspaceRole,
+  getRoleHomePath
+} from "../../utils/authNavigation";
 import { getRoleLabel } from "../../utils/memberUi";
 
 type NavItem = {
@@ -32,56 +37,121 @@ function navLinkClassName({ isActive }: { isActive: boolean }) {
 export function MemberLayout() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
+  const activeRole = useAuthStore((state) => state.activeRole);
   const clearUser = useAuthStore((state) => state.clearUser);
+  const workspaceRole = getMemberWorkspaceRole(user, activeRole);
 
-  const hasOwnerRole = user?.roles.includes("OWNER") ?? false;
-  const hasRenterRole = user?.roles.includes("RENTER") ?? false;
-  const hasDeliveryRole = user?.roles.includes("DELIVERY_AGENT") ?? false;
+  const hasAdminRole = user?.roles.includes("ADMIN") ?? false;
+  const homePath = workspaceRole ? getRoleHomePath(workspaceRole) : "/home";
 
-  const navItems: NavItem[] = [
-    {
-      to: "/app",
-      label: "Overview",
-      icon: LayoutDashboard,
-      visible: true
+  const workspaceCopy = {
+    OWNER: {
+      eyebrow: "Owner workspace",
+      title: "Manage listings, requests, and account readiness",
+      description:
+        "This owner view keeps your tool inventory, approval flow, and booking activity together."
     },
-    {
-      to: "/app/browse",
-      label: "Browse Tools",
-      icon: Search,
-      visible: hasRenterRole
+    RENTER: {
+      eyebrow: "Renter workspace",
+      title: "Browse tools and keep your bookings organized",
+      description:
+        "This renter view keeps browsing, orders, and KYC readiness in one place before you book."
     },
-    {
-      to: "/app/tools",
-      label: "My Listings",
-      icon: PackagePlus,
-      visible: hasOwnerRole
-    },
-    {
-      to: "/app/orders",
-      label: "Orders",
-      icon: ClipboardList,
-      visible: hasOwnerRole || hasRenterRole
-    },
-    {
-      to: "/app/deliveries",
-      label: "Deliveries",
-      icon: Truck,
-      visible: hasDeliveryRole
-    },
-    {
-      to: "/app/kyc",
-      label: "KYC",
-      icon: BadgeCheck,
-      visible: hasOwnerRole || hasRenterRole
-    },
-    {
-      to: "/app/account",
-      label: "Account",
-      icon: UserCog,
-      visible: true
+    DELIVERY_AGENT: {
+      eyebrow: "Delivery workspace",
+      title: "Stay on top of pickup, transit, and return tasks",
+      description:
+        "This delivery view focuses on the jobs assigned to your account and the milestones around them."
     }
-  ];
+  } as const;
+
+  const navItems: NavItem[] =
+    workspaceRole === "OWNER"
+      ? [
+          {
+            to: homePath,
+            label: "Overview",
+            icon: LayoutDashboard,
+            visible: true
+          },
+          {
+            to: "/app/tools",
+            label: "My Listings",
+            icon: PackagePlus,
+            visible: true
+          },
+          {
+            to: "/app/orders",
+            label: "Orders",
+            icon: ClipboardList,
+            visible: true
+          },
+          {
+            to: "/app/kyc",
+            label: "KYC",
+            icon: BadgeCheck,
+            visible: true
+          },
+          {
+            to: "/app/account",
+            label: "Account",
+            icon: UserCog,
+            visible: true
+          }
+        ]
+      : workspaceRole === "DELIVERY_AGENT"
+        ? [
+            {
+              to: homePath,
+              label: "Overview",
+              icon: LayoutDashboard,
+              visible: true
+            },
+            {
+              to: "/app/deliveries",
+              label: "Deliveries",
+              icon: Truck,
+              visible: true
+            },
+            {
+              to: "/app/account",
+              label: "Account",
+              icon: UserCog,
+              visible: true
+            }
+          ]
+        : [
+            {
+              to: homePath,
+              label: "Overview",
+              icon: LayoutDashboard,
+              visible: true
+            },
+            {
+              to: "/app/browse",
+              label: "Browse Tools",
+              icon: Search,
+              visible: true
+            },
+            {
+              to: "/app/orders",
+              label: "Orders",
+              icon: ClipboardList,
+              visible: true
+            },
+            {
+              to: "/app/kyc",
+              label: "KYC",
+              icon: BadgeCheck,
+              visible: true
+            },
+            {
+              to: "/app/account",
+              label: "Account",
+              icon: UserCog,
+              visible: true
+            }
+          ];
 
   const handleLogout = async () => {
     try {
@@ -127,6 +197,21 @@ export function MemberLayout() {
                   </span>
                 ))}
               </div>
+
+              {workspaceRole && (
+                <div className="mt-4 rounded-2xl border border-blue-100 bg-white px-4 py-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+                    Active workspace
+                  </p>
+                  <p className="mt-2 text-sm font-semibold text-slate-900">
+                    {getRoleLabel(workspaceRole)}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6">
+              <RoleSwitcher className="border-slate-200 bg-slate-50 shadow-none" compact />
             </div>
 
             <nav className="mt-6 space-y-2">
@@ -144,6 +229,16 @@ export function MemberLayout() {
                 })}
             </nav>
 
+            {hasAdminRole && (
+              <button
+                type="button"
+                onClick={() => navigate("/dashboard")}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-600 transition hover:border-primary hover:text-primary"
+              >
+                Open Admin Console
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void handleLogout()}
@@ -158,14 +253,17 @@ export function MemberLayout() {
         <div className="flex-1">
           <header className="rounded-[28px] border border-slate-200 bg-white px-6 py-5 shadow-sm">
             <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-              Role-based experience
+              {workspaceRole ? workspaceCopy[workspaceRole].eyebrow : "Member workspace"}
             </p>
             <h1 className="mt-2 text-2xl font-bold text-slate-900">
-              Owner, renter, and delivery workflows in one place
+              {workspaceRole
+                ? workspaceCopy[workspaceRole].title
+                : "Owner, renter, and delivery workflows in one place"}
             </h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-              This workspace changes based on your role, so owners can manage listings, renters
-              can discover and book tools, and delivery agents can work through assigned jobs.
+              {workspaceRole
+                ? workspaceCopy[workspaceRole].description
+                : "This workspace changes based on your role, so owners can manage listings, renters can discover and book tools, and delivery agents can work through assigned jobs."}
             </p>
           </header>
 

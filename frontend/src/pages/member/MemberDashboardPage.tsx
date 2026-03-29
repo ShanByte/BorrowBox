@@ -17,6 +17,7 @@ import {
   getPublicTools
 } from "../../services/member.service";
 import { useAuthStore } from "../../store/authStore";
+import { getMemberWorkspaceRole } from "../../utils/authNavigation";
 import { formatCurrency, formatDateTime, formatStatusLabel } from "../../utils/memberUi";
 
 function SummaryCard({
@@ -48,44 +49,67 @@ function SummaryCard({
 
 export function MemberDashboardPage() {
   const user = useAuthStore((state) => state.user);
-  const hasOwnerRole = user?.roles.includes("OWNER") ?? false;
-  const hasRenterRole = user?.roles.includes("RENTER") ?? false;
-  const hasDeliveryRole = user?.roles.includes("DELIVERY_AGENT") ?? false;
+  const activeRole = useAuthStore((state) => state.activeRole);
+  const workspaceRole = getMemberWorkspaceRole(user, activeRole);
+  const showOwner = workspaceRole === "OWNER";
+  const showRenter = workspaceRole === "RENTER" || !workspaceRole;
+  const showDelivery = workspaceRole === "DELIVERY_AGENT";
+
+  const dashboardCopy = showOwner
+    ? {
+        eyebrow: "Owner dashboard",
+        title: `Welcome back, ${user?.name ?? "BorrowBox owner"}`,
+        description:
+          "Keep your listings, booking approvals, and KYC readiness in one owner-focused view."
+      }
+    : showDelivery
+      ? {
+          eyebrow: "Delivery dashboard",
+          title: `Welcome back, ${user?.name ?? "BorrowBox delivery partner"}`,
+          description:
+            "This workspace is focused on assigned jobs, pickup milestones, and delivery updates."
+        }
+      : {
+          eyebrow: "Renter dashboard",
+          title: `Welcome back, ${user?.name ?? "BorrowBox renter"}`,
+          description:
+            "Browse tools, review your bookings, and keep your renter profile ready before placing your next order."
+        };
 
   const ownedToolsQuery = useQuery({
     queryKey: ["member", "owned-tools", "dashboard"],
     queryFn: () => getOwnedTools({ limit: 4 }),
-    enabled: hasOwnerRole
+    enabled: showOwner
   });
 
   const ownerOrdersQuery = useQuery({
     queryKey: ["member", "orders", "owner", "dashboard"],
     queryFn: () => getMemberOrders({ scope: "owner", limit: 4 }),
-    enabled: hasOwnerRole
+    enabled: showOwner
   });
 
   const renterOrdersQuery = useQuery({
     queryKey: ["member", "orders", "renter", "dashboard"],
     queryFn: () => getMemberOrders({ scope: "renter", limit: 4 }),
-    enabled: hasRenterRole
+    enabled: showRenter
   });
 
   const deliveryJobsQuery = useQuery({
     queryKey: ["member", "delivery", "dashboard"],
     queryFn: () => getMyDeliveryJobs(),
-    enabled: hasDeliveryRole
+    enabled: showDelivery
   });
 
   const browseQuery = useQuery({
     queryKey: ["member", "browse", "dashboard"],
     queryFn: () => getPublicTools({ limit: 4, sort: "rating" }),
-    enabled: hasRenterRole
+    enabled: showRenter
   });
 
   const kycQuery = useQuery({
     queryKey: ["member", "kyc", "dashboard"],
     queryFn: getMyKyc,
-    enabled: hasOwnerRole || hasRenterRole
+    enabled: showOwner || showRenter
   });
 
   return (
@@ -94,19 +118,17 @@ export function MemberDashboardPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-              Member overview
+              {dashboardCopy.eyebrow}
             </p>
             <h2 className="mt-2 text-3xl font-bold text-slate-900">
-              Welcome back, {user?.name ?? "BorrowBox member"}
+              {dashboardCopy.title}
             </h2>
             <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
-              Your dashboard now adapts to the roles on this account, so you can move between
-              listing tools, booking rentals, and managing deliveries without leaving the member
-              workspace.
+              {dashboardCopy.description}
             </p>
           </div>
 
-          {(hasOwnerRole || hasRenterRole) && (
+          {(showOwner || showRenter) && (
             <Link
               to="/app/kyc"
               className="inline-flex items-center gap-2 self-start rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary"
@@ -119,7 +141,7 @@ export function MemberDashboardPage() {
       </section>
 
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        {hasOwnerRole && (
+        {showOwner && (
           <SummaryCard
             title="Owner listings"
             value={String(ownedToolsQuery.data?.summary.total ?? 0)}
@@ -128,7 +150,7 @@ export function MemberDashboardPage() {
           />
         )}
 
-        {hasOwnerRole && (
+        {showOwner && (
           <SummaryCard
             title="Incoming orders"
             value={String(ownerOrdersQuery.data?.total ?? 0)}
@@ -137,7 +159,7 @@ export function MemberDashboardPage() {
           />
         )}
 
-        {hasRenterRole && (
+        {showRenter && (
           <SummaryCard
             title="My bookings"
             value={String(renterOrdersQuery.data?.total ?? 0)}
@@ -146,7 +168,7 @@ export function MemberDashboardPage() {
           />
         )}
 
-        {hasDeliveryRole && (
+        {showDelivery && (
           <SummaryCard
             title="Delivery jobs"
             value={String(deliveryJobsQuery.data?.items.length ?? 0)}
@@ -157,7 +179,7 @@ export function MemberDashboardPage() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        {hasOwnerRole && (
+        {showOwner && (
           <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -209,7 +231,7 @@ export function MemberDashboardPage() {
           </section>
         )}
 
-        {hasRenterRole && (
+        {showRenter && (
           <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -258,7 +280,7 @@ export function MemberDashboardPage() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        {(hasOwnerRole || hasRenterRole) && (
+        {(showOwner || showRenter) && (
           <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -277,7 +299,7 @@ export function MemberDashboardPage() {
             </div>
 
             <div className="mt-6 space-y-3">
-              {[...(ownerOrdersQuery.data?.items ?? []), ...(renterOrdersQuery.data?.items ?? [])]
+              {(showOwner ? ownerOrdersQuery.data?.items ?? [] : renterOrdersQuery.data?.items ?? [])
                 .slice(0, 5)
                 .map((order) => (
                   <article
@@ -307,7 +329,7 @@ export function MemberDashboardPage() {
           </section>
         )}
 
-        {hasDeliveryRole && (
+        {showDelivery && (
           <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -352,7 +374,7 @@ export function MemberDashboardPage() {
         )}
       </div>
 
-      {(hasOwnerRole || hasRenterRole) && (
+      {(showOwner || showRenter) && (
         <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between gap-4">
             <div>
