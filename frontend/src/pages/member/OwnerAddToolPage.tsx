@@ -96,7 +96,7 @@ export function OwnerAddToolPage() {
     <div className="space-y-6">
       <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
         <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-          P-04 owner flow
+          Owner listing workflow
         </p>
         <h1 className="mt-2 text-3xl font-bold text-slate-900">
           {editToolId ? "Edit owner listing" : "Create a new owner listing"}

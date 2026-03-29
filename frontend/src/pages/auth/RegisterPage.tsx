@@ -201,7 +201,7 @@ export function RegisterPage() {
                 Create one account for the work you want to do on BorrowBox.
               </h1>
               <p className="mt-5 max-w-xl text-sm leading-7 text-white/75">
-                P-02 introduces role-based sign-up, so you can register as a renter, an owner,
+                BorrowBox supports role-based sign-up, so you can register as a renter, an owner,
                 a delivery agent, or a combination of those roles from the start.
               </p>
             </div>
