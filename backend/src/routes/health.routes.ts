@@ -14,10 +14,11 @@ router.get("/", async (_req, res) => {
   const dbStatus = dbResult.status === "fulfilled" ? "ok" : "error";
   const redisStatus =
     redisResult.status === "fulfilled" && redisResult.value === "PONG" ? "ok" : "error";
-  const healthy = dbStatus === "ok" && redisStatus === "ok";
+  const ready = dbStatus === "ok";
+  const status = ready && redisStatus === "ok" ? "ok" : "degraded";
 
-  res.status(healthy ? 200 : 503).json({
-    status: healthy ? "ok" : "degraded",
+  res.status(ready ? 200 : 503).json({
+    status,
     db: dbStatus,
     redis: redisStatus,
     timestamp: new Date().toISOString()

@@ -37,11 +37,22 @@ describe("health route", () => {
   });
 
   it("returns degraded status when a dependency check fails", async () => {
-    const dbMock = prisma.$queryRaw as jest.Mock;
     const redisMock = redis.ping as jest.Mock;
 
+    redisMock.mockRejectedValueOnce(new Error("redis unavailable"));
+
+    const response = await request(app).get("/health");
+
+    expect(response.status).toBe(200);
+    expect(response.body.status).toBe("degraded");
+    expect(response.body.db).toBe("ok");
+    expect(response.body.redis).toBe("error");
+  });
+
+  it("returns service unavailable when the database check fails", async () => {
+    const dbMock = prisma.$queryRaw as jest.Mock;
+
     dbMock.mockRejectedValueOnce(new Error("db unavailable"));
-    redisMock.mockResolvedValueOnce("PONG");
 
     const response = await request(app).get("/health");
 

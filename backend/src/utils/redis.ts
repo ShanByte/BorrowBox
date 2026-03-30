@@ -18,6 +18,10 @@ export const redis = new Redis(redisUrl, {
   retryStrategy: (times) => Math.min(Math.max(times, 1) * 500, 5000)
 });
 
+export function isRedisReady(): boolean {
+  return redis.status === "ready";
+}
+
 export function shouldUseRedisBackedFeatures(): boolean {
   if (!redisUrl || redisUrl === "REPLACE_ME") {
     return false;
