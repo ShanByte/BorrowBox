@@ -5,9 +5,8 @@ import { authenticate, requireRole } from "../middleware/auth";
 import { asyncHandler } from "../utils/async-handler";
 
 const router = Router();
+const adminOnly = [authenticate, requireRole("ADMIN")] as const;
 
-router.use(authenticate, requireRole("ADMIN"));
-
-router.get("/admin/payments", asyncHandler(getAdminPayments));
+router.get("/admin/payments", ...adminOnly, asyncHandler(getAdminPayments));
 
 export default router;

@@ -9,11 +9,18 @@ import { authenticate, requireRole } from "../middleware/auth";
 import { asyncHandler } from "../utils/async-handler";
 
 const router = Router();
+const adminOnly = [authenticate, requireRole("ADMIN")] as const;
 
-router.use(authenticate, requireRole("ADMIN"));
-
-router.get("/admin/notifications", asyncHandler(getAdminNotifications));
-router.patch("/admin/notifications/:id/read", asyncHandler(markAdminNotificationRead));
-router.post("/admin/notifications/read-all", asyncHandler(markAllAdminNotificationsRead));
+router.get("/admin/notifications", ...adminOnly, asyncHandler(getAdminNotifications));
+router.patch(
+  "/admin/notifications/:id/read",
+  ...adminOnly,
+  asyncHandler(markAdminNotificationRead)
+);
+router.post(
+  "/admin/notifications/read-all",
+  ...adminOnly,
+  asyncHandler(markAllAdminNotificationsRead)
+);
 
 export default router;

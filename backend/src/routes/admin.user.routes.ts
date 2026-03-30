@@ -11,14 +11,13 @@ import {
 import { authenticate, requireRole } from "../middleware/auth";
 
 const router = Router();
+const adminOnly = [authenticate, requireRole("ADMIN")] as const;
 
-router.use(authenticate, requireRole("ADMIN"));
-
-router.get("/admin/users", getAdminUsers);
-router.get("/admin/users/:id", getAdminUser);
-router.patch("/admin/kyc/:id/approve", approveKycHandler);
-router.patch("/admin/kyc/:id/reject", rejectKycHandler);
-router.post("/admin/users/:id/freeze", freezeUserHandler);
-router.post("/admin/users/:id/unfreeze", unfreezeUserHandler);
+router.get("/admin/users", ...adminOnly, getAdminUsers);
+router.get("/admin/users/:id", ...adminOnly, getAdminUser);
+router.patch("/admin/kyc/:id/approve", ...adminOnly, approveKycHandler);
+router.patch("/admin/kyc/:id/reject", ...adminOnly, rejectKycHandler);
+router.post("/admin/users/:id/freeze", ...adminOnly, freezeUserHandler);
+router.post("/admin/users/:id/unfreeze", ...adminOnly, unfreezeUserHandler);
 
 export default router;

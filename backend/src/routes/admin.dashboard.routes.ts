@@ -10,12 +10,15 @@ import {
 } from "../controllers/admin.dashboard.controller";
 
 const router = Router();
+const adminOnly = [authenticate, requireRole("ADMIN")] as const;
 
-router.use(authenticate, requireRole("ADMIN"));
-
-router.get("/admin/dashboard/metrics", asyncHandler(getMetrics));
-router.get("/admin/dashboard/rentals", asyncHandler(getDailyRentals));
-router.get("/admin/dashboard/revenue", asyncHandler(getWeeklyRevenue));
-router.get("/admin/dashboard/subscription-split", asyncHandler(getSubscriptionSplit));
+router.get("/admin/dashboard/metrics", ...adminOnly, asyncHandler(getMetrics));
+router.get("/admin/dashboard/rentals", ...adminOnly, asyncHandler(getDailyRentals));
+router.get("/admin/dashboard/revenue", ...adminOnly, asyncHandler(getWeeklyRevenue));
+router.get(
+  "/admin/dashboard/subscription-split",
+  ...adminOnly,
+  asyncHandler(getSubscriptionSplit)
+);
 
 export default router;
