@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --configLoader native",
-    "build": "tsc -b && vite build --configLoader native",
-    "preview": "vite preview",
+    "dev": "vite --config vite.config.mjs --configLoader native",
+    "build": "tsc -b && vite build --config vite.config.mjs --configLoader native",
+    "preview": "vite preview --config vite.config.mjs --configLoader native",
     "lint": "eslint \"src/**/*.{ts,tsx}\""
   },
   "dependencies": {
