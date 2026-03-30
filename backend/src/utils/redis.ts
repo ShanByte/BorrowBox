@@ -10,7 +10,9 @@ let hasLoggedUnavailable = false;
 
 export const redis = new Redis(redisUrl, {
   lazyConnect: true,
-  enableOfflineQueue: false,
+  // Render can initialize the rate-limit Redis store before the socket is writable.
+  // Keeping the offline queue enabled avoids a startup crash while the connection settles.
+  enableOfflineQueue: true,
   maxRetriesPerRequest: null,
   connectTimeout: 2000,
   retryStrategy: (times) => Math.min(Math.max(times, 1) * 500, 5000)
