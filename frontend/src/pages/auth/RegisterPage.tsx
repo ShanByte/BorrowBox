@@ -15,11 +15,15 @@ import toast from "react-hot-toast";
 
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { register as registerUser } from "../../services/auth.service";
-import { savePendingRegistration } from "../../utils/pendingRegistration";
-import { type MemberRole } from "../../utils/authNavigation";
+import {
+  clearPendingRegistration,
+  savePendingRegistration
+} from "../../utils/pendingRegistration";
+import { getAvailableWorkspaceRoles, getPostLoginPath, type MemberRole } from "../../utils/authNavigation";
 import { cn } from "../../utils/adminUi";
 import { getRoleLabel } from "../../utils/memberUi";
 import { normalizePhoneNumber } from "../../utils/phone";
+import { useAuthStore } from "../../store/authStore";
 
 const roleOptions: Array<{
   value: MemberRole;
@@ -97,6 +101,7 @@ export function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const navigate = useNavigate();
+  const { setUser, setLoading } = useAuthStore();
 
   const {
     register: registerField,
@@ -155,20 +160,40 @@ export function RegisterPage() {
         password: data.password,
         roles: data.roles
       });
-      savePendingRegistration({
-        name: data.name,
-        email: data.email,
-        phone: normalizedPhone,
-        roles: data.roles,
-        delivery: response.delivery
-      });
       toast.success(response.message);
-      navigate(
-        `/verify-account?email=${encodeURIComponent(data.email)}&phone=${encodeURIComponent(
-          normalizedPhone
-        )}`,
-        { replace: true }
-      );
+
+      if (response.verificationRequired) {
+        savePendingRegistration({
+          name: data.name,
+          email: data.email,
+          phone: normalizedPhone,
+          roles: data.roles,
+          delivery: response.delivery
+        });
+        navigate(
+          `/verify-account?email=${encodeURIComponent(data.email)}&phone=${encodeURIComponent(
+            normalizedPhone
+          )}`,
+          { replace: true }
+        );
+        return;
+      }
+
+      if (response.user) {
+        clearPendingRegistration();
+        setUser(response.user);
+        setLoading(false);
+
+        if (getAvailableWorkspaceRoles(response.user).length > 1) {
+          toast.success("Signed in. You can switch workspaces from your account menu.");
+        }
+
+        navigate(getPostLoginPath(response.user), { replace: true });
+        return;
+      }
+
+      clearPendingRegistration();
+      navigate("/login", { replace: true });
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       toast.error(axiosErr.response?.data?.message || "Registration failed");
@@ -502,8 +527,8 @@ export function RegisterPage() {
                   <p className="text-sm font-semibold text-slate-900">What happens next</p>
                   <ul className="mt-3 space-y-2 text-sm leading-7 text-slate-600">
                     <li>1. BorrowBox creates one account with all selected roles.</li>
-                    <li>2. We send a verification OTP before the account can sign in.</li>
-                    <li>3. After verification, you will land in the role-aware workspace for this account.</li>
+                    <li>2. Phone verification is currently optional and can be completed later.</li>
+                    <li>3. After signup, you will land in the role-aware workspace for this account.</li>
                   </ul>
                 </div>
 

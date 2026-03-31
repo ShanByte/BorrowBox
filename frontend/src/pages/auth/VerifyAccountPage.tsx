@@ -126,9 +126,9 @@ export function VerifyAccountPage() {
         </div>
 
         <p className="mt-4 text-sm leading-6 text-gray-600">
-          Enter the 6-digit verification code we sent to your registered contact methods. This
-          step must be completed before BorrowBox unlocks sign-in for the roles attached to this
-          account.
+          Enter the 6-digit verification code we sent to your registered contact methods if your
+          account is awaiting phone verification. Verification is currently optional in some
+          environments and can be completed later when enabled.
         </p>
 
         {(fallbackEmail || fallbackPhone || availableRoles.length > 0) && (

@@ -35,10 +35,12 @@ export async function login(
 
 export interface OtpDeliveryResponse {
   message: string;
+  verificationRequired?: boolean;
   delivery: {
     sms: boolean;
     email: boolean;
   };
+  user?: AuthUser;
 }
 
 export async function register(registerData: RegisterData): Promise<OtpDeliveryResponse> {

@@ -131,6 +131,13 @@ export function AccountPage() {
               </div>
             </div>
 
+            {user && !user.isPhoneVerified && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200">
+                Phone verification is currently optional. You can continue using BorrowBox now and
+                enable verification later when OTP delivery is turned back on.
+              </div>
+            )}
+
             {currentWorkspaceRole && (
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">

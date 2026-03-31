@@ -110,6 +110,10 @@ function shouldLogSensitiveAuthDebug(): boolean {
   return process.env.AUTH_DEBUG_LOGS === "true";
 }
 
+function isOtpVerificationRequired(): boolean {
+  return process.env.AUTH_REQUIRE_OTP === "true";
+}
+
 function logAuthDebug(message: string): void {
   if (shouldLogSensitiveAuthDebug()) {
     logger.info(message);
@@ -169,6 +173,24 @@ async function runRedisBestEffort<T>(
   }
 }
 
+async function createAuthenticatedSession(userId: string, roles: string[], res: Response): Promise<void> {
+  const family = generateRefreshFamily();
+  const accessToken = generateAccessToken(userId, roles);
+  const refreshToken = generateRefreshToken(userId, family);
+  const tokenHash = hashToken(refreshToken);
+
+  await prisma.refreshToken.create({
+    data: {
+      userId,
+      tokenHash,
+      family,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    }
+  });
+
+  setAuthCookies(res, accessToken, refreshToken);
+}
+
 export async function register(req: Request, res: Response): Promise<void> {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -180,6 +202,7 @@ export async function register(req: Request, res: Response): Promise<void> {
   const phone = normalizePhone(parsed.data.phone);
   const password = parsed.data.password;
   const roles = [...new Set(parsed.data.roles)];
+  const otpVerificationRequired = isOtpVerificationRequired();
 
   if (roles.some((role) => !ALLOWED_SELF_SERVICE_ROLES.has(role))) {
     res.status(403).json({
@@ -191,7 +214,7 @@ export async function register(req: Request, res: Response): Promise<void> {
   const canSendSms = isSmsDeliveryConfigured();
   const canSendEmail = isEmailDeliveryConfigured();
 
-  if (!canSendSms && !canSendEmail) {
+  if (otpVerificationRequired && !canSendSms && !canSendEmail) {
     res.status(503).json({
       message: "Registration verification is temporarily unavailable. Please try again later."
     });
@@ -297,6 +320,48 @@ export async function register(req: Request, res: Response): Promise<void> {
     }
   }
 
+  const currentUser = await prisma.user.findFirstOrThrow({
+    where: {
+      email: {
+        equals: email,
+        mode: "insensitive"
+      },
+      deletedAt: null
+    },
+    include: {
+      roles: {
+        where: {
+          isActive: true
+        }
+      }
+    }
+  });
+
+  if (!otpVerificationRequired) {
+    await createAuthenticatedSession(currentUser.id, currentUser.roles.map((role) => role.role), res);
+
+    res.status(reusedPendingAccount ? 200 : 201).json({
+      message: reusedPendingAccount
+        ? "Your pending account has been recovered. Phone verification is optional for now and can be completed later."
+        : "Account created! Phone verification can be completed later in your profile.",
+      verificationRequired: false,
+      delivery: {
+        sms: false,
+        email: false
+      },
+      user: {
+        id: currentUser.id,
+        name: currentUser.name,
+        email: currentUser.email,
+        roles: currentUser.roles.map((role) => role.role),
+        isEmailVerified: currentUser.isEmailVerified,
+        isPhoneVerified: currentUser.isPhoneVerified,
+        totpEnabled: Boolean(currentUser.totpSecret)
+      }
+    });
+    return;
+  }
+
   const otp = generateOtp();
   await storeOtp(phone, "VERIFY_PHONE", otp);
   const verificationUrl = getVerificationPageUrl();
@@ -354,6 +419,7 @@ export async function register(req: Request, res: Response): Promise<void> {
     message: reusedPendingAccount
       ? "This account is already registered but still needs verification. We've sent a fresh verification code."
       : "Verification code sent. Please verify your account before signing in.",
+    verificationRequired: true,
     delivery: {
       sms: smsDelivered,
       email: emailDelivered
@@ -407,7 +473,7 @@ export async function login(req: Request, res: Response): Promise<void> {
 
   const hasSelfServiceRole = user.roles.some((role) => ALLOWED_SELF_SERVICE_ROLES.has(role.role));
 
-  if (hasSelfServiceRole && !user.isPhoneVerified) {
+  if (isOtpVerificationRequired() && hasSelfServiceRole && !user.isPhoneVerified) {
     res.status(403).json({
       message: "Verify your account with the OTP code before signing in.",
       verificationRequired: true,
@@ -458,24 +524,7 @@ export async function login(req: Request, res: Response): Promise<void> {
     }
   }
 
-  const family = generateRefreshFamily();
-  const accessToken = generateAccessToken(
-    user.id,
-    user.roles.map((r) => r.role)
-  );
-  const refreshToken = generateRefreshToken(user.id, family);
-  const tokenHash = hashToken(refreshToken);
-
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      tokenHash,
-      family,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-    }
-  });
-
-  setAuthCookies(res, accessToken, refreshToken);
+  await createAuthenticatedSession(user.id, user.roles.map((r) => r.role), res);
   res.status(200).json({
     user: {
       id: user.id,
