@@ -46,5 +46,10 @@ export async function sendOtpSms(phone: string, otp: string, purpose: string): P
     }
   );
 
-  return response.ok;
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(`Twilio SMS failed (${response.status}): ${errorBody}`);
+  }
+
+  return true;
 }

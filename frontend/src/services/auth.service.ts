@@ -1,5 +1,6 @@
 import api from "./api";
 import type { BorrowBoxRole } from "../utils/authNavigation";
+import { normalizePhoneNumber } from "../utils/phone";
 
 export interface AuthUser {
   id: string;
@@ -41,13 +42,16 @@ export interface OtpDeliveryResponse {
 }
 
 export async function register(registerData: RegisterData): Promise<OtpDeliveryResponse> {
-  const { data } = await api.post<OtpDeliveryResponse>("/api/auth/register", registerData);
+  const { data } = await api.post<OtpDeliveryResponse>("/api/auth/register", {
+    ...registerData,
+    phone: normalizePhoneNumber(registerData.phone)
+  });
   return data;
 }
 
 export async function resendVerificationOtp(phone: string): Promise<OtpDeliveryResponse> {
   const { data } = await api.post<OtpDeliveryResponse>("/api/auth/otp/send", {
-    phone,
+    phone: normalizePhoneNumber(phone),
     purpose: "VERIFY_PHONE"
   });
   return data;
@@ -58,7 +62,7 @@ export async function verifyRegistrationOtp(
   otp: string
 ): Promise<{ message: string }> {
   const { data } = await api.post<{ message: string }>("/api/auth/otp/verify", {
-    phone,
+    phone: normalizePhoneNumber(phone),
     otp,
     purpose: "VERIFY_PHONE"
   });

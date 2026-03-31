@@ -19,6 +19,7 @@ import { savePendingRegistration } from "../../utils/pendingRegistration";
 import { type MemberRole } from "../../utils/authNavigation";
 import { cn } from "../../utils/adminUi";
 import { getRoleLabel } from "../../utils/memberUi";
+import { normalizePhoneNumber } from "../../utils/phone";
 
 const roleOptions: Array<{
   value: MemberRole;
@@ -146,24 +147,25 @@ export function RegisterPage() {
   const onSubmit = async (data: RegisterForm) => {
     setIsLoading(true);
     try {
+      const normalizedPhone = normalizePhoneNumber(data.phone);
       const response = await registerUser({
         name: data.name,
         email: data.email,
-        phone: data.phone,
+        phone: normalizedPhone,
         password: data.password,
         roles: data.roles
       });
       savePendingRegistration({
         name: data.name,
         email: data.email,
-        phone: data.phone,
+        phone: normalizedPhone,
         roles: data.roles,
         delivery: response.delivery
       });
       toast.success(response.message);
       navigate(
         `/verify-account?email=${encodeURIComponent(data.email)}&phone=${encodeURIComponent(
-          data.phone
+          normalizedPhone
         )}`,
         { replace: true }
       );
@@ -430,6 +432,7 @@ export function RegisterPage() {
                       id="phone"
                       type="tel"
                       autoComplete="tel"
+                      placeholder="9876543210"
                       className={cn(
                         "mt-1 block w-full rounded-2xl border px-4 py-3 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary",
                         errors.phone ? "border-red-500" : "border-gray-300"
@@ -439,6 +442,11 @@ export function RegisterPage() {
                     />
                     {errors.phone && (
                       <p className="mt-1 text-sm text-red-600">{errors.phone.message}</p>
+                    )}
+                    {!errors.phone && (
+                      <p className="mt-1 text-sm text-gray-500">
+                        Enter your 10-digit mobile number. BorrowBox formats it for OTP delivery.
+                      </p>
                     )}
                   </div>
                 </div>

@@ -37,6 +37,16 @@ function getConfiguredSmtpHost(): string | null {
   return smtpHost as string;
 }
 
+function getConfiguredResendApiKey(): string | null {
+  const resendApiKey = process.env.RESEND_API_KEY;
+
+  if (isPlaceholder(resendApiKey)) {
+    return null;
+  }
+
+  return resendApiKey as string;
+}
+
 function getConfiguredSmtpPort(): number | null {
   const smtpPort = Number(process.env.SMTP_PORT ?? 587);
 
@@ -49,6 +59,7 @@ function getConfiguredSmtpPort(): number | null {
 
 function getFromAddress(): string | null {
   const senderCandidates = [
+    process.env.RESEND_FROM_EMAIL,
     process.env.SES_FROM_EMAIL,
     process.env.SMTP_FROM,
     process.env.SMTP_USER
@@ -59,7 +70,13 @@ function getFromAddress(): string | null {
 }
 
 export function isEmailDeliveryConfigured(): boolean {
-  return Boolean(getConfiguredSmtpHost() && getConfiguredSmtpPort() && getFromAddress());
+  const fromAddress = getFromAddress();
+
+  if (!fromAddress) {
+    return false;
+  }
+
+  return Boolean(getConfiguredResendApiKey() || (getConfiguredSmtpHost() && getConfiguredSmtpPort()));
 }
 
 function getTransporter(): nodemailer.Transporter {
@@ -97,18 +114,92 @@ function getTransporter(): nodemailer.Transporter {
   return transporter;
 }
 
-export async function sendPasswordResetEmail({
-  email,
-  resetLink
-}: PasswordResetEmailInput): Promise<void> {
+async function sendMailWithResend({
+  to,
+  subject,
+  text,
+  html
+}: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<boolean> {
+  const apiKey = getConfiguredResendApiKey();
   const fromAddress = getFromAddress();
 
-  if (!fromAddress || !isEmailDeliveryConfigured()) {
-    return;
+  if (!apiKey || !fromAddress) {
+    return false;
+  }
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      from: fromAddress,
+      to: [to],
+      subject,
+      text,
+      html
+    })
+  });
+
+  return response.ok;
+}
+
+async function sendMailWithSmtp({
+  to,
+  subject,
+  text,
+  html
+}: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<boolean> {
+  const fromAddress = getFromAddress();
+
+  if (!fromAddress || !getConfiguredSmtpHost() || !getConfiguredSmtpPort()) {
+    return false;
   }
 
   await getTransporter().sendMail({
     from: fromAddress,
+    to,
+    subject,
+    text,
+    html
+  });
+
+  return true;
+}
+
+async function sendTransactionalMail(input: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<boolean> {
+  if (await sendMailWithResend(input)) {
+    return true;
+  }
+
+  return sendMailWithSmtp(input);
+}
+
+export async function sendPasswordResetEmail({
+  email,
+  resetLink
+}: PasswordResetEmailInput): Promise<void> {
+  if (!isEmailDeliveryConfigured()) {
+    return;
+  }
+
+  await sendTransactionalMail({
     to: email,
     subject: "BorrowBox password reset",
     text: [
@@ -135,14 +226,11 @@ export async function sendRegistrationVerificationEmail({
   phone,
   verificationUrl
 }: RegistrationVerificationEmailInput): Promise<boolean> {
-  const fromAddress = getFromAddress();
-
-  if (!fromAddress || !isEmailDeliveryConfigured()) {
+  if (!isEmailDeliveryConfigured()) {
     return false;
   }
 
-  await getTransporter().sendMail({
-    from: fromAddress,
+  return sendTransactionalMail({
     to: email,
     subject: "Welcome to BorrowBox - verify your account",
     text: [
@@ -167,6 +255,4 @@ export async function sendRegistrationVerificationEmail({
       "<p>If you did not sign up for BorrowBox, you can ignore this email.</p>"
     ].join("")
   });
-
-  return true;
 }

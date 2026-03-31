@@ -13,6 +13,7 @@ import {
   loadPendingRegistration
 } from "../../utils/pendingRegistration";
 import { getRoleLabel } from "../../utils/memberUi";
+import { normalizePhoneNumber } from "../../utils/phone";
 
 function maskEmail(email: string): string {
   const [localPart, domain = ""] = email.split("@");
@@ -64,7 +65,7 @@ export function VerifyAccountPage() {
     setIsVerifying(true);
 
     try {
-      await verifyRegistrationOtp(phone.trim(), otp.trim());
+      await verifyRegistrationOtp(normalizePhoneNumber(phone), otp.trim());
       clearPendingRegistration();
       toast.success("Account verified. You can sign in now.");
 
@@ -90,7 +91,7 @@ export function VerifyAccountPage() {
     setIsResending(true);
 
     try {
-      const response = await resendVerificationOtp(phone.trim());
+      const response = await resendVerificationOtp(normalizePhoneNumber(phone));
       const channels = [
         response.delivery.sms ? "SMS" : null,
         response.delivery.email ? "email" : null
@@ -208,8 +209,13 @@ export function VerifyAccountPage() {
               type="tel"
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
+              placeholder="9876543210"
               className="mt-1 block w-full rounded-2xl border border-gray-300 px-4 py-3 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
             />
+            <p className="mt-2 text-sm text-gray-500">
+              Enter the same mobile number used during registration. 10-digit Indian numbers are
+              supported.
+            </p>
           </div>
 
           <div>
