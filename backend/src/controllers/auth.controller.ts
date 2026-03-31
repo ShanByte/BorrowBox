@@ -177,6 +177,7 @@ export async function register(req: Request, res: Response): Promise<void> {
 
   const existing = await prisma.user.findFirst({
     where: {
+      deletedAt: null,
       OR: [
         {
           email: {
@@ -186,36 +187,91 @@ export async function register(req: Request, res: Response): Promise<void> {
         },
         { phone }
       ]
+    },
+    include: {
+      roles: {
+        where: {
+          isActive: true
+        },
+        select: {
+          role: true
+        }
+      }
     }
   });
-  if (existing) {
+  const exactEmailMatch = existing ? normalizeEmail(existing.email) === email : false;
+  const exactPhoneMatch = existing ? normalizePhone(existing.phone) === phone : false;
+  const existingRolesAreSelfService = existing
+    ? existing.roles.length > 0 &&
+      existing.roles.every((role) => ALLOWED_SELF_SERVICE_ROLES.has(role.role))
+    : false;
+  const canRecoverPendingVerification = Boolean(
+    existing &&
+      !existing.isFrozen &&
+      !existing.isPhoneVerified &&
+      exactEmailMatch &&
+      exactPhoneMatch &&
+      existingRolesAreSelfService
+  );
+
+  if (existing && !canRecoverPendingVerification) {
     res.status(400).json({ message: "An account with this email or phone already exists." });
     return;
   }
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
   let createdUserId: string | null = null;
+  let reusedPendingAccount = false;
 
-  try {
-    const createdUser = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: { name, email, phone, passwordHash }
+  if (canRecoverPendingVerification && existing) {
+    reusedPendingAccount = true;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: existing.id },
+        data: {
+          name,
+          email,
+          phone,
+          passwordHash
+        }
       });
-      for (const role of roles) {
-        await tx.userRole.create({
-          data: { userId: user.id, role }
-        });
-      }
 
-      return user;
+      const currentRoles = new Set(existing.roles.map((role) => role.role));
+
+      for (const role of roles) {
+        if (!currentRoles.has(role)) {
+          await tx.userRole.create({
+            data: {
+              userId: existing.id,
+              role
+            }
+          });
+        }
+      }
     });
-    createdUserId = createdUser.id;
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      res.status(400).json({ message: "An account with this email or phone already exists." });
-      return;
+  } else {
+    try {
+      const createdUser = await prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: { name, email, phone, passwordHash }
+        });
+        for (const role of roles) {
+          await tx.userRole.create({
+            data: { userId: user.id, role }
+          });
+        }
+
+        return user;
+      });
+      createdUserId = createdUser.id;
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+        res.status(400).json({ message: "An account with this email or phone already exists." });
+        return;
+      }
+      throw e;
     }
-    throw e;
   }
 
   const otp = generateOtp();
@@ -271,8 +327,10 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  res.status(201).json({
-    message: "Verification code sent. Please verify your account before signing in.",
+  res.status(reusedPendingAccount ? 200 : 201).json({
+    message: reusedPendingAccount
+      ? "This account is already registered but still needs verification. We've sent a fresh verification code."
+      : "Verification code sent. Please verify your account before signing in.",
     delivery: {
       sms: smsDelivered,
       email: emailDelivered
@@ -324,6 +382,18 @@ export async function login(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const hasSelfServiceRole = user.roles.some((role) => ALLOWED_SELF_SERVICE_ROLES.has(role.role));
+
+  if (hasSelfServiceRole && !user.isPhoneVerified) {
+    res.status(403).json({
+      message: "Verify your account with the OTP code before signing in.",
+      verificationRequired: true,
+      phone: user.phone,
+      email: user.email
+    });
+    return;
+  }
+
   const valid = await bcrypt.compare(password, user.passwordHash);
   if (!valid) {
     const failKey = `login:fail:${email}`;
@@ -352,18 +422,6 @@ export async function login(req: Request, res: Response): Promise<void> {
   }
 
   await runRedisBestEffort(() => redis.del(`login:fail:${email}`), 0, "login-fail-reset");
-
-  const hasSelfServiceRole = user.roles.some((role) => ALLOWED_SELF_SERVICE_ROLES.has(role.role));
-
-  if (hasSelfServiceRole && !user.isPhoneVerified) {
-    res.status(403).json({
-      message: "Verify your account with the OTP code before signing in.",
-      verificationRequired: true,
-      phone: user.phone,
-      email: user.email
-    });
-    return;
-  }
 
   if (user.totpSecret) {
     if (!totpCode) {
