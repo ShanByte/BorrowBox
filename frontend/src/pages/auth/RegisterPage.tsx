@@ -15,12 +15,8 @@ import toast from "react-hot-toast";
 
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { register as registerUser } from "../../services/auth.service";
-import { useAuthStore } from "../../store/authStore";
-import {
-  getPostLoginPath,
-  type MemberRole
-} from "../../utils/authNavigation";
-import { clearPendingRegistration } from "../../utils/pendingRegistration";
+import { savePendingRegistration } from "../../utils/pendingRegistration";
+import { type MemberRole } from "../../utils/authNavigation";
 import { cn } from "../../utils/adminUi";
 import { getRoleLabel } from "../../utils/memberUi";
 
@@ -100,8 +96,6 @@ export function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const navigate = useNavigate();
-  const setUser = useAuthStore((state) => state.setUser);
-  const setLoading = useAuthStore((state) => state.setLoading);
 
   const {
     register: registerField,
@@ -159,11 +153,15 @@ export function RegisterPage() {
         password: data.password,
         roles: data.roles
       });
-      clearPendingRegistration();
-      setUser(response.user);
-      setLoading(false);
+      savePendingRegistration({
+        name: data.name,
+        email: data.email,
+        phone: data.phone,
+        roles: data.roles,
+        delivery: response.delivery
+      });
       toast.success(response.message);
-      navigate(getPostLoginPath(response.user), { replace: true });
+      navigate("/verify-account", { replace: true });
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       toast.error(axiosErr.response?.data?.message || "Registration failed");
@@ -206,10 +204,11 @@ export function RegisterPage() {
                   <ShieldCheck className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">Why verification still helps</p>
+                  <p className="text-sm font-semibold">Why we verify before login</p>
                   <p className="mt-2 text-sm leading-7 text-white/70">
-                    BorrowBox can send verification codes when delivery providers are configured,
-                    but your account can still start using its selected workspaces right away.
+                    Every self-service account must complete OTP verification before it can sign
+                    in, which keeps owner, renter, and delivery workflows protected from fake
+                    registrations.
                   </p>
                 </div>
               </div>
@@ -490,8 +489,8 @@ export function RegisterPage() {
                   <p className="text-sm font-semibold text-slate-900">What happens next</p>
                   <ul className="mt-3 space-y-2 text-sm leading-7 text-slate-600">
                     <li>1. BorrowBox creates one account with all selected roles.</li>
-                    <li>2. You are signed in immediately after registration succeeds.</li>
-                    <li>3. Phone verification can be completed later from your account settings.</li>
+                    <li>2. We send a verification OTP before the account can sign in.</li>
+                    <li>3. After verification, you will land in the role-aware workspace for this account.</li>
                   </ul>
                 </div>
 

@@ -13,7 +13,6 @@ import {
   loadPendingRegistration
 } from "../../utils/pendingRegistration";
 import { getRoleLabel } from "../../utils/memberUi";
-import { useAuthStore } from "../../store/authStore";
 
 function maskEmail(email: string): string {
   const [localPart, domain = ""] = email.split("@");
@@ -46,7 +45,6 @@ export function VerifyAccountPage() {
   });
 
   const navigate = useNavigate();
-  const currentUser = useAuthStore((state) => state.user);
   const pendingRegistration = loadPendingRegistration();
   const [phone, setPhone] = useState(pendingRegistration?.phone ?? "");
   const [otp, setOtp] = useState("");
@@ -64,12 +62,7 @@ export function VerifyAccountPage() {
     try {
       await verifyRegistrationOtp(phone.trim(), otp.trim());
       clearPendingRegistration();
-      toast.success("Phone verification completed.");
-
-      if (currentUser) {
-        navigate("/account", { replace: true });
-        return;
-      }
+      toast.success("Account verified. You can sign in now.");
 
       const nextEmail = pendingRegistration?.email
         ? `?email=${encodeURIComponent(pendingRegistration.email)}&verified=1`
@@ -129,8 +122,8 @@ export function VerifyAccountPage() {
 
         <p className="mt-4 text-sm leading-6 text-gray-600">
           Enter the 6-digit verification code we sent to your registered contact methods. This
-          step is optional for now, and you can complete it later from your profile whenever OTP
-          delivery is available.
+          step must be completed before BorrowBox unlocks sign-in for the roles attached to this
+          account.
         </p>
 
         {pendingRegistration && (
