@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  KeyRound,
   ShieldCheck,
   Sparkles,
   Wallet
@@ -52,6 +51,7 @@ const quickHighlights = [
 ] as const;
 
 export function LoginPage() {
+  const isTwoFactorUiEnabled = import.meta.env.VITE_AUTH_ENABLE_2FA === "true";
   usePageMeta({
     title: "Sign in",
     description:
@@ -62,9 +62,6 @@ export function LoginPage() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
-  const [twoFactorCode, setTwoFactorCode] = useState("");
-  const [twoFactorError, setTwoFactorError] = useState("");
   const [searchParams] = useSearchParams();
   const reason = searchParams.get("reason");
   const verified = searchParams.get("verified");
@@ -89,24 +86,9 @@ export function LoginPage() {
 
   const onSubmit = async (data: LoginForm) => {
     setIsLoading(true);
-    setTwoFactorError("");
-
-    if (requiresTwoFactor) {
-      const trimmedCode = twoFactorCode.trim();
-
-      if (!/^\d{6}$/.test(trimmedCode)) {
-        setTwoFactorError("Enter the 6-digit security code to continue.");
-        setIsLoading(false);
-        return;
-      }
-    }
 
     try {
-      const { user } = await login(
-        data.email,
-        data.password,
-        requiresTwoFactor ? twoFactorCode.trim() : undefined
-      );
+      const { user } = await login(data.email, data.password);
       setUser(user);
       setLoading(false);
 
@@ -131,14 +113,11 @@ export function LoginPage() {
       const message = axiosErr.response?.data?.message;
       const pendingRegistration = loadPendingRegistration();
       if (status === 401) {
-        if (message === "Two-factor code required" || message === "Invalid two-factor code") {
-          setRequiresTwoFactor(true);
-          setTwoFactorError(
-            message === "Invalid two-factor code"
-              ? "That security code is not correct. Please try again."
-              : "Enter your 6-digit security code to continue."
-          );
-          toast.error("Extra verification is required to complete this sign-in.");
+        if (
+          isTwoFactorUiEnabled &&
+          (message === "Two-factor code required" || message === "Invalid two-factor code")
+        ) {
+          toast.error("Extra sign-in verification is currently unavailable on this form.");
         } else if (
           pendingRegistration &&
           pendingRegistration.email.toLowerCase() === data.email.trim().toLowerCase()
@@ -395,54 +374,6 @@ export function LoginPage() {
                 </p>
               )}
             </div>
-
-                  {requiresTwoFactor && (
-                    <div className="rounded-[28px] border border-amber-200 bg-amber-50/80 p-4">
-                      <div className="flex items-start gap-3">
-                        <div className="rounded-2xl bg-amber-100 p-3 text-amber-700">
-                          <KeyRound className="h-5 w-5" />
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-sm font-semibold text-amber-950">
-                            Extra verification is required
-                          </p>
-                          <p className="mt-1 text-sm leading-6 text-amber-900/75">
-                            Enter the 6-digit code from your authenticator app to finish signing in.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="mt-4">
-                        <label
-                          htmlFor="totpCode"
-                          className="block text-sm font-medium text-slate-700"
-                        >
-                          Security code
-                        </label>
-                        <input
-                          id="totpCode"
-                          value={twoFactorCode}
-                          onChange={(event) => {
-                            setTwoFactorCode(event.target.value);
-                            if (twoFactorError) {
-                              setTwoFactorError("");
-                            }
-                          }}
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          placeholder="Enter 6 digits"
-                          className={cn(
-                            "mt-2 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-blue-100",
-                            twoFactorError &&
-                              "border-red-500 focus:border-red-500 focus:ring-red-100"
-                          )}
-                        />
-                        {twoFactorError && (
-                          <p className="mt-2 text-sm text-red-600">{twoFactorError}</p>
-                        )}
-                      </div>
-                    </div>
-                  )}
 
             <div className="flex items-center justify-between">
               <Link

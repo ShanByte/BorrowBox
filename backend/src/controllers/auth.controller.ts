@@ -114,6 +114,10 @@ function isOtpVerificationRequired(): boolean {
   return process.env.AUTH_REQUIRE_OTP === "true";
 }
 
+function isTwoFactorAuthenticationEnabled(): boolean {
+  return process.env.AUTH_ENABLE_2FA === "true";
+}
+
 function logAuthDebug(message: string): void {
   if (shouldLogSensitiveAuthDebug()) {
     logger.info(message);
@@ -356,7 +360,7 @@ export async function register(req: Request, res: Response): Promise<void> {
         roles: currentUser.roles.map((role) => role.role),
         isEmailVerified: currentUser.isEmailVerified,
         isPhoneVerified: currentUser.isPhoneVerified,
-        totpEnabled: Boolean(currentUser.totpSecret)
+        totpEnabled: isTwoFactorAuthenticationEnabled() && Boolean(currentUser.totpSecret)
       }
     });
     return;
@@ -512,7 +516,7 @@ export async function login(req: Request, res: Response): Promise<void> {
 
   await runRedisBestEffort(() => redis.del(`login:fail:${email}`), 0, "login-fail-reset");
 
-  if (user.totpSecret) {
+  if (isTwoFactorAuthenticationEnabled() && user.totpSecret) {
     if (!totpCode) {
       res.status(401).json({ message: "Two-factor code required" });
       return;
@@ -531,7 +535,7 @@ export async function login(req: Request, res: Response): Promise<void> {
       name: user.name,
       email: user.email,
       roles: user.roles.map((r) => r.role),
-      totpEnabled: Boolean(user.totpSecret),
+      totpEnabled: isTwoFactorAuthenticationEnabled() && Boolean(user.totpSecret),
       isEmailVerified: user.isEmailVerified,
       isPhoneVerified: user.isPhoneVerified
     }
@@ -650,6 +654,14 @@ export async function getTotpStatus(req: Request, res: Response): Promise<void> 
     return;
   }
 
+  if (!isTwoFactorAuthenticationEnabled()) {
+    res.status(200).json({
+      enabled: false,
+      pendingSetup: false
+    });
+    return;
+  }
+
   const [user, pendingSetup] = await Promise.all([
     prisma.user.findUnique({
       where: { id: req.user.id },
@@ -674,6 +686,11 @@ export async function getTotpStatus(req: Request, res: Response): Promise<void> 
 export async function setupTotp(req: Request, res: Response): Promise<void> {
   if (!req.user) {
     res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  if (!isTwoFactorAuthenticationEnabled()) {
+    res.status(403).json({ message: "Two-factor authentication is currently disabled." });
     return;
   }
 
@@ -712,6 +729,11 @@ export async function verifyTotpSetup(req: Request, res: Response): Promise<void
     return;
   }
 
+  if (!isTwoFactorAuthenticationEnabled()) {
+    res.status(403).json({ message: "Two-factor authentication is currently disabled." });
+    return;
+  }
+
   const parsed = totpCodeSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
@@ -745,6 +767,11 @@ export async function verifyTotpSetup(req: Request, res: Response): Promise<void
 export async function disableTotp(req: Request, res: Response): Promise<void> {
   if (!req.user) {
     res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  if (!isTwoFactorAuthenticationEnabled()) {
+    res.status(403).json({ message: "Two-factor authentication is currently disabled." });
     return;
   }
 
@@ -1002,7 +1029,7 @@ export async function me(req: Request, res: Response): Promise<void> {
       name: user.name,
       email: user.email,
       roles: user.roles.map((r) => r.role),
-      totpEnabled: Boolean(user.totpSecret),
+      totpEnabled: isTwoFactorAuthenticationEnabled() && Boolean(user.totpSecret),
       isEmailVerified: user.isEmailVerified,
       isPhoneVerified: user.isPhoneVerified
     }

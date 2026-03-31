@@ -128,6 +128,13 @@ export function OwnerListingsPage() {
             <option value="REJECTED">Rejected</option>
           </select>
         </div>
+
+        <div className="mt-5 rounded-[28px] border border-blue-100 bg-blue-50 px-5 py-4 text-sm leading-6 text-blue-900">
+          Every listing you submit is saved in the BorrowBox backend immediately. If the review
+          state is <span className="font-semibold">Pending</span>, it means an admin still needs to
+          approve it from the admin console under <span className="font-semibold">Tools</span>{" "}
+          before renters can see or book it.
+        </div>
       </section>
 
       <div className="grid gap-5 md:grid-cols-4">

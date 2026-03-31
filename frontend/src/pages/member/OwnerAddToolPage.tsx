@@ -218,6 +218,11 @@ export function OwnerAddToolPage() {
           This guided flow mirrors the BorrowBox owner product: first get KYC approved, then
           create a review-ready listing with pricing, pickup details, and at least two images.
         </p>
+        <div className="mt-5 rounded-[28px] border border-blue-100 bg-blue-50 px-5 py-4 text-sm leading-6 text-blue-900">
+          When you submit this form, BorrowBox stores the tool in the backend right away with a
+          pending review status. An admin later approves or rejects it from the admin console
+          before the listing goes live for renters.
+        </div>
       </section>
 
       <OwnerToolWizard

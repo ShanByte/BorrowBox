@@ -185,7 +185,7 @@ export function MemberLayout() {
             },
             {
               to: "/app/account",
-              label: "Security",
+              label: "Account",
               icon: UserCog,
               visible: true
             }
