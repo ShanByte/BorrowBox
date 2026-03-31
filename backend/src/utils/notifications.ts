@@ -62,17 +62,26 @@ async function getActiveAdminIds(excludeUserId?: string): Promise<string[]> {
   return admins.map((admin) => admin.id);
 }
 
-export async function createAdminNotifications({
+type CreateUserNotificationsInput = {
+  userIds: string[];
+  type: NotificationType;
+  title: string;
+  body: string;
+  metadata?: Prisma.InputJsonValue;
+  sentVia?: string[];
+};
+
+export async function createUserNotifications({
+  userIds,
   type,
   title,
   body,
   metadata,
-  sentVia,
-  excludeUserId
-}: CreateAdminNotificationsInput): Promise<void> {
-  const adminIds = await getActiveAdminIds(excludeUserId);
+  sentVia
+}: CreateUserNotificationsInput): Promise<void> {
+  const uniqueUserIds = Array.from(new Set(userIds.filter(Boolean)));
 
-  for (const userId of adminIds) {
+  for (const userId of uniqueUserIds) {
     const notification = await prisma.notification.create({
       data: {
         userId,
@@ -86,4 +95,23 @@ export async function createAdminNotifications({
 
     emitNotificationNew(userId, serializeNotification(notification));
   }
+}
+
+export async function createAdminNotifications({
+  type,
+  title,
+  body,
+  metadata,
+  sentVia,
+  excludeUserId
+}: CreateAdminNotificationsInput): Promise<void> {
+  const adminIds = await getActiveAdminIds(excludeUserId);
+  await createUserNotifications({
+    userIds: adminIds,
+    type,
+    title,
+    body,
+    metadata,
+    sentVia
+  });
 }

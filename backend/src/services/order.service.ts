@@ -1,9 +1,11 @@
-import { DeliveryStatus, OrderStatus, Prisma, SubscriptionStatus } from "@prisma/client";
+import { DeliveryStatus, NotificationType, OrderStatus, Prisma, SubscriptionStatus } from "@prisma/client";
 import { z } from "zod";
 
+import { createUserNotifications } from "../utils/notifications";
 import { getEffectivePlatformSettings } from "../utils/platform-settings";
 import { prisma } from "../utils/prisma";
 import { ServiceError } from "../utils/service-error";
+import { emitOrderChatMessage, emitOrderDisputeUpdate } from "../utils/socket";
 
 const ORDER_BLOCK_REASON_PREFIX = "ORDER:";
 
@@ -1066,12 +1068,19 @@ export async function resolveOrderDispute(
   const id = z.string().uuid().parse(orderId);
   const input = disputeResolutionSchema.parse(payload);
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id },
       select: {
         id: true,
-        status: true
+        status: true,
+        ownerId: true,
+        renterId: true,
+        tool: {
+          select: {
+            name: true
+          }
+        }
       }
     });
 
@@ -1083,12 +1092,109 @@ export async function resolveOrderDispute(
       throw new ServiceError(409, "Only disputed orders can be resolved.");
     }
 
+    const resolvedBy = await tx.user.findUnique({
+      where: {
+        id: actorId
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        avatarUrl: true
+      }
+    });
+
     const updatedOrder = await tx.order.update({
       where: { id },
       data: {
         status: OrderStatus.COMPLETED
       }
     });
+
+    const existingDispute = await tx.orderDispute.findUnique({
+      where: {
+        orderId: id
+      }
+    });
+
+    const updatedDispute = existingDispute
+      ? await tx.orderDispute.update({
+          where: {
+            orderId: id
+          },
+          data: {
+            status: "RESOLVED",
+            resolution: input.resolution,
+            resolutionNotes: input.notes,
+            resolvedById: actorId,
+            resolvedAt: new Date()
+          },
+          include: {
+            filedBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            },
+            resolvedBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            }
+          }
+        })
+      : await tx.orderDispute.create({
+          data: {
+            orderId: id,
+            filedById: actorId,
+            status: "RESOLVED",
+            title: "Admin dispute resolution",
+            description: "This dispute was resolved from a legacy disputed order state.",
+            resolution: input.resolution,
+            resolutionNotes: input.notes,
+            resolvedById: actorId,
+            resolvedAt: new Date()
+          },
+          include: {
+            filedBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            },
+            resolvedBy: {
+              select: {
+                id: true,
+                name: true,
+                email: true
+              }
+            }
+          }
+        });
+
+    const systemMessage = resolvedBy
+      ? await tx.orderChatMessage.create({
+          data: {
+            orderId: id,
+            senderId: actorId,
+            type: "SYSTEM",
+            body: `${resolvedBy.name} resolved the dispute in favour of ${input.resolution.toLowerCase()}.`
+          },
+          include: {
+            sender: {
+              select: {
+                id: true,
+                name: true,
+                avatarUrl: true
+              }
+            }
+          }
+        })
+      : null;
 
     await tx.auditLog.create({
       data: {
@@ -1112,7 +1218,54 @@ export async function resolveOrderDispute(
     return {
       id: updatedOrder.id,
       status: updatedOrder.status,
-      resolution: input.resolution
+      resolution: input.resolution,
+      ownerId: order.ownerId,
+      renterId: order.renterId,
+      toolName: order.tool.name,
+      dispute: updatedDispute,
+      systemMessage
     };
   });
+
+  await createUserNotifications({
+    userIds: [result.ownerId, result.renterId],
+    type: NotificationType.DISPUTE,
+    title: `Dispute resolved for ${result.toolName}`,
+    body: `An admin resolved this dispute in favour of ${result.resolution.toLowerCase()}.`,
+    metadata: {
+      orderId: result.id
+    }
+  });
+
+  emitOrderDisputeUpdate(result.id, {
+    id: result.dispute.id,
+    orderId: result.dispute.orderId,
+    status: result.dispute.status,
+    title: result.dispute.title,
+    description: result.dispute.description,
+    resolution: result.dispute.resolution,
+    resolutionNotes: result.dispute.resolutionNotes,
+    createdAt: result.dispute.createdAt.toISOString(),
+    updatedAt: result.dispute.updatedAt.toISOString(),
+    resolvedAt: result.dispute.resolvedAt?.toISOString() ?? null,
+    filedBy: result.dispute.filedBy,
+    resolvedBy: result.dispute.resolvedBy
+  });
+
+  if (result.systemMessage) {
+    emitOrderChatMessage(result.id, {
+      id: result.systemMessage.id,
+      orderId: result.systemMessage.orderId,
+      type: result.systemMessage.type,
+      body: result.systemMessage.body,
+      createdAt: result.systemMessage.createdAt.toISOString(),
+      sender: result.systemMessage.sender
+    });
+  }
+
+  return {
+    id: result.id,
+    status: result.status,
+    resolution: result.resolution
+  };
 }

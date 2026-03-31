@@ -91,6 +91,8 @@ enum NotificationType {
   BOOKING
   PAYMENT
   DELIVERY
+  CHAT
+  DISPUTE
   SYSTEM
 }
 
@@ -98,6 +100,17 @@ enum ReviewType {
   RENTER_TO_OWNER
   OWNER_TO_RENTER
   TOOL_REVIEW
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+}
+
+enum ChatMessageType {
+  TEXT
+  SYSTEM
 }
 
 enum OtpPurpose {
@@ -139,6 +152,9 @@ model User {
   subscription           Subscription?
   reviewsGiven           Review[]        @relation("Reviewer")
   reviewsReceived        Review[]        @relation("Reviewee")
+  chatMessagesSent       OrderChatMessage[] @relation("OrderChatMessageSender")
+  disputesFiled          OrderDispute[]  @relation("OrderDisputeFiledBy")
+  disputesResolved       OrderDispute[]  @relation("OrderDisputeResolvedBy")
   savedAddresses         SavedAddress[]
   notifications          Notification[]
   refreshTokens          RefreshToken[]
@@ -293,6 +309,8 @@ model Order {
   payments     Payment[]
   deliveryJob  DeliveryJob?
   reviews      Review[]
+  chatMessages OrderChatMessage[]
+  disputes     OrderDispute[]
 
   @@index([status])
   @@index([renterId])
@@ -410,6 +428,44 @@ model Review {
   tool    Tool? @relation(fields: [toolId], references: [id], onDelete: SetNull)
 
   @@unique([orderId, reviewerId, reviewType])
+}
+
+model OrderChatMessage {
+  id        String          @id @default(uuid())
+  orderId   String
+  senderId  String
+  type      ChatMessageType @default(TEXT)
+  body      String
+  metadata  Json?
+  createdAt DateTime        @default(now())
+
+  order  Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sender User  @relation("OrderChatMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@index([senderId])
+}
+
+model OrderDispute {
+  id              String        @id @default(uuid())
+  orderId         String        @unique
+  filedById       String
+  status          DisputeStatus @default(OPEN)
+  title           String
+  description     String
+  resolution      String?
+  resolutionNotes String?
+  resolvedById    String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  resolvedAt      DateTime?
+
+  order      Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  filedBy    User   @relation("OrderDisputeFiledBy", fields: [filedById], references: [id], onDelete: Cascade)
+  resolvedBy User?  @relation("OrderDisputeResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([filedById])
+  @@index([status])
 }
 
 model Notification {

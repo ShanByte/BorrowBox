@@ -264,6 +264,84 @@ export interface MemberOrderDetail extends Omit<AdminOrderDetail, "deliveryJob">
   }) | null;
 }
 
+export interface OrderChatMessage {
+  id: string;
+  orderId: string;
+  type: "TEXT" | "SYSTEM";
+  body: string;
+  createdAt: string;
+  sender: {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+  };
+}
+
+export interface OrderChatMessagesResponse {
+  items: OrderChatMessage[];
+}
+
+export interface OrderDispute {
+  id: string;
+  orderId: string;
+  status: "OPEN" | "UNDER_REVIEW" | "RESOLVED";
+  title: string;
+  description: string;
+  resolution: string | null;
+  resolutionNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  filedBy: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  resolvedBy: {
+    id: string;
+    name: string;
+    email: string;
+  } | null;
+}
+
+export interface OrderDisputeResponse {
+  dispute: OrderDispute | null;
+}
+
+export interface CreateOrderDisputePayload {
+  title: string;
+  description: string;
+}
+
+export interface OwnerReviewStatus {
+  eligible: boolean;
+  reason: string | null;
+  order: {
+    id: string;
+    status: string;
+    tool: {
+      id: string;
+      name: string;
+    };
+    renter: {
+      id: string;
+      name: string;
+      avatarUrl: string | null;
+    };
+  };
+  existingReview: {
+    id: string;
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+  } | null;
+}
+
+export interface SubmitOwnerReviewPayload {
+  renterRating: number;
+  renterComment?: string;
+}
+
 export interface MemberOrdersParams {
   scope?: "owner" | "renter" | "all";
   statuses?: string[];
@@ -673,6 +751,36 @@ export async function getMemberOrders(params: MemberOrdersParams) {
 
 export async function getMemberOrder(id: string) {
   const { data } = await api.get<MemberOrderDetail>(`/api/orders/${id}`);
+  return data;
+}
+
+export async function getOrderChatMessages(id: string) {
+  const { data } = await api.get<OrderChatMessagesResponse>(`/api/orders/${id}/chat`);
+  return data;
+}
+
+export async function sendOrderChatMessage(id: string, body: string) {
+  const { data } = await api.post<OrderChatMessage>(`/api/orders/${id}/chat`, { body });
+  return data;
+}
+
+export async function getOrderDispute(id: string) {
+  const { data } = await api.get<OrderDisputeResponse>(`/api/orders/${id}/dispute`);
+  return data;
+}
+
+export async function fileOrderDispute(id: string, payload: CreateOrderDisputePayload) {
+  const { data } = await api.post<OrderDisputeResponse>(`/api/orders/${id}/dispute`, payload);
+  return data;
+}
+
+export async function getOwnerReviewStatus(id: string) {
+  const { data } = await api.get<OwnerReviewStatus>(`/api/orders/${id}/owner-review`);
+  return data;
+}
+
+export async function submitOwnerReview(id: string, payload: SubmitOwnerReviewPayload) {
+  const { data } = await api.post(`/api/orders/${id}/owner-review`, payload);
   return data;
 }
 

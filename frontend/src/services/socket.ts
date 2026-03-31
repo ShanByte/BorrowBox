@@ -4,7 +4,7 @@ import { getBackendBaseUrl } from "./baseUrl";
 
 let socket: Socket | null = null;
 
-export function getAdminSocket() {
+export function getAppSocket() {
   if (!socket) {
     socket = io(getBackendBaseUrl(), {
       withCredentials: true,
@@ -15,3 +15,5 @@ export function getAdminSocket() {
 
   return socket;
 }
+
+export const getAdminSocket = getAppSocket;

@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ShieldCheck, Wallet, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Link, useParams } from "react-router-dom";
 
+import { OrderChatPanel } from "../../components/member/OrderChatPanel";
+import { OrderDisputePanel } from "../../components/member/OrderDisputePanel";
+import { useOrderRoom } from "../../hooks/useOrderRoom";
 import { cancelMemberOrder, getMemberOrder } from "../../services/member.service";
+import { getAppSocket } from "../../services/socket";
 import {
   getRenterReviewStatus,
   initiateRenterPayment,
@@ -129,6 +133,37 @@ export function RenterOrderDetailPage() {
   });
 
   const order = orderQuery.data;
+  useOrderRoom(order?.id);
+
+  useEffect(() => {
+    if (!id) {
+      return;
+    }
+
+    const socket = getAppSocket();
+    const handleRealtimeUpdate = (payload: { orderId?: string }) => {
+      if (payload.orderId !== id) {
+        return;
+      }
+
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["member", "orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["renter", "order", id] }),
+        queryClient.invalidateQueries({ queryKey: ["member", "order", id] }),
+        queryClient.invalidateQueries({ queryKey: ["member", "order", id, "dispute"] }),
+        queryClient.invalidateQueries({ queryKey: ["renter", "order", id, "review-status"] })
+      ]);
+    };
+
+    socket.on("delivery:update", handleRealtimeUpdate);
+    socket.on("dispute:update", handleRealtimeUpdate);
+
+    return () => {
+      socket.off("delivery:update", handleRealtimeUpdate);
+      socket.off("dispute:update", handleRealtimeUpdate);
+    };
+  }, [id, queryClient]);
+
   const hasAdvancePayment = order?.payments.some(
     (payment) => payment.type === "ADVANCE" && ["SUCCESS", "REFUNDED"].includes(payment.status)
   );
@@ -361,6 +396,11 @@ export function RenterOrderDetailPage() {
             )}
           </article>
         </section>
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+        <OrderChatPanel orderId={order.id} currentUserId={user!.id} />
+        <OrderDisputePanel orderId={order.id} currentUserId={user!.id} />
       </div>
 
       {showCancelDialog && (

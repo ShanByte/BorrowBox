@@ -3,12 +3,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, X } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { OrderChatPanel } from "../../components/member/OrderChatPanel";
+import { OrderDisputePanel } from "../../components/member/OrderDisputePanel";
+import { OwnerReviewPanel } from "../../components/member/OwnerReviewPanel";
+import { useOrderRoom } from "../../hooks/useOrderRoom";
 import {
   cancelMemberOrder,
   confirmMemberOrder,
   getMemberOrder,
   getMemberOrders
 } from "../../services/member.service";
+import { getAppSocket } from "../../services/socket";
 import { useAuthStore } from "../../store/authStore";
 import { formatCurrency, formatDateTime, formatStatusLabel } from "../../utils/memberUi";
 
@@ -170,6 +175,36 @@ export function MemberOrdersPage() {
       toast.error(axiosError.response?.data?.message || "Could not confirm order");
     }
   });
+
+  useOrderRoom(selectedOrderQuery.data?.id ?? selectedOrderId);
+
+  useEffect(() => {
+    if (!selectedOrderId) {
+      return;
+    }
+
+    const socket = getAppSocket();
+    const handleRealtimeUpdate = (payload: { orderId?: string }) => {
+      if (payload.orderId !== selectedOrderId) {
+        return;
+      }
+
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["member", "orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["member", "order", selectedOrderId] }),
+        queryClient.invalidateQueries({ queryKey: ["member", "order", selectedOrderId, "dispute"] }),
+        queryClient.invalidateQueries({ queryKey: ["member", "order", selectedOrderId, "owner-review"] })
+      ]);
+    };
+
+    socket.on("delivery:update", handleRealtimeUpdate);
+    socket.on("dispute:update", handleRealtimeUpdate);
+
+    return () => {
+      socket.off("delivery:update", handleRealtimeUpdate);
+      socket.off("dispute:update", handleRealtimeUpdate);
+    };
+  }, [queryClient, selectedOrderId]);
 
   if (scopeOptions.length === 0) {
     return (
@@ -425,6 +460,23 @@ export function MemberOrdersPage() {
                     )}
                   </article>
                 )}
+
+              <div className="mt-6 grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+                <OrderChatPanel
+                  orderId={selectedOrderQuery.data.id}
+                  currentUserId={user!.id}
+                />
+                <OrderDisputePanel
+                  orderId={selectedOrderQuery.data.id}
+                  currentUserId={user!.id}
+                />
+              </div>
+
+              {scope === "owner" && (
+                <div className="mt-6">
+                  <OwnerReviewPanel orderId={selectedOrderQuery.data.id} />
+                </div>
+              )}
             </>
           ) : (
             <div className="rounded-[28px] border border-dashed border-slate-300 bg-slate-50 p-8 text-sm text-slate-500">
