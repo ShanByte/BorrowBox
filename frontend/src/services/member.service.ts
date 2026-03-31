@@ -684,6 +684,13 @@ export interface SubmitKycPayload {
   selfieUrl?: string;
 }
 
+export interface UploadedMemberImage {
+  url: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+}
+
 export async function getOwnedTools(params: OwnedToolsParams) {
   const { data } = await api.get<OwnedToolsResponse>("/api/member/tools", { params });
   return data;
@@ -858,5 +865,19 @@ export async function getMyKyc() {
 
 export async function submitMyKyc(payload: SubmitKycPayload) {
   const { data } = await api.post("/api/member/kyc", payload);
+  return data;
+}
+
+export async function uploadKycImage(file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post<UploadedMemberImage>("/api/member/kyc/upload", formData);
+  return data;
+}
+
+export async function uploadToolImage(file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post<UploadedMemberImage>("/api/member/tool-images/upload", formData);
   return data;
 }

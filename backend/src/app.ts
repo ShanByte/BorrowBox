@@ -18,6 +18,7 @@ import { handleControllerError } from "./utils/service-error";
 const app = express();
 const allowedFrontendOrigins = getFrontendUrls();
 const frontendDistPath = path.resolve(__dirname, "../../frontend/dist");
+const uploadsPath = path.resolve(__dirname, "../uploads");
 
 app.disable("x-powered-by");
 
@@ -65,6 +66,7 @@ app.use(express.json({ limit: "10mb" }));
 app.use(sanitizeInput);
 app.use(globalLimiter);
 app.use("/api", routes);
+app.use("/uploads", express.static(uploadsPath));
 
 if (existsSync(frontendDistPath)) {
   app.use(express.static(frontendDistPath, { index: false }));

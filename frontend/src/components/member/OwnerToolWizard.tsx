@@ -115,8 +115,11 @@ export function OwnerToolWizard({
   draft,
   onChange,
   onSubmit,
+  onUploadImages,
+  onRemoveImage,
   categories,
   submitting,
+  uploadingImages,
   kycStatus,
   approvalStatus,
   rejectionReason
@@ -125,8 +128,11 @@ export function OwnerToolWizard({
   draft: OwnerToolDraft;
   onChange: (draft: OwnerToolDraft) => void;
   onSubmit: (payload: ToolMutationPayload) => void;
+  onUploadImages: (files: FileList | null) => void;
+  onRemoveImage: (index: number) => void;
   categories: ToolCategoryOption[];
   submitting: boolean;
+  uploadingImages: boolean;
   kycStatus: {
     approved: boolean;
     latestStatus: string;
@@ -521,17 +527,6 @@ export function OwnerToolWizard({
 
           {step === 3 && (
             <div className="mt-6 space-y-4">
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Image URLs</span>
-                <textarea
-                  rows={7}
-                  value={draft.images}
-                  onChange={(event) => onChange({ ...draft, images: event.target.value })}
-                  placeholder="Paste one image URL per line. At least two images are required."
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
-
               <div className="rounded-[28px] border border-blue-100 bg-blue-50 p-4">
                 <p className="text-sm font-semibold text-slate-900">Need reference photos first?</p>
                 <p className="mt-2 text-sm leading-6 text-slate-600">
@@ -546,6 +541,66 @@ export function OwnerToolWizard({
                 >
                   Search Unsplash
                 </a>
+              </div>
+
+              <div className="rounded-[28px] border border-slate-200 bg-white p-4">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">Upload listing photos</p>
+                    <p className="mt-1 text-sm leading-6 text-slate-600">
+                      Add at least two clear images. BorrowBox will upload them first, then save
+                      the returned file URLs into the tool record in the backend.
+                    </p>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700">
+                    <ImagePlus className="h-4 w-4" />
+                    {uploadingImages ? "Uploading..." : "Upload images"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      multiple
+                      disabled={uploadingImages}
+                      onChange={(event) => {
+                        onUploadImages(event.target.files);
+                        event.currentTarget.value = "";
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {validation.images.length > 0 ? (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {validation.images.map((imageUrl, index) => (
+                      <div
+                        key={`${imageUrl}-${index}`}
+                        className="overflow-hidden rounded-[24px] border border-slate-200 bg-slate-50"
+                      >
+                        <img
+                          src={imageUrl}
+                          alt={`Listing image ${index + 1}`}
+                          className="h-40 w-full object-cover"
+                        />
+                        <div className="flex items-center justify-between gap-3 px-4 py-3">
+                          <p className="min-w-0 truncate text-xs text-slate-500">
+                            {index === 0 ? "Primary image" : `Image ${index + 1}`}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveImage(index)}
+                            className="text-xs font-medium text-rose-600 transition hover:text-rose-700"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-4 rounded-[24px] border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-500">
+                    No listing images uploaded yet. Add at least two photos to submit this tool.
+                  </div>
+                )}
               </div>
 
               <div className="rounded-[28px] border border-slate-200 bg-white p-4">
@@ -634,7 +689,7 @@ export function OwnerToolWizard({
                 Images
               </p>
               <p className="mt-2 text-sm font-semibold text-slate-900">
-                {validation.images.length} uploaded links
+                {validation.images.length} uploaded images
               </p>
               <p className="mt-1 text-sm text-slate-500">
                 Minimum required: 2

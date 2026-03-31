@@ -9,6 +9,7 @@ import {
   getMyKyc,
   getOwnedTool,
   getToolCategories,
+  uploadToolImage,
   updateOwnedTool,
   type ToolMutationPayload
 } from "../../services/member.service";
@@ -20,6 +21,13 @@ import {
   buildOwnerToolDraftFromDetail,
   type OwnerToolDraft
 } from "../../utils/ownerToolDraft";
+
+function parseImageList(value: string) {
+  return value
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
 
 export function OwnerAddToolPage() {
   const [searchParams] = useSearchParams();
@@ -81,6 +89,28 @@ export function OwnerAddToolPage() {
     }
   });
 
+  const imageUploadMutation = useMutation({
+    mutationFn: async (files: File[]) => {
+      const uploads = await Promise.all(files.map((file) => uploadToolImage(file)));
+      return uploads.map((item) => item.url);
+    },
+    onSuccess: (uploadedUrls) => {
+      setDraft((currentDraft) => ({
+        ...currentDraft,
+        images: Array.from(new Set([...parseImageList(currentDraft.images), ...uploadedUrls])).join("\n")
+      }));
+      toast.success(
+        uploadedUrls.length === 1 ? "Listing image uploaded" : "Listing images uploaded"
+      );
+    },
+    onError: (error: unknown) => {
+      const axiosError = error as { response?: { data?: { message?: string } } };
+      toast.error(
+        axiosError.response?.data?.message || "Could not upload the selected listing image"
+      );
+    }
+  });
+
   const isLoading = categoriesQuery.isPending || kycQuery.isPending || toolQuery.isPending;
   const hasBlockingError = categoriesQuery.isError || kycQuery.isError || toolQuery.isError;
 
@@ -94,9 +124,17 @@ export function OwnerAddToolPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <div className="h-28 animate-pulse rounded-[32px] bg-white shadow-sm" />
-        <div className="h-[720px] animate-pulse rounded-[32px] bg-white shadow-sm" />
+      <div className="space-y-6">
+        <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="inline-flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading the owner listing wizard, categories, and KYC readiness...
+          </div>
+        </section>
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="h-[720px] animate-pulse rounded-[32px] bg-slate-100 shadow-sm" />
+          <div className="h-[420px] animate-pulse rounded-[32px] bg-slate-100 shadow-sm" />
+        </div>
       </div>
     );
   }
@@ -184,8 +222,24 @@ export function OwnerAddToolPage() {
         draft={draft}
         onChange={setDraft}
         onSubmit={(payload) => saveMutation.mutate(payload)}
+        onUploadImages={(files) => {
+          const nextFiles = files ? Array.from(files) : [];
+          if (nextFiles.length === 0) {
+            return;
+          }
+
+          imageUploadMutation.mutate(nextFiles);
+        }}
+        onRemoveImage={(index) => {
+          const nextImages = parseImageList(draft.images).filter((_, itemIndex) => itemIndex !== index);
+          setDraft((currentDraft) => ({
+            ...currentDraft,
+            images: nextImages.join("\n")
+          }));
+        }}
         categories={categoriesQuery.data ?? []}
         submitting={saveMutation.isPending}
+        uploadingImages={imageUploadMutation.isPending}
         kycStatus={{
           approved: kycQuery.data?.latestStatus === "APPROVED",
           latestStatus: kycQuery.data?.latestStatus ?? "NOT_SUBMITTED",

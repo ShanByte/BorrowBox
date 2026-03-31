@@ -21,5 +21,6 @@ frontend/.env
 backend/dist/
 backend/coverage/
 backend/logs/
+backend/uploads/
 frontend/dist/
 frontend/build/

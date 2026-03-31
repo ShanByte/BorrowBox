@@ -18,7 +18,9 @@ import {
   updateDeliveryProfileHandler,
   updateMyDeliveryJobStatusHandler
 } from "../controllers/member.controller";
+import { uploadKycImageHandler, uploadToolImageHandler } from "../controllers/upload.controller";
 import { authenticate, requireRole } from "../middleware/auth";
+import { uploadKycImage, uploadToolImage } from "../utils/uploads";
 
 const router = Router();
 
@@ -99,6 +101,14 @@ router.patch(
 );
 
 router.get("/member/kyc", authenticate, getMyKycHandler);
+router.post("/member/kyc/upload", authenticate, uploadKycImage, uploadKycImageHandler);
 router.post("/member/kyc", authenticate, submitMyKycHandler);
+router.post(
+  "/member/tool-images/upload",
+  authenticate,
+  requireRole("OWNER"),
+  uploadToolImage,
+  uploadToolImageHandler
+);
 
 export default router;
