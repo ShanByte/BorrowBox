@@ -130,6 +130,30 @@ function getVerificationPageUrl(): string {
   return `${frontendUrl}/verify-account`;
 }
 
+async function createAuthSession(userId: string, roles: string[]): Promise<{
+  accessToken: string;
+  refreshToken: string;
+}> {
+  const family = generateRefreshFamily();
+  const accessToken = generateAccessToken(userId, roles);
+  const refreshToken = generateRefreshToken(userId, family);
+  const tokenHash = hashToken(refreshToken);
+
+  await prisma.refreshToken.create({
+    data: {
+      userId,
+      tokenHash,
+      family,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    }
+  });
+
+  return {
+    accessToken,
+    refreshToken
+  };
+}
+
 async function runRedisBestEffort<T>(
   operation: () => Promise<T>,
   fallback: T,
@@ -167,13 +191,6 @@ export async function register(req: Request, res: Response): Promise<void> {
 
   const canSendSms = isSmsDeliveryConfigured();
   const canSendEmail = isEmailDeliveryConfigured();
-
-  if (!canSendSms && !canSendEmail) {
-    res.status(503).json({
-      message: "Registration verification is temporarily unavailable. Please try again later."
-    });
-    return;
-  }
 
   const existing = await prisma.user.findFirst({
     where: {
@@ -218,37 +235,42 @@ export async function register(req: Request, res: Response): Promise<void> {
     throw e;
   }
 
-  const otp = generateOtp();
-  await storeOtp(phone, "VERIFY_PHONE", otp);
   const verificationUrl = getVerificationPageUrl();
   let smsDelivered = false;
   let emailDelivered = false;
+  let otpStored = false;
 
-  if (canSendSms) {
-    try {
-      smsDelivered = await sendOtpSms(phone, otp, "VERIFY_PHONE");
-    } catch (error) {
-      logError("Failed to send registration OTP via SMS", error, {
-        requestId: req.requestId,
-        phone
-      });
+  if (canSendSms || canSendEmail) {
+    const otp = generateOtp();
+    await storeOtp(phone, "VERIFY_PHONE", otp);
+    otpStored = true;
+
+    if (canSendSms) {
+      try {
+        smsDelivered = await sendOtpSms(phone, otp, "VERIFY_PHONE");
+      } catch (error) {
+        logError("Failed to send registration OTP via SMS", error, {
+          requestId: req.requestId,
+          phone
+        });
+      }
     }
-  }
 
-  if (canSendEmail) {
-    try {
-      emailDelivered = await sendRegistrationVerificationEmail({
-        email,
-        name,
-        otp,
-        phone,
-        verificationUrl
-      });
-    } catch (error) {
-      logError("Failed to send registration verification email", error, {
-        requestId: req.requestId,
-        email
-      });
+    if (canSendEmail) {
+      try {
+        emailDelivered = await sendRegistrationVerificationEmail({
+          email,
+          name,
+          otp,
+          phone,
+          verificationUrl
+        });
+      } catch (error) {
+        logError("Failed to send registration verification email", error, {
+          requestId: req.requestId,
+          email
+        });
+      }
     }
   }
 
@@ -256,26 +278,46 @@ export async function register(req: Request, res: Response): Promise<void> {
     `Registration verification delivery results for ${email}: sms=${smsDelivered}, email=${emailDelivered}`
   );
 
-  if (!smsDelivered && !emailDelivered) {
+  if (otpStored && !smsDelivered && !emailDelivered) {
     await clearOtp(phone, "VERIFY_PHONE");
-
-    if (createdUserId) {
-      await prisma.user.delete({
-        where: { id: createdUserId }
-      });
-    }
-
-    res.status(502).json({
-      message: "We could not deliver your verification code. Please try again later."
+    logger.warn("Registration created without OTP delivery", {
+      requestId: req.requestId,
+      email,
+      phone
     });
-    return;
   }
 
+  const createdUser = await prisma.user.findUniqueOrThrow({
+    where: { id: createdUserId as string },
+    include: {
+      roles: {
+        where: {
+          isActive: true
+        }
+      }
+    }
+  });
+
+  const { accessToken, refreshToken } = await createAuthSession(
+    createdUser.id,
+    createdUser.roles.map((role) => role.role)
+  );
+  setAuthCookies(res, accessToken, refreshToken);
+
   res.status(201).json({
-    message: "Verification code sent. Please verify your account before signing in.",
+    message: "Account created! Phone verification can be completed later in your profile.",
     delivery: {
       sms: smsDelivered,
       email: emailDelivered
+    },
+    user: {
+      id: createdUser.id,
+      name: createdUser.name,
+      email: createdUser.email,
+      roles: createdUser.roles.map((role) => role.role),
+      totpEnabled: Boolean(createdUser.totpSecret),
+      isEmailVerified: createdUser.isEmailVerified,
+      isPhoneVerified: createdUser.isPhoneVerified
     }
   });
 }
@@ -353,15 +395,6 @@ export async function login(req: Request, res: Response): Promise<void> {
 
   await runRedisBestEffort(() => redis.del(`login:fail:${email}`), 0, "login-fail-reset");
 
-  const hasSelfServiceRole = user.roles.some((role) => ALLOWED_SELF_SERVICE_ROLES.has(role.role));
-
-  if (hasSelfServiceRole && !user.isPhoneVerified) {
-    res.status(403).json({
-      message: "Verify your account with the OTP code before signing in."
-    });
-    return;
-  }
-
   if (user.totpSecret) {
     if (!totpCode) {
       res.status(401).json({ message: "Two-factor code required" });
@@ -374,22 +407,10 @@ export async function login(req: Request, res: Response): Promise<void> {
     }
   }
 
-  const family = generateRefreshFamily();
-  const accessToken = generateAccessToken(
+  const { accessToken, refreshToken } = await createAuthSession(
     user.id,
     user.roles.map((r) => r.role)
   );
-  const refreshToken = generateRefreshToken(user.id, family);
-  const tokenHash = hashToken(refreshToken);
-
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      tokenHash,
-      family,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-    }
-  });
 
   setAuthCookies(res, accessToken, refreshToken);
   res.status(200).json({

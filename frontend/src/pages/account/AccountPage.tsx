@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Loader2, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
+import { Link } from "react-router-dom";
 
 import { RoleSwitcher } from "../../components/member/RoleSwitcher";
 import {
@@ -117,6 +118,20 @@ export function AccountPage() {
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+                Phone verification
+              </p>
+              <span
+                className={`mt-3 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+                  user?.isPhoneVerified
+                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                    : "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+                }`}
+              >
+                {user?.isPhoneVerified ? "Verified" : "Pending"}
+              </span>
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
                 Roles
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -143,6 +158,24 @@ export function AccountPage() {
             )}
 
             <RoleSwitcher className="dark:border-gray-800 dark:bg-gray-950 dark:shadow-none" compact />
+
+            {!user?.isPhoneVerified && (
+              <div className="rounded-3xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-500/20 dark:bg-amber-500/10">
+                <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                  Phone verification can be completed later
+                </p>
+                <p className="mt-2 text-sm leading-7 text-amber-800 dark:text-amber-100/80">
+                  Your account is active. When OTP delivery is available, you can verify your phone
+                  from the verification screen linked below.
+                </p>
+                <Link
+                  to="/verify-account"
+                  className="mt-4 inline-flex rounded-2xl bg-white px-4 py-2 text-sm font-semibold text-amber-900 shadow-sm transition hover:bg-amber-100 dark:bg-slate-950 dark:text-amber-200 dark:hover:bg-slate-900"
+                >
+                  Open verification screen
+                </Link>
+              </div>
+            )}
           </div>
         </section>
 

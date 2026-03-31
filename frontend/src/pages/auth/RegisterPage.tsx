@@ -15,8 +15,12 @@ import toast from "react-hot-toast";
 
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { register as registerUser } from "../../services/auth.service";
-import { savePendingRegistration } from "../../utils/pendingRegistration";
-import { type MemberRole } from "../../utils/authNavigation";
+import { useAuthStore } from "../../store/authStore";
+import {
+  getPostLoginPath,
+  type MemberRole
+} from "../../utils/authNavigation";
+import { clearPendingRegistration } from "../../utils/pendingRegistration";
 import { cn } from "../../utils/adminUi";
 import { getRoleLabel } from "../../utils/memberUi";
 
@@ -84,23 +88,6 @@ function getSelectionSummary(roles: MemberRole[]) {
   return "One BorrowBox account can hold multiple roles. You can switch workspaces after signing in.";
 }
 
-function buildDeliveryMessage(delivery: { sms: boolean; email: boolean }) {
-  const channels = [
-    delivery.sms ? "SMS" : null,
-    delivery.email ? "email" : null
-  ].filter(Boolean);
-
-  if (channels.length === 0) {
-    return "Verification code sent. Please complete account verification.";
-  }
-
-  if (channels.length === 1) {
-    return `Verification code sent by ${channels[0]}. Please complete account verification.`;
-  }
-
-  return "Verification code sent by SMS and email. Please complete account verification.";
-}
-
 export function RegisterPage() {
   usePageMeta({
     title: "Create account",
@@ -113,6 +100,8 @@ export function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const navigate = useNavigate();
+  const setUser = useAuthStore((state) => state.setUser);
+  const setLoading = useAuthStore((state) => state.setLoading);
 
   const {
     register: registerField,
@@ -170,15 +159,11 @@ export function RegisterPage() {
         password: data.password,
         roles: data.roles
       });
-      savePendingRegistration({
-        name: data.name,
-        email: data.email,
-        phone: data.phone,
-        roles: data.roles,
-        delivery: response.delivery
-      });
-      toast.success(buildDeliveryMessage(response.delivery));
-      navigate("/verify-account", { replace: true });
+      clearPendingRegistration();
+      setUser(response.user);
+      setLoading(false);
+      toast.success(response.message);
+      navigate(getPostLoginPath(response.user), { replace: true });
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       toast.error(axiosErr.response?.data?.message || "Registration failed");
@@ -221,11 +206,10 @@ export function RegisterPage() {
                   <ShieldCheck className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">Why we verify before login</p>
+                  <p className="text-sm font-semibold">Why verification still helps</p>
                   <p className="mt-2 text-sm leading-7 text-white/70">
-                    Every self-service account must complete OTP verification before it can sign
-                    in, which keeps owner, renter, and delivery workflows protected from fake
-                    registrations.
+                    BorrowBox can send verification codes when delivery providers are configured,
+                    but your account can still start using its selected workspaces right away.
                   </p>
                 </div>
               </div>
@@ -506,8 +490,8 @@ export function RegisterPage() {
                   <p className="text-sm font-semibold text-slate-900">What happens next</p>
                   <ul className="mt-3 space-y-2 text-sm leading-7 text-slate-600">
                     <li>1. BorrowBox creates one account with all selected roles.</li>
-                    <li>2. We send a verification OTP before the account can sign in.</li>
-                    <li>3. After verification, you will land in the role-aware workspace for this account.</li>
+                    <li>2. You are signed in immediately after registration succeeds.</li>
+                    <li>3. Phone verification can be completed later from your account settings.</li>
                   </ul>
                 </div>
 

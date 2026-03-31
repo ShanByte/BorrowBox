@@ -40,8 +40,12 @@ export interface OtpDeliveryResponse {
   };
 }
 
-export async function register(registerData: RegisterData): Promise<OtpDeliveryResponse> {
-  const { data } = await api.post<OtpDeliveryResponse>("/api/auth/register", registerData);
+export interface RegisterResponse extends OtpDeliveryResponse {
+  user: AuthUser;
+}
+
+export async function register(registerData: RegisterData): Promise<RegisterResponse> {
+  const { data } = await api.post<RegisterResponse>("/api/auth/register", registerData);
   return data;
 }
 
