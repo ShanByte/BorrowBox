@@ -9,7 +9,7 @@ import {
   UserCog,
   Wallet
 } from "lucide-react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 
 import { RoleSwitcher } from "../member/RoleSwitcher";
 import { logout } from "../../services/auth.service";
@@ -203,22 +203,27 @@ export function MemberLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,#dbeafe_0%,#f8fafc_36%,#eff6ff_70%,#f8fafc_100%)]">
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <div className="mx-auto flex min-h-screen max-w-7xl flex-col gap-6 px-4 py-4 lg:flex-row lg:px-6">
-        <aside className="lg:w-80">
+      <div className="mx-auto flex min-h-screen max-w-[1600px] flex-col gap-6 px-4 py-4 lg:flex-row lg:px-6 lg:py-6">
+        <aside className="lg:w-[340px]">
           <div className="sticky top-4 rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center gap-3">
+            <Link
+              to={homePath}
+              className="group flex items-center gap-3 rounded-3xl transition hover:text-primary"
+            >
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-lg font-bold text-white">
                 BB
               </div>
               <div>
-                <p className="text-lg font-bold text-slate-900">BorrowBox</p>
-                <p className="text-sm text-slate-500">Member Workspace</p>
+                <p className="text-lg font-bold text-slate-900 transition group-hover:text-primary">
+                  BorrowBox
+                </p>
+                <p className="text-sm text-slate-500">Open workspace home</p>
               </div>
-            </div>
+            </Link>
 
             <div className="mt-6 rounded-3xl bg-slate-50 p-4">
               <p className="text-xs font-semibold uppercase tracking-[0.24em] text-primary">
@@ -292,7 +297,7 @@ export function MemberLayout() {
         </aside>
 
         <div className="flex-1">
-          <header className="rounded-[28px] border border-slate-200 bg-white px-6 py-5 shadow-sm">
+          <header className="rounded-[32px] border border-slate-200 bg-white px-6 py-6 shadow-sm lg:px-8">
             <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
               {workspaceRole ? workspaceCopy[workspaceRole].eyebrow : "Member workspace"}
             </p>

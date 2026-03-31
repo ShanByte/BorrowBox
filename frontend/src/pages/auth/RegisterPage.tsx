@@ -19,11 +19,17 @@ import {
   clearPendingRegistration,
   savePendingRegistration
 } from "../../utils/pendingRegistration";
-import { getAvailableWorkspaceRoles, getPostLoginPath, type MemberRole } from "../../utils/authNavigation";
+import {
+  getAvailableWorkspaceRoles,
+  getPostLoginPath,
+  getWorkspaceHomePath,
+  type MemberRole
+} from "../../utils/authNavigation";
 import { cn } from "../../utils/adminUi";
 import { getRoleLabel } from "../../utils/memberUi";
 import { normalizePhoneNumber } from "../../utils/phone";
 import { useAuthStore } from "../../store/authStore";
+import { Logo } from "../../components/Logo";
 
 const roleOptions: Array<{
   value: MemberRole;
@@ -101,7 +107,11 @@ export function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const navigate = useNavigate();
-  const { setUser, setLoading } = useAuthStore();
+  const { setUser, setLoading, user, activeRole } = useAuthStore();
+  const brandPath = useMemo(
+    () => (user ? getWorkspaceHomePath(user, activeRole) : "/"),
+    [activeRole, user]
+  );
 
   const {
     register: registerField,
@@ -203,9 +213,26 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 py-12">
-      <div className="mx-auto w-full max-w-6xl">
-        <div className="grid gap-8 lg:grid-cols-[0.95fr_1.05fr]">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,#dbeafe_0%,#f8fafc_36%,#eff6ff_68%,#f8fafc_100%)] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[1500px]">
+        <div className="mb-6 flex items-center justify-between">
+          <Link
+            to={brandPath}
+            className="inline-flex items-center gap-3 rounded-full border border-white/70 bg-white/80 px-3 py-2 shadow-sm backdrop-blur transition hover:border-blue-200 hover:bg-white"
+          >
+            <Logo compact />
+            <span className="text-sm font-semibold text-slate-700">BorrowBox</span>
+          </Link>
+
+          <Link
+            to="/login"
+            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-primary hover:text-primary"
+          >
+            Already have an account?
+          </Link>
+        </div>
+
+        <div className="grid gap-8 xl:grid-cols-[1fr_1.05fr]">
           <section className="rounded-[32px] bg-slate-950 px-8 py-10 text-white shadow-xl">
             <div className="flex items-center gap-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-lg font-bold">

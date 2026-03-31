@@ -53,7 +53,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         <Topbar />
 
         <main id="main-content" className="min-h-screen px-4 pb-24 pt-16 sm:px-6 md:pb-8 lg:px-8">
-          {children ?? <Outlet />}
+          <div className="mx-auto w-full max-w-[1600px]">{children ?? <Outlet />}</div>
         </main>
       </div>
     </div>
