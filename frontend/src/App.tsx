@@ -8,6 +8,7 @@ import { AdminLayout } from "./components/layout/AdminLayout";
 import { MemberLayout } from "./components/layout/MemberLayout";
 import { MemberRouteScope } from "./components/member/MemberRouteScope";
 import { PublicLayout } from "./components/public/PublicLayout";
+import { Skeleton } from "./components/ui/Skeleton";
 import { getCurrentUser } from "./services/auth.service";
 import { useAuthStore } from "./store/authStore";
 import { MEMBER_ROLES } from "./utils/authNavigation";
@@ -198,11 +199,36 @@ const NotificationsPage = lazy(() =>
 const AccountPage = lazy(() =>
   import("./pages/account/AccountPage").then((module) => ({ default: module.AccountPage }))
 );
+const NotFoundPage = lazy(() =>
+  import("./pages/public/NotFoundPage").then((module) => ({ default: module.NotFoundPage }))
+);
 
 function RouteLoader() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-6 text-sm text-gray-500 dark:bg-gray-950 dark:text-gray-400">
-      Loading BorrowBox...
+    <div className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <div className="flex items-center gap-4 rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
+          <Skeleton className="h-12 w-12 rounded-2xl" />
+          <div className="space-y-2">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-56" />
+          </div>
+        </div>
+        <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+          <div className="space-y-4">
+            <Skeleton className="h-40" />
+            <Skeleton className="h-64" />
+          </div>
+          <div className="space-y-4">
+            <Skeleton className="h-56" />
+            <div className="grid gap-4 md:grid-cols-2">
+              <Skeleton className="h-48" />
+              <Skeleton className="h-48" />
+            </div>
+            <Skeleton className="h-72" />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -513,7 +539,7 @@ function App() {
               <Route path="/account" element={<AccountPage />} />
             </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
       </BrowserRouter>

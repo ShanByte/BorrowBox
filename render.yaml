@@ -15,6 +15,7 @@ services:
     healthCheckPath: /health
     buildFilter:
       paths:
+        - .node-version
         - backend/**
         - frontend/**
         - render.yaml

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { forgotPassword } from "../../services/auth.service";
 
 const forgotSchema = z.object({
@@ -14,6 +15,13 @@ const forgotSchema = z.object({
 type ForgotForm = z.infer<typeof forgotSchema>;
 
 export function ForgotPasswordPage() {
+  usePageMeta({
+    title: "Forgot password",
+    description: "Request a secure BorrowBox password reset link.",
+    noIndex: true,
+    path: "/forgot-password"
+  });
+
   const [isLoading, setIsLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 

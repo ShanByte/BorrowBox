@@ -18,6 +18,7 @@ import {
   getMemberWorkspaceRole,
   getRoleHomePath
 } from "../../utils/authNavigation";
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { getRoleLabel } from "../../utils/memberUi";
 
 type NavItem = {
@@ -44,6 +45,12 @@ export function MemberLayout() {
 
   const hasAdminRole = user?.roles.includes("ADMIN") ?? false;
   const homePath = workspaceRole ? getRoleHomePath(workspaceRole) : "/home";
+  usePageMeta({
+    title: workspaceRole ? `${getRoleLabel(workspaceRole)} workspace` : "Member workspace",
+    description:
+      "BorrowBox member workspace for renters, owners, and delivery agents.",
+    noIndex: true
+  });
 
   const workspaceCopy = {
     OWNER: {
@@ -197,6 +204,9 @@ export function MemberLayout() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
       <div className="mx-auto flex min-h-screen max-w-7xl flex-col gap-6 px-4 py-4 lg:flex-row lg:px-6">
         <aside className="lg:w-80">
           <div className="sticky top-4 rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
@@ -298,7 +308,7 @@ export function MemberLayout() {
             </p>
           </header>
 
-          <main className="mt-6">
+          <main id="main-content" className="mt-6">
             <Outlet />
           </main>
         </div>

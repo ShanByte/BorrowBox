@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { z } from "zod";
 
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { resetPassword } from "../../services/auth.service";
 
 const resetPasswordSchema = z
@@ -25,6 +26,12 @@ export function ResetPasswordPage() {
   const [isSuccessful, setIsSuccessful] = useState(false);
 
   const token = searchParams.get("token") ?? "";
+  usePageMeta({
+    title: "Reset password",
+    description: "Choose a new password for your BorrowBox account.",
+    noIndex: true,
+    path: "/reset-password"
+  });
 
   const {
     register,

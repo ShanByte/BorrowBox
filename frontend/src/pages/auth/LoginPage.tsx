@@ -6,6 +6,7 @@ import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { useAuthStore } from "../../store/authStore";
 import { login } from "../../services/auth.service";
 import {
@@ -29,6 +30,14 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
+  usePageMeta({
+    title: "Sign in",
+    description:
+      "Sign in to your BorrowBox admin, owner, renter, or delivery workspace.",
+    noIndex: true,
+    path: "/login"
+  });
+
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [searchParams] = useSearchParams();

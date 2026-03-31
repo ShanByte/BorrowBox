@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { register as registerUser } from "../../services/auth.service";
 import { savePendingRegistration } from "../../utils/pendingRegistration";
 import { type MemberRole } from "../../utils/authNavigation";
@@ -101,6 +102,14 @@ function buildDeliveryMessage(delivery: { sms: boolean; email: boolean }) {
 }
 
 export function RegisterPage() {
+  usePageMeta({
+    title: "Create account",
+    description:
+      "Create a BorrowBox account for renter, owner, and delivery-agent workspaces.",
+    noIndex: true,
+    path: "/register"
+  });
+
   const [isLoading, setIsLoading] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const navigate = useNavigate();

@@ -13,6 +13,7 @@ import { useNavigate } from "react-router-dom";
 import { PublicToolCard } from "../../components/public/PublicToolCard";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { getPublicToolCategories, getPublicTools } from "../../services/publicTool.service";
 import {
   getCategoryIcon,
@@ -21,6 +22,12 @@ import {
 } from "../../utils/publicSite";
 
 export function LandingPage() {
+  usePageMeta({
+    title: "Verified tool rentals across your city",
+    description:
+      "BorrowBox helps renters compare verified tool listings, clear prices, and delivery-ready bookings before the workday starts."
+  });
+
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("");

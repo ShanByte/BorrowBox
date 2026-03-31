@@ -16,6 +16,8 @@ import { AvailabilityCalendar } from "../../components/public/AvailabilityCalend
 import { PublicToolCard } from "../../components/public/PublicToolCard";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { getPublicToolById, getPublicTools } from "../../services/publicTool.service";
 import { useAuthStore } from "../../store/authStore";
 import { getWorkspaceHomePath } from "../../utils/authNavigation";
@@ -56,6 +58,13 @@ export function ToolDetailPage() {
   });
 
   const tool = toolQuery.data;
+  usePageMeta({
+    title: tool ? `${tool.name}` : "Tool listing",
+    description:
+      tool?.description ??
+      "Inspect a BorrowBox tool listing, pricing, owner trust signals, and booking estimate before signing in.",
+    path: `/tools/${id}`
+  });
   const accountPath = getWorkspaceHomePath(user, activeRole);
   const canBookAsRenter = user?.roles.includes("RENTER") ?? false;
   const activeImage = tool?.images[activeImageIndex] ?? tool?.images[0] ?? null;
@@ -84,10 +93,10 @@ export function ToolDetailPage() {
         <div className="space-y-5">
           <Card className="h-20 animate-pulse bg-slate-100" />
           <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-            <Card className="h-[540px] animate-pulse bg-slate-100" />
-            <Card className="h-[540px] animate-pulse bg-slate-100" />
-          </div>
+          <Card className="h-[540px] animate-pulse bg-slate-100" />
+          <Card className="h-[540px] animate-pulse bg-slate-100" />
         </div>
+      </div>
       </div>
     );
   }
@@ -95,15 +104,15 @@ export function ToolDetailPage() {
   if (!tool) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-16 text-center sm:px-6 lg:px-8">
-        <h1 className="text-3xl font-black text-slate-950">This listing could not be loaded.</h1>
-        <p className="mt-4 text-sm leading-7 text-slate-600">
-          The tool may have been removed or is no longer publicly available.
-        </p>
-        <div className="mt-6">
-          <Link to="/tools">
-            <Button variant="outline">Back to browse</Button>
-          </Link>
-        </div>
+        <EmptyState
+          title="This listing could not be loaded."
+          description="The tool may have been removed or is no longer publicly available."
+          action={
+            <Link to="/tools">
+              <Button variant="outline">Back to browse</Button>
+            </Link>
+          }
+        />
       </div>
     );
   }
@@ -160,6 +169,9 @@ export function ToolDetailPage() {
                 <img
                   src={activeImage.url}
                   alt={tool.name}
+                  fetchPriority="high"
+                  loading="eager"
+                  decoding="async"
                   className="aspect-[16/10] w-full object-cover"
                 />
               ) : (
@@ -183,6 +195,8 @@ export function ToolDetailPage() {
                     <img
                       src={image.url}
                       alt={`${tool.name} ${index + 1}`}
+                      loading="lazy"
+                      decoding="async"
                       className="h-20 w-24 object-cover"
                     />
                   </button>
@@ -442,10 +456,10 @@ export function ToolDetailPage() {
         <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {(similarToolsQuery.data ?? []).length === 0 ? (
             <Card className="p-6 md:col-span-2 xl:col-span-3">
-              <p className="text-sm leading-7 text-slate-600">
-                There are no similar public listings in this city yet, but more inventory will
-                appear here as the marketplace grows.
-              </p>
+              <EmptyState
+                title="No similar listings yet"
+                description="There are no similar public listings in this city yet, but more inventory will appear here as the marketplace grows."
+              />
             </Card>
           ) : (
             (similarToolsQuery.data ?? []).map((similarTool) => (

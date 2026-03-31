@@ -26,6 +26,8 @@ export function PublicToolCard({ tool, featured = false }: PublicToolCardProps) 
             <img
               src={tool.primaryImage}
               alt={tool.name}
+              loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover transition duration-300 hover:scale-[1.03]"
             />
           ) : (

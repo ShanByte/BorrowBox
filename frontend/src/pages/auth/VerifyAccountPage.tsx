@@ -7,6 +7,7 @@ import {
   resendVerificationOtp,
   verifyRegistrationOtp
 } from "../../services/auth.service";
+import { usePageMeta } from "../../hooks/usePageMeta";
 import {
   clearPendingRegistration,
   loadPendingRegistration
@@ -36,6 +37,13 @@ function maskPhone(phone: string): string {
 }
 
 export function VerifyAccountPage() {
+  usePageMeta({
+    title: "Verify account",
+    description: "Complete your BorrowBox OTP verification before signing in.",
+    noIndex: true,
+    path: "/verify-account"
+  });
+
   const navigate = useNavigate();
   const pendingRegistration = loadPendingRegistration();
   const [phone, setPhone] = useState(pendingRegistration?.phone ?? "");

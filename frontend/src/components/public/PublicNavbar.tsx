@@ -76,12 +76,15 @@ export function PublicNavbar() {
           onClick={() => setMobileOpen((current) => !current)}
           className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 md:hidden"
           aria-label="Toggle public navigation"
+          aria-expanded={mobileOpen}
+          aria-controls="public-mobile-navigation"
         >
           <Menu className="h-5 w-5" />
         </button>
       </div>
 
       <div
+        id="public-mobile-navigation"
         className={cn(
           "border-t border-slate-200/70 bg-white/95 px-4 py-4 transition md:hidden",
           mobileOpen ? "block" : "hidden"

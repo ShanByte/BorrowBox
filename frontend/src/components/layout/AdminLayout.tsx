@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Outlet } from "react-router-dom";
 
 import { useSessionTimeout } from "../../hooks/useSessionTimeout";
+import { usePageMeta } from "../../hooks/usePageMeta";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 
@@ -15,6 +16,11 @@ interface AdminLayoutProps {
 
 export function AdminLayout({ children }: AdminLayoutProps) {
   useSessionTimeout();
+  usePageMeta({
+    title: "Admin console",
+    description: "BorrowBox admin console for operations, payments, users, and settings.",
+    noIndex: true
+  });
 
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") {
@@ -38,12 +44,15 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       className="min-h-screen bg-gray-50 text-gray-900 transition-colors duration-200 ease-in-out dark:bg-gray-950 dark:text-gray-100"
       style={styles}
     >
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
       <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((current) => !current)} />
 
       <div className="min-h-screen transition-[padding] duration-200 ease-in-out md:pl-[var(--sidebar-width)]">
         <Topbar />
 
-        <main className="min-h-screen px-4 pb-24 pt-16 sm:px-6 md:pb-8 lg:px-8">
+        <main id="main-content" className="min-h-screen px-4 pb-24 pt-16 sm:px-6 md:pb-8 lg:px-8">
           {children ?? <Outlet />}
         </main>
       </div>

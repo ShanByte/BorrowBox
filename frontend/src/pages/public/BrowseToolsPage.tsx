@@ -15,6 +15,9 @@ import { PublicToolCard } from "../../components/public/PublicToolCard";
 import { PublicToolMap } from "../../components/public/PublicToolMap";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { Skeleton } from "../../components/ui/Skeleton";
+import { usePageMeta } from "../../hooks/usePageMeta";
 import {
   getPublicToolCategories,
   getPublicTools,
@@ -57,6 +60,12 @@ function parseBrowseFilters(searchParams: URLSearchParams): PublicToolSearchPara
 }
 
 export function BrowseToolsPage() {
+  usePageMeta({
+    title: "Browse tools",
+    description:
+      "Search public BorrowBox listings by city, category, price, availability, and map distance."
+  });
+
   const [searchParams, setSearchParams] = useSearchParams();
   const [draftQuery, setDraftQuery] = useState(searchParams.get("q") ?? "");
   const [draftCity, setDraftCity] = useState(searchParams.get("city") ?? "");
@@ -433,19 +442,23 @@ export function BrowseToolsPage() {
           {browseQuery.isPending ? (
             <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 6 }, (_, index) => (
-                <Card key={index} className="h-[360px] animate-pulse bg-slate-100" />
+                <Card key={index} className="p-5">
+                  <Skeleton className="h-52 w-full rounded-[24px]" />
+                  <div className="mt-5 space-y-3">
+                    <Skeleton className="h-5 w-3/4" />
+                    <Skeleton className="h-4 w-1/2" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-2/3" />
+                  </div>
+                </Card>
               ))}
             </div>
           ) : tools.length === 0 ? (
-            <Card className="p-8 text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-                <SlidersHorizontal className="h-6 w-6" />
-              </div>
-              <h2 className="mt-5 text-2xl font-bold text-slate-950">No tools matched yet</h2>
-              <p className="mt-3 text-sm leading-7 text-slate-600">
-                Try widening your price range, clearing a category, or searching a different city.
-              </p>
-              <div className="mt-6">
+            <EmptyState
+              icon={<SlidersHorizontal className="h-6 w-6" />}
+              title="No tools matched yet"
+              description="Try widening your price range, clearing a category, or searching a different city."
+              action={
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -456,8 +469,8 @@ export function BrowseToolsPage() {
                 >
                   Reset filters
                 </Button>
-              </div>
-            </Card>
+              }
+            />
           ) : (
             <>
               <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
