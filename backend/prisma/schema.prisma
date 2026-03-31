@@ -119,6 +119,12 @@ model User {
   isFrozen           Boolean   @default(false)
   totpSecret         String?
   razorpayCustomerId String?
+  isDeliveryOnline   Boolean   @default(false)
+  deliveryVehicleLabel String?
+  deliveryCoverageKm Int       @default(15)
+  deliveryCurrentLat Decimal?
+  deliveryCurrentLng Decimal?
+  deliveryLastSeenAt DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   deletedAt          DateTime?
@@ -337,6 +343,13 @@ model DeliveryJob {
   returnedAt            DateTime?
   proofVideoPickupUrl   String?
   proofVideoDeliveryUrl String?
+  proofVideoReturnUrl   String?
+  handoffOtpCode        String?
+  handoffOtpHash        String?
+  handoffOtpExpiresAt   DateTime?
+  returnOtpCode         String?
+  returnOtpHash         String?
+  returnOtpExpiresAt    DateTime?
   createdAt             DateTime       @default(now())
   updatedAt             DateTime       @updatedAt
 

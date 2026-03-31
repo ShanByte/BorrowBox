@@ -1,10 +1,15 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcrypt";
+import { createHash } from "crypto";
 
 const prisma = new PrismaClient();
 
 const BCRYPT_COST = 12;
 const TEST_PASSWORD = "Test@1234";
+
+function hashOtp(otp: string): string {
+  return createHash("sha256").update(otp).digest("hex");
+}
 
 async function ensureRole(userId: string, role: "ADMIN" | "OWNER" | "RENTER" | "DELIVERY_AGENT") {
   const exists = await prisma.userRole.findFirst({
@@ -81,7 +86,7 @@ async function ensureOrder(
     renterId: string;
     ownerId: string;
     toolId: string;
-    status: "ACTIVE" | "COMPLETED";
+    status: "ACTIVE" | "COMPLETED" | "CONFIRMED";
   },
   data: {
     renterId: string;
@@ -99,7 +104,7 @@ async function ensureOrder(
     platformFeeOwner: number;
     securityDeposit: number;
     totalAmount: number;
-    status: "ACTIVE" | "COMPLETED";
+    status: "ACTIVE" | "COMPLETED" | "CONFIRMED";
   }
 ) {
   const existing = await prisma.order.findFirst({
@@ -254,14 +259,29 @@ async function main() {
   // 1 Delivery agent
   const deliveryAgent = await prisma.user.upsert({
     where: { email: "delivery@borrowbox.com" },
-    update: {},
+    update: {
+      isEmailVerified: true,
+      isPhoneVerified: true,
+      isDeliveryOnline: true,
+      deliveryVehicleLabel: "Cargo Bike",
+      deliveryCoverageKm: 18,
+      deliveryCurrentLat: 18.5264,
+      deliveryCurrentLng: 73.8597,
+      deliveryLastSeenAt: new Date()
+    },
     create: {
       email: "delivery@borrowbox.com",
       phone: "+919876543207",
       passwordHash,
       name: "Delivery Agent",
       isEmailVerified: true,
-      isPhoneVerified: true
+      isPhoneVerified: true,
+      isDeliveryOnline: true,
+      deliveryVehicleLabel: "Cargo Bike",
+      deliveryCoverageKm: 18,
+      deliveryCurrentLat: 18.5264,
+      deliveryCurrentLng: 73.8597,
+      deliveryLastSeenAt: new Date()
     }
   });
   await ensureRole(deliveryAgent.id, "DELIVERY_AGENT");
@@ -279,6 +299,14 @@ async function main() {
     docType: "PAN",
     frontUrl: "https://placehold.co/600x380?text=Renter2+KYC+Front",
     selfieUrl: "https://placehold.co/600x380?text=Renter2+Selfie"
+  });
+
+  await ensureApprovedKyc({
+    userId: deliveryAgent.id,
+    docType: "DRIVING_LICENSE",
+    frontUrl: "https://placehold.co/600x380?text=Delivery+License+Front",
+    backUrl: "https://placehold.co/600x380?text=Delivery+License+Back",
+    selfieUrl: "https://placehold.co/600x380?text=Delivery+Selfie"
   });
 
   // 5 Tool categories
@@ -374,7 +402,7 @@ async function main() {
     await ensurePrimaryImage(tools[i].id, `https://placehold.co/400x300?text=Tool${i + 1}`);
   }
 
-  // 2 Orders: one ACTIVE, one COMPLETED
+  // Delivery-ready orders across available, assigned, active, and completed states
   const start1 = new Date(now);
   start1.setDate(start1.getDate() - 2);
   const end1 = new Date(start1);
@@ -403,6 +431,68 @@ async function main() {
       securityDeposit: 1000,
       totalAmount: 2085,
       status: "ACTIVE"
+    }
+  );
+
+  const assignedStart = new Date(now);
+  assignedStart.setDate(assignedStart.getDate() + 1);
+  const assignedEnd = new Date(assignedStart);
+  assignedEnd.setDate(assignedEnd.getDate() + 2);
+
+  const orderAssigned = await ensureOrder(
+    {
+      renterId: renter3.id,
+      ownerId: owner1.id,
+      toolId: tools[1].id,
+      status: "CONFIRMED"
+    },
+    {
+      renterId: renter3.id,
+      ownerId: owner1.id,
+      toolId: tools[1].id,
+      startDatetime: assignedStart,
+      endDatetime: assignedEnd,
+      deliveryAddress: "91 Assigned Lane, Pune",
+      deliveryLat: 18.541,
+      deliveryLng: 73.871,
+      toolPrice: 220,
+      deliveryCharge: 50,
+      platformFeeRenter: 33,
+      platformFeeOwner: 33,
+      securityDeposit: 500,
+      totalAmount: 803,
+      status: "CONFIRMED"
+    }
+  );
+
+  const availableStart = new Date(now);
+  availableStart.setDate(availableStart.getDate() + 3);
+  const availableEnd = new Date(availableStart);
+  availableEnd.setDate(availableEnd.getDate() + 1);
+
+  const orderAvailable = await ensureOrder(
+    {
+      renterId: renter2.id,
+      ownerId: owner2.id,
+      toolId: tools[3].id,
+      status: "CONFIRMED"
+    },
+    {
+      renterId: renter2.id,
+      ownerId: owner2.id,
+      toolId: tools[3].id,
+      startDatetime: availableStart,
+      endDatetime: availableEnd,
+      deliveryAddress: "11 Nearby Jobs Road, Pune",
+      deliveryLat: 18.5288,
+      deliveryLng: 73.8742,
+      toolPrice: 400,
+      deliveryCharge: 50,
+      platformFeeRenter: 60,
+      platformFeeOwner: 60,
+      securityDeposit: 1500,
+      totalAmount: 2010,
+      status: "CONFIRMED"
     }
   );
 
@@ -438,7 +528,7 @@ async function main() {
     }
   );
 
-  // DeliveryJob for ACTIVE order
+  // Delivery job awaiting final return pickup
   await prisma.deliveryJob.upsert({
     where: { orderId: orderActive.id },
     update: {
@@ -455,7 +545,13 @@ async function main() {
       assignedAt: start1,
       pickedAt: start1,
       deliveredAt: new Date(start1.getTime() + 3600000),
-      returnedAt: null
+      returnedAt: null,
+      handoffOtpCode: null,
+      handoffOtpHash: null,
+      handoffOtpExpiresAt: null,
+      returnOtpCode: "764321",
+      returnOtpHash: hashOtp("764321"),
+      returnOtpExpiresAt: new Date(end1.getTime())
     },
     create: {
       orderId: orderActive.id,
@@ -471,7 +567,91 @@ async function main() {
       status: "DELIVERED",
       assignedAt: start1,
       pickedAt: start1,
-      deliveredAt: new Date(start1.getTime() + 3600000)
+      deliveredAt: new Date(start1.getTime() + 3600000),
+      returnOtpCode: "764321",
+      returnOtpHash: hashOtp("764321"),
+      returnOtpExpiresAt: new Date(end1.getTime())
+    }
+  });
+
+  await prisma.deliveryJob.upsert({
+    where: { orderId: orderAssigned.id },
+    update: {
+      agentId: deliveryAgent.id,
+      pickupAddress: "123 Main St, Pune",
+      pickupLat: 18.5204,
+      pickupLng: 73.8567,
+      dropoffAddress: "91 Assigned Lane, Pune",
+      dropoffLat: 18.541,
+      dropoffLng: 73.871,
+      distanceKm: 3.7,
+      charge: 50,
+      status: "ASSIGNED",
+      assignedAt: now,
+      handoffOtpCode: "341278",
+      handoffOtpHash: hashOtp("341278"),
+      handoffOtpExpiresAt: new Date(now.getTime() + 30 * 60 * 1000),
+      returnOtpCode: null,
+      returnOtpHash: null,
+      returnOtpExpiresAt: null,
+      pickedAt: null,
+      deliveredAt: null,
+      returnedAt: null
+    },
+    create: {
+      orderId: orderAssigned.id,
+      agentId: deliveryAgent.id,
+      pickupAddress: "123 Main St, Pune",
+      pickupLat: 18.5204,
+      pickupLng: 73.8567,
+      dropoffAddress: "91 Assigned Lane, Pune",
+      dropoffLat: 18.541,
+      dropoffLng: 73.871,
+      distanceKm: 3.7,
+      charge: 50,
+      status: "ASSIGNED",
+      assignedAt: now,
+      handoffOtpCode: "341278",
+      handoffOtpHash: hashOtp("341278"),
+      handoffOtpExpiresAt: new Date(now.getTime() + 30 * 60 * 1000)
+    }
+  });
+
+  await prisma.deliveryJob.upsert({
+    where: { orderId: orderAvailable.id },
+    update: {
+      agentId: null,
+      pickupAddress: "456 Park Ave, Pune",
+      pickupLat: 18.5304,
+      pickupLng: 73.8667,
+      dropoffAddress: "11 Nearby Jobs Road, Pune",
+      dropoffLat: 18.5288,
+      dropoffLng: 73.8742,
+      distanceKm: 2.5,
+      charge: 50,
+      status: "UNASSIGNED",
+      assignedAt: null,
+      pickedAt: null,
+      deliveredAt: null,
+      returnedAt: null,
+      handoffOtpCode: null,
+      handoffOtpHash: null,
+      handoffOtpExpiresAt: null,
+      returnOtpCode: null,
+      returnOtpHash: null,
+      returnOtpExpiresAt: null
+    },
+    create: {
+      orderId: orderAvailable.id,
+      pickupAddress: "456 Park Ave, Pune",
+      pickupLat: 18.5304,
+      pickupLng: 73.8667,
+      dropoffAddress: "11 Nearby Jobs Road, Pune",
+      dropoffLat: 18.5288,
+      dropoffLng: 73.8742,
+      distanceKm: 2.5,
+      charge: 50,
+      status: "UNASSIGNED"
     }
   });
 
@@ -492,7 +672,13 @@ async function main() {
       assignedAt: start2,
       pickedAt: start2,
       deliveredAt: new Date(start2.getTime() + 3600000),
-      returnedAt: end2
+      returnedAt: end2,
+      handoffOtpCode: null,
+      handoffOtpHash: null,
+      handoffOtpExpiresAt: null,
+      returnOtpCode: null,
+      returnOtpHash: null,
+      returnOtpExpiresAt: null
     },
     create: {
       orderId: orderCompleted.id,
@@ -513,7 +699,7 @@ async function main() {
     }
   });
 
-  console.log("Seed completed: 1 admin, 2 owners, 3 renters, 1 delivery agent, 5 categories, 4 tools, 2 orders");
+  console.log("Seed completed: 1 admin, 2 owners, 3 renters, 1 delivery agent, 5 categories, 4 tools, 4 delivery-ready orders");
 }
 
 main()

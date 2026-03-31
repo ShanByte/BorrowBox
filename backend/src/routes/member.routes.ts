@@ -1,6 +1,13 @@
 import { Router } from "express";
 
 import {
+  acceptDeliveryJobHandler,
+  getAvailableDeliveryJobsHandler,
+  getDeliveryEarningsHandler,
+  getDeliveryHistoryHandler,
+  getDeliveryJobDetailHandler,
+  getDeliveryOverviewHandler,
+  getDeliveryProfileHandler,
   getMyDeliveryJobsHandler,
   getOwnerEarningsHandler,
   getOwnerOverviewHandler,
@@ -8,6 +15,7 @@ import {
   getOwnedToolHandler,
   listOwnedToolsHandler,
   submitMyKycHandler,
+  updateDeliveryProfileHandler,
   updateMyDeliveryJobStatusHandler
 } from "../controllers/member.controller";
 import { authenticate, requireRole } from "../middleware/auth";
@@ -30,16 +38,64 @@ router.get(
 );
 
 router.get(
+  "/member/delivery/overview",
+  authenticate,
+  requireRole("DELIVERY_AGENT"),
+  getDeliveryOverviewHandler
+);
+router.get(
+  "/member/delivery/jobs/available",
+  authenticate,
+  requireRole("DELIVERY_AGENT"),
+  getAvailableDeliveryJobsHandler
+);
+router.get(
   "/member/delivery/jobs",
   authenticate,
   requireRole("DELIVERY_AGENT"),
   getMyDeliveryJobsHandler
+);
+router.get(
+  "/member/delivery/jobs/:id",
+  authenticate,
+  requireRole("DELIVERY_AGENT"),
+  getDeliveryJobDetailHandler
+);
+router.post(
+  "/member/delivery/jobs/:id/accept",
+  authenticate,
+  requireRole("DELIVERY_AGENT"),
+  acceptDeliveryJobHandler
 );
 router.patch(
   "/member/delivery/jobs/:id/status",
   authenticate,
   requireRole("DELIVERY_AGENT"),
   updateMyDeliveryJobStatusHandler
+);
+router.get(
+  "/member/delivery/history",
+  authenticate,
+  requireRole("DELIVERY_AGENT"),
+  getDeliveryHistoryHandler
+);
+router.get(
+  "/member/delivery/earnings",
+  authenticate,
+  requireRole("DELIVERY_AGENT"),
+  getDeliveryEarningsHandler
+);
+router.get(
+  "/member/delivery/profile",
+  authenticate,
+  requireRole("DELIVERY_AGENT"),
+  getDeliveryProfileHandler
+);
+router.patch(
+  "/member/delivery/profile",
+  authenticate,
+  requireRole("DELIVERY_AGENT"),
+  updateDeliveryProfileHandler
 );
 
 router.get("/member/kyc", authenticate, getMyKycHandler);

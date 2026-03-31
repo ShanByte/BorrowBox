@@ -226,6 +226,19 @@ export function RenterOrderDetailPage() {
                     <p className="mt-1">Drop: {order.deliveryJob.dropoffAddress}</p>
                     <p className="mt-1">Distance: {order.deliveryJob.distanceKm.toFixed(1)} km</p>
                   </div>
+                  {order.deliveryJob.deliveryConfirmationCode && (
+                    <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-700">
+                      <p className="font-medium text-slate-900">Share this OTP with the delivery agent at handoff</p>
+                      <p className="mt-3 text-2xl font-bold tracking-[0.32em] text-primary">
+                        {order.deliveryJob.deliveryConfirmationCode}
+                      </p>
+                      {order.deliveryJob.handoffOtpExpiresAt && (
+                        <p className="mt-2 text-slate-500">
+                          Expires {formatDateTime(order.deliveryJob.handoffOtpExpiresAt)}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   {order.deliveryJob.deliveredAt && (
                     <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
                       Delivered at {formatDateTime(order.deliveryJob.deliveredAt)}

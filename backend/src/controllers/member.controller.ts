@@ -1,6 +1,13 @@
 import { Request, Response } from "express";
 
 import {
+  acceptDeliveryJob,
+  getAvailableDeliveryJobs,
+  getDeliveryEarnings,
+  getDeliveryHistory,
+  getDeliveryJobDetail,
+  getDeliveryOverview,
+  getDeliveryProfile,
   getOwnerEarnings,
   getOwnerOverview,
   getMyDeliveryJobs,
@@ -8,6 +15,7 @@ import {
   getOwnedTool,
   listOwnedTools,
   submitMyKyc,
+  updateDeliveryProfile,
   updateMyDeliveryJobStatus
 } from "../services/member.service";
 import { handleControllerError, ServiceError } from "../utils/service-error";
@@ -68,6 +76,50 @@ export async function getMyDeliveryJobsHandler(req: Request, res: Response): Pro
   }
 }
 
+export async function getDeliveryOverviewHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await getDeliveryOverview(getActor(req));
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getAvailableDeliveryJobsHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  try {
+    const result = await getAvailableDeliveryJobs(getActor(req));
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getDeliveryJobDetailHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await getDeliveryJobDetail(getActor(req), req.params.id);
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function acceptDeliveryJobHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await acceptDeliveryJob(
+      getActor(req),
+      req.params.id,
+      req.ip,
+      req.get("user-agent") ?? undefined
+    );
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
 export async function updateMyDeliveryJobStatusHandler(
   req: Request,
   res: Response
@@ -76,6 +128,47 @@ export async function updateMyDeliveryJobStatusHandler(
     const result = await updateMyDeliveryJobStatus(
       getActor(req),
       req.params.id,
+      req.body,
+      req.ip,
+      req.get("user-agent") ?? undefined
+    );
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getDeliveryHistoryHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await getDeliveryHistory(getActor(req), req.query);
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getDeliveryEarningsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await getDeliveryEarnings(getActor(req));
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getDeliveryProfileHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await getDeliveryProfile(getActor(req));
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function updateDeliveryProfileHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await updateDeliveryProfile(
+      getActor(req),
       req.body,
       req.ip,
       req.get("user-agent") ?? undefined

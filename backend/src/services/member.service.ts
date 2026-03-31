@@ -1,8 +1,9 @@
-import { DeliveryStatus, KycDocType, KycStatus, Prisma } from "@prisma/client";
+import { DeliveryStatus, KycDocType, KycStatus, OrderStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { getEffectivePlatformSettings } from "../utils/platform-settings";
 import { prisma } from "../utils/prisma";
+import { generateOtp, hashOtp } from "../utils/otp";
 import { emitDeliveryUpdate } from "../utils/socket";
 import { ServiceError } from "../utils/service-error";
 
@@ -33,7 +34,38 @@ const deliveryJobsQuerySchema = z.object({
 });
 
 const updateDeliveryStatusSchema = z.object({
-  status: z.enum(["PICKED_UP", "IN_TRANSIT", "DELIVERED", "RETURN_PICKED", "RETURNED"])
+  status: z.enum(["PICKED_UP", "IN_TRANSIT", "DELIVERED", "RETURN_PICKED", "RETURNED"]),
+  proofVideoUrl: z.string().url().optional(),
+  confirmationOtp: z.string().trim().min(4).max(8).optional(),
+  note: z.string().trim().min(3).max(500).optional()
+});
+
+const deliveryHistoryQuerySchema = z.object({
+  limit: z.coerce.number().int().positive().max(50).default(20)
+});
+
+const updateDeliveryProfileSchema = z
+  .object({
+    isOnline: z.boolean().optional(),
+    vehicleLabel: z.string().trim().min(2).max(100).optional(),
+    coverageKm: z.coerce.number().int().min(1).max(100).optional(),
+    currentLat: z.coerce.number().min(-90).max(90).nullable().optional(),
+    currentLng: z.coerce.number().min(-180).max(180).nullable().optional()
+  })
+  .superRefine((value, ctx) => {
+    const hasLatitude = value.currentLat !== undefined;
+    const hasLongitude = value.currentLng !== undefined;
+
+    if (hasLatitude !== hasLongitude) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "currentLat and currentLng must be provided together."
+      });
+    }
+  });
+
+const deliveryJobIdSchema = z.object({
+  id: z.string().uuid()
 });
 
 const submitKycSchema = z.object({
@@ -58,6 +90,17 @@ const IN_TRANSIT_DELIVERY_STATUSES: DeliveryStatus[] = [
   DeliveryStatus.RETURN_PICKED
 ];
 
+const ACTIVE_DELIVERY_STATUSES: DeliveryStatus[] = [
+  DeliveryStatus.ASSIGNED,
+  DeliveryStatus.PICKED_UP,
+  DeliveryStatus.IN_TRANSIT,
+  DeliveryStatus.DELIVERED,
+  DeliveryStatus.RETURN_PICKED
+];
+
+const DELIVERY_HANDOFF_OTP_TTL_MS = 30 * 60 * 1000;
+const DELIVERY_RETURN_OTP_TTL_MS = 30 * 60 * 1000;
+
 function toNumber(value: Prisma.Decimal | number | null | undefined): number {
   if (value === null || value === undefined) {
     return 0;
@@ -68,6 +111,26 @@ function toNumber(value: Prisma.Decimal | number | null | undefined): number {
 
 function roundCurrency(value: number): number {
   return Number(value.toFixed(2));
+}
+
+function haversineKm(
+  latitudeA: number,
+  longitudeA: number,
+  latitudeB: number,
+  longitudeB: number
+): number {
+  const earthRadiusKm = 6371;
+  const toRadians = (value: number) => (value * Math.PI) / 180;
+  const deltaLat = toRadians(latitudeB - latitudeA);
+  const deltaLng = toRadians(longitudeB - longitudeA);
+  const latA = toRadians(latitudeA);
+  const latB = toRadians(latitudeB);
+
+  const a =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(latA) * Math.cos(latB) * Math.sin(deltaLng / 2) ** 2;
+
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 function getOwnerNetAmount(order: {
@@ -110,6 +173,50 @@ function ensureDeliveryTransition(currentStatus: DeliveryStatus, nextStatus: Del
 
   if (!allowedNextStatuses.includes(nextStatus)) {
     throw new ServiceError(409, `Delivery status cannot move from ${currentStatus} to ${nextStatus}.`);
+  }
+}
+
+function getDeliveryTransitionDetails(status: DeliveryStatus) {
+  switch (status) {
+    case DeliveryStatus.UNASSIGNED:
+      return null;
+    case DeliveryStatus.ASSIGNED:
+      return {
+        nextStatus: DeliveryStatus.PICKED_UP,
+        label: "Mark picked up",
+        proofRequired: true,
+        confirmationOtpRequired: false
+      };
+    case DeliveryStatus.PICKED_UP:
+      return {
+        nextStatus: DeliveryStatus.IN_TRANSIT,
+        label: "Mark in transit",
+        proofRequired: false,
+        confirmationOtpRequired: false
+      };
+    case DeliveryStatus.IN_TRANSIT:
+      return {
+        nextStatus: DeliveryStatus.DELIVERED,
+        label: "Mark delivered",
+        proofRequired: true,
+        confirmationOtpRequired: true
+      };
+    case DeliveryStatus.DELIVERED:
+      return {
+        nextStatus: DeliveryStatus.RETURN_PICKED,
+        label: "Mark return picked",
+        proofRequired: false,
+        confirmationOtpRequired: false
+      };
+    case DeliveryStatus.RETURN_PICKED:
+      return {
+        nextStatus: DeliveryStatus.RETURNED,
+        label: "Mark returned",
+        proofRequired: true,
+        confirmationOtpRequired: true
+      };
+    default:
+      return null;
   }
 }
 
@@ -682,6 +789,481 @@ export async function getOwnerEarnings(actor: Actor) {
   };
 }
 
+const deliveryJobMemberInclude = {
+  order: {
+    select: {
+      id: true,
+      status: true,
+      startDatetime: true,
+      endDatetime: true,
+      deliveryAddress: true,
+      renterId: true,
+      ownerId: true,
+      renter: {
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true
+        }
+      },
+      owner: {
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true
+        }
+      },
+      tool: {
+        select: {
+          id: true,
+          name: true
+        }
+      }
+    }
+  }
+} satisfies Prisma.DeliveryJobInclude;
+
+async function getDeliveryKycState(userId: string) {
+  const latestKyc = await prisma.kycDocument.findFirst({
+    where: {
+      userId
+    },
+    orderBy: {
+      createdAt: "desc"
+    },
+    select: {
+      status: true,
+      rejectionReason: true,
+      reviewedAt: true,
+      createdAt: true
+    }
+  });
+
+  return {
+    latestStatus: latestKyc?.status ?? "NOT_SUBMITTED",
+    approved: latestKyc?.status === KycStatus.APPROVED,
+    rejectionReason: latestKyc?.rejectionReason ?? null,
+    reviewedAt: latestKyc?.reviewedAt?.toISOString() ?? null,
+    createdAt: latestKyc?.createdAt.toISOString() ?? null
+  };
+}
+
+async function getDeliveryProfileSnapshot(actorId: string) {
+  const [user, kyc] = await Promise.all([
+    prisma.user.findUnique({
+      where: {
+        id: actorId
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        isDeliveryOnline: true,
+        deliveryVehicleLabel: true,
+        deliveryCoverageKm: true,
+        deliveryCurrentLat: true,
+        deliveryCurrentLng: true,
+        deliveryLastSeenAt: true,
+        deliveryJobsAsAgent: {
+          where: {
+            status: {
+              in: ACTIVE_DELIVERY_STATUSES
+            }
+          },
+          select: {
+            id: true
+          }
+        }
+      }
+    }),
+    getDeliveryKycState(actorId)
+  ]);
+
+  if (!user) {
+    throw new ServiceError(404, "Delivery profile not found.");
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    isOnline: user.isDeliveryOnline,
+    vehicleLabel: user.deliveryVehicleLabel ?? "",
+    coverageKm: user.deliveryCoverageKm,
+    currentLat: user.deliveryCurrentLat !== null ? toNumber(user.deliveryCurrentLat) : null,
+    currentLng: user.deliveryCurrentLng !== null ? toNumber(user.deliveryCurrentLng) : null,
+    lastSeenAt: user.deliveryLastSeenAt?.toISOString() ?? null,
+    activeJobsCount: user.deliveryJobsAsAgent.length,
+    kyc
+  };
+}
+
+function getAgentCoordinates(profile: {
+  currentLat: number | null;
+  currentLng: number | null;
+}) {
+  if (profile.currentLat === null || profile.currentLng === null) {
+    return null;
+  }
+
+  return {
+    lat: profile.currentLat,
+    lng: profile.currentLng
+  };
+}
+
+function serializeDeliveryJob(
+  job: Prisma.DeliveryJobGetPayload<{ include: typeof deliveryJobMemberInclude }>,
+  options?: {
+    distanceFromAgentKm?: number | null;
+    canAccept?: boolean;
+  }
+) {
+  const nextAction = getDeliveryTransitionDetails(job.status);
+
+  return {
+    id: job.id,
+    status: job.status,
+    orderId: job.orderId,
+    orderStatus: job.order.status,
+    tool: job.order.tool,
+    renter: job.order.renter,
+    owner: job.order.owner,
+    pickupAddress: job.pickupAddress,
+    pickupLat: toNumber(job.pickupLat),
+    pickupLng: toNumber(job.pickupLng),
+    dropoffAddress: job.dropoffAddress,
+    dropoffLat: toNumber(job.dropoffLat),
+    dropoffLng: toNumber(job.dropoffLng),
+    distanceKm: toNumber(job.distanceKm),
+    charge: toNumber(job.charge),
+    assignedAt: job.assignedAt?.toISOString() ?? null,
+    pickedAt: job.pickedAt?.toISOString() ?? null,
+    deliveredAt: job.deliveredAt?.toISOString() ?? null,
+    returnedAt: job.returnedAt?.toISOString() ?? null,
+    proofVideoPickupUrl: job.proofVideoPickupUrl ?? null,
+    proofVideoDeliveryUrl: job.proofVideoDeliveryUrl ?? null,
+    proofVideoReturnUrl: job.proofVideoReturnUrl ?? null,
+    rentalWindow: {
+      startDatetime: job.order.startDatetime.toISOString(),
+      endDatetime: job.order.endDatetime.toISOString()
+    },
+    distanceFromAgentKm:
+      options?.distanceFromAgentKm === undefined ? null : options.distanceFromAgentKm,
+    canAccept: options?.canAccept ?? false,
+    nextAction: nextAction
+      ? {
+          status: nextAction.nextStatus,
+          label: nextAction.label,
+          proofRequired: nextAction.proofRequired,
+          confirmationOtpRequired: nextAction.confirmationOtpRequired
+        }
+      : null,
+    createdAt: job.createdAt.toISOString(),
+    updatedAt: job.updatedAt.toISOString()
+  };
+}
+
+function getDistanceFromAgent(
+  profile: {
+    currentLat: number | null;
+    currentLng: number | null;
+  },
+  job: {
+    pickupLat: Prisma.Decimal | number;
+    pickupLng: Prisma.Decimal | number;
+  }
+) {
+  const coordinates = getAgentCoordinates(profile);
+
+  if (!coordinates) {
+    return null;
+  }
+
+  return roundCurrency(
+    haversineKm(
+      coordinates.lat,
+      coordinates.lng,
+      toNumber(job.pickupLat),
+      toNumber(job.pickupLng)
+    )
+  );
+}
+
+function buildDeliveryOtpExpiry(ttlMs: number) {
+  return new Date(Date.now() + ttlMs);
+}
+
+export async function getDeliveryOverview(actor: Actor) {
+  ensureRole(actor, "DELIVERY_AGENT");
+
+  const profile = await getDeliveryProfileSnapshot(actor.id);
+  const [agentJobs, availableJobs] = await Promise.all([
+    prisma.deliveryJob.findMany({
+      where: {
+        agentId: actor.id
+      },
+      orderBy: {
+        updatedAt: "desc"
+      },
+      include: deliveryJobMemberInclude
+    }),
+    prisma.deliveryJob.findMany({
+      where: {
+        agentId: null,
+        status: DeliveryStatus.UNASSIGNED,
+        order: {
+          status: {
+            in: [OrderStatus.CONFIRMED, OrderStatus.ACTIVE]
+          }
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      },
+      take: 6,
+      include: deliveryJobMemberInclude
+    })
+  ]);
+
+  const completedJobs = agentJobs.filter((job) => job.status === DeliveryStatus.RETURNED);
+  const thisWeekStart = new Date();
+  thisWeekStart.setDate(thisWeekStart.getDate() - 7);
+  thisWeekStart.setHours(0, 0, 0, 0);
+  const currentJob =
+    agentJobs.find((job) => ACTIVE_DELIVERY_STATUSES.includes(job.status)) ?? null;
+
+  return {
+    profile,
+    summary: {
+      availableJobs: availableJobs.length,
+      assignedJobs: agentJobs.filter((job) => job.status === DeliveryStatus.ASSIGNED).length,
+      activeJobs: agentJobs.filter((job) => ACTIVE_DELIVERY_STATUSES.includes(job.status)).length,
+      completedJobs: completedJobs.length,
+      lifetimeEarnings: roundCurrency(
+        completedJobs.reduce((total, job) => total + toNumber(job.charge), 0)
+      ),
+      thisWeekEarnings: roundCurrency(
+        completedJobs
+          .filter((job) => job.returnedAt && job.returnedAt >= thisWeekStart)
+          .reduce((total, job) => total + toNumber(job.charge), 0)
+      )
+    },
+    readiness: {
+      canAcceptJobs: profile.kyc.approved && profile.isOnline,
+      blockers: [
+        ...(profile.kyc.approved ? [] : ["KYC approval is required before accepting jobs."]),
+        ...(profile.isOnline ? [] : ["Turn on online mode so nearby jobs can be assigned to you."])
+      ]
+    },
+    currentJob: currentJob ? serializeDeliveryJob(currentJob) : null,
+    availableJobs: availableJobs.map((job) =>
+      serializeDeliveryJob(job, {
+        distanceFromAgentKm: getDistanceFromAgent(profile, job),
+        canAccept: profile.kyc.approved && profile.isOnline
+      })
+    ),
+    recentCompletions: completedJobs.slice(0, 5).map((job) => serializeDeliveryJob(job))
+  };
+}
+
+export async function getAvailableDeliveryJobs(actor: Actor) {
+  ensureRole(actor, "DELIVERY_AGENT");
+
+  const profile = await getDeliveryProfileSnapshot(actor.id);
+  const jobs = await prisma.deliveryJob.findMany({
+    where: {
+      agentId: null,
+      status: DeliveryStatus.UNASSIGNED,
+      order: {
+        status: {
+          in: [OrderStatus.CONFIRMED, OrderStatus.ACTIVE]
+        }
+      }
+    },
+    orderBy: {
+      createdAt: "desc"
+    },
+    include: deliveryJobMemberInclude
+  });
+
+  const items = jobs
+    .map((job) => ({
+      job,
+      distanceFromAgentKm: getDistanceFromAgent(profile, job)
+    }))
+    .sort((left, right) => {
+      if (left.distanceFromAgentKm === null && right.distanceFromAgentKm === null) {
+        return right.job.createdAt.getTime() - left.job.createdAt.getTime();
+      }
+
+      if (left.distanceFromAgentKm === null) {
+        return 1;
+      }
+
+      if (right.distanceFromAgentKm === null) {
+        return -1;
+      }
+
+      return left.distanceFromAgentKm - right.distanceFromAgentKm;
+    });
+
+  return {
+    readiness: {
+      canAcceptJobs: profile.kyc.approved && profile.isOnline,
+      isOnline: profile.isOnline,
+      kycApproved: profile.kyc.approved,
+      coverageKm: profile.coverageKm
+    },
+    items: items.map(({ job, distanceFromAgentKm }) =>
+      serializeDeliveryJob(job, {
+        distanceFromAgentKm,
+        canAccept: profile.kyc.approved && profile.isOnline
+      })
+    )
+  };
+}
+
+export async function getDeliveryJobDetail(actor: Actor, deliveryJobId: string) {
+  ensureRole(actor, "DELIVERY_AGENT");
+
+  const { id } = deliveryJobIdSchema.parse({ id: deliveryJobId });
+  const profile = await getDeliveryProfileSnapshot(actor.id);
+  const job = await prisma.deliveryJob.findFirst({
+    where: {
+      id,
+      OR: [{ agentId: actor.id }, { agentId: null, status: DeliveryStatus.UNASSIGNED }]
+    },
+    include: deliveryJobMemberInclude
+  });
+
+  if (!job) {
+    throw new ServiceError(404, "Delivery job not found.");
+  }
+
+  const transition = getDeliveryTransitionDetails(job.status);
+
+  return {
+    profile,
+    job: serializeDeliveryJob(job, {
+      distanceFromAgentKm: getDistanceFromAgent(profile, job),
+      canAccept: job.agentId === null && profile.kyc.approved && profile.isOnline
+    }),
+    guidance: transition
+      ? {
+          proofRequired: transition.proofRequired,
+          confirmationOtpRequired: transition.confirmationOtpRequired
+        }
+      : {
+          proofRequired: false,
+          confirmationOtpRequired: false
+        }
+  };
+}
+
+export async function acceptDeliveryJob(
+  actor: Actor,
+  deliveryJobId: string,
+  ipAddress?: string,
+  userAgent?: string
+) {
+  ensureRole(actor, "DELIVERY_AGENT");
+
+  const { id } = deliveryJobIdSchema.parse({ id: deliveryJobId });
+  const profile = await getDeliveryProfileSnapshot(actor.id);
+
+  if (!profile.kyc.approved) {
+    throw new ServiceError(403, "KYC approval is required before accepting jobs.");
+  }
+
+  if (!profile.isOnline) {
+    throw new ServiceError(409, "Turn on online mode before accepting delivery jobs.");
+  }
+
+  const handoffOtp = generateOtp();
+  const handoffOtpExpiresAt = buildDeliveryOtpExpiry(DELIVERY_HANDOFF_OTP_TTL_MS);
+
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const existing = await tx.deliveryJob.findFirst({
+        where: {
+          id
+        },
+        include: deliveryJobMemberInclude
+      });
+
+      if (!existing) {
+        throw new ServiceError(404, "Delivery job not found.");
+      }
+
+      if (existing.agentId) {
+        throw new ServiceError(409, "Another delivery agent already accepted this job.");
+      }
+
+      if (existing.status !== DeliveryStatus.UNASSIGNED) {
+        throw new ServiceError(409, "This delivery job is no longer available.");
+      }
+
+      const updatedJob = await tx.deliveryJob.update({
+        where: {
+          id
+        },
+        data: {
+          agentId: actor.id,
+          status: DeliveryStatus.ASSIGNED,
+          assignedAt: new Date(),
+          handoffOtpCode: handoffOtp,
+          handoffOtpHash: hashOtp(handoffOtp),
+          handoffOtpExpiresAt
+        },
+        include: deliveryJobMemberInclude
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: "DELIVERY_JOB_ACCEPTED",
+          resourceType: "DELIVERY_JOB",
+          resourceId: id,
+          oldValue: {
+            status: existing.status,
+            agentId: existing.agentId
+          },
+          newValue: {
+            status: updatedJob.status,
+            agentId: actor.id
+          },
+          ipAddress,
+          userAgent
+        }
+      });
+
+      return updatedJob;
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable
+    }
+  );
+
+  emitDeliveryUpdate({
+    deliveryJobId: result.id,
+    orderId: result.orderId,
+    agentId: actor.id,
+    status: result.status,
+    updatedAt: result.updatedAt.toISOString()
+  });
+
+  return {
+    message: "Delivery job accepted successfully.",
+    handoffOtpExpiresAt: result.handoffOtpExpiresAt?.toISOString() ?? null,
+    job: serializeDeliveryJob(result)
+  };
+}
+
 export async function getMyDeliveryJobs(actor: Actor, query: unknown) {
   ensureRole(actor, "DELIVERY_AGENT");
 
@@ -694,37 +1276,7 @@ export async function getMyDeliveryJobs(actor: Actor, query: unknown) {
     orderBy: {
       updatedAt: "desc"
     },
-    include: {
-      order: {
-        select: {
-          id: true,
-          status: true,
-          startDatetime: true,
-          endDatetime: true,
-          deliveryAddress: true,
-          renter: {
-            select: {
-              id: true,
-              name: true,
-              phone: true
-            }
-          },
-          owner: {
-            select: {
-              id: true,
-              name: true,
-              phone: true
-            }
-          },
-          tool: {
-            select: {
-              id: true,
-              name: true
-            }
-          }
-        }
-      }
-    }
+    include: deliveryJobMemberInclude
   });
 
   return {
@@ -733,34 +1285,200 @@ export async function getMyDeliveryJobs(actor: Actor, query: unknown) {
       inTransit: jobs.filter((job) => IN_TRANSIT_DELIVERY_STATUSES.includes(job.status)).length,
       completed: jobs.filter((job) => job.status === DeliveryStatus.RETURNED).length
     },
-    items: jobs.map((job) => ({
-      id: job.id,
-      status: job.status,
-      orderId: job.orderId,
-      orderStatus: job.order.status,
-      tool: job.order.tool,
-      renter: job.order.renter,
-      owner: job.order.owner,
-      pickupAddress: job.pickupAddress,
-      pickupLat: toNumber(job.pickupLat),
-      pickupLng: toNumber(job.pickupLng),
-      dropoffAddress: job.dropoffAddress,
-      dropoffLat: toNumber(job.dropoffLat),
-      dropoffLng: toNumber(job.dropoffLng),
-      distanceKm: toNumber(job.distanceKm),
-      charge: toNumber(job.charge),
-      assignedAt: job.assignedAt?.toISOString() ?? null,
-      pickedAt: job.pickedAt?.toISOString() ?? null,
-      deliveredAt: job.deliveredAt?.toISOString() ?? null,
-      returnedAt: job.returnedAt?.toISOString() ?? null,
-      rentalWindow: {
-        startDatetime: job.order.startDatetime.toISOString(),
-        endDatetime: job.order.endDatetime.toISOString()
-      },
-      createdAt: job.createdAt.toISOString(),
-      updatedAt: job.updatedAt.toISOString()
-    }))
+    items: jobs.map((job) => serializeDeliveryJob(job))
   };
+}
+
+export async function getDeliveryHistory(actor: Actor, query: unknown) {
+  ensureRole(actor, "DELIVERY_AGENT");
+
+  const input = deliveryHistoryQuerySchema.parse(query);
+  const jobs = await prisma.deliveryJob.findMany({
+    where: {
+      agentId: actor.id,
+      status: DeliveryStatus.RETURNED
+    },
+    orderBy: {
+      returnedAt: "desc"
+    },
+    take: input.limit,
+    include: deliveryJobMemberInclude
+  });
+
+  const totalEarnings = roundCurrency(
+    jobs.reduce((total, job) => total + toNumber(job.charge), 0)
+  );
+
+  return {
+    summary: {
+      completedJobs: jobs.length,
+      totalEarnings,
+      averagePayout: roundCurrency(totalEarnings / Math.max(jobs.length, 1))
+    },
+    items: jobs.map((job) => serializeDeliveryJob(job))
+  };
+}
+
+export async function getDeliveryEarnings(actor: Actor) {
+  ensureRole(actor, "DELIVERY_AGENT");
+
+  const jobs = await prisma.deliveryJob.findMany({
+    where: {
+      agentId: actor.id,
+      status: DeliveryStatus.RETURNED
+    },
+    orderBy: {
+      returnedAt: "desc"
+    },
+    include: deliveryJobMemberInclude
+  });
+
+  const thisWeekStart = new Date();
+  thisWeekStart.setDate(thisWeekStart.getDate() - 7);
+  thisWeekStart.setHours(0, 0, 0, 0);
+  const thisMonthStart = new Date();
+  thisMonthStart.setDate(1);
+  thisMonthStart.setHours(0, 0, 0, 0);
+  const monthlyBuckets = buildMonthBuckets(6).map((bucket) => ({
+    ...bucket,
+    earnings: 0,
+    jobs: 0
+  }));
+
+  jobs.forEach((job) => {
+    if (!job.returnedAt) {
+      return;
+    }
+
+    const bucket = monthlyBuckets.find(
+      (item) => job.returnedAt && job.returnedAt >= item.start && job.returnedAt < item.end
+    );
+
+    if (!bucket) {
+      return;
+    }
+
+    bucket.earnings += toNumber(job.charge);
+    bucket.jobs += 1;
+  });
+
+  return {
+    summary: {
+      lifetimeEarnings: roundCurrency(jobs.reduce((total, job) => total + toNumber(job.charge), 0)),
+      thisWeekEarnings: roundCurrency(
+        jobs
+          .filter((job) => job.returnedAt && job.returnedAt >= thisWeekStart)
+          .reduce((total, job) => total + toNumber(job.charge), 0)
+      ),
+      thisMonthEarnings: roundCurrency(
+        jobs
+          .filter((job) => job.returnedAt && job.returnedAt >= thisMonthStart)
+          .reduce((total, job) => total + toNumber(job.charge), 0)
+      ),
+      completedJobs: jobs.length,
+      averagePayout: roundCurrency(
+        jobs.reduce((total, job) => total + toNumber(job.charge), 0) / Math.max(jobs.length, 1)
+      )
+    },
+    monthlyTrend: monthlyBuckets.map((bucket) => ({
+      month: bucket.label,
+      earnings: roundCurrency(bucket.earnings),
+      jobs: bucket.jobs
+    })),
+    recentPayouts: jobs.slice(0, 8).map((job) => serializeDeliveryJob(job))
+  };
+}
+
+export async function getDeliveryProfile(actor: Actor) {
+  ensureRole(actor, "DELIVERY_AGENT");
+  return getDeliveryProfileSnapshot(actor.id);
+}
+
+export async function updateDeliveryProfile(
+  actor: Actor,
+  payload: unknown,
+  ipAddress?: string,
+  userAgent?: string
+) {
+  ensureRole(actor, "DELIVERY_AGENT");
+
+  const input = updateDeliveryProfileSchema.parse(payload);
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    const currentUser = await tx.user.findUnique({
+      where: {
+        id: actor.id
+      },
+      select: {
+        isDeliveryOnline: true,
+        deliveryVehicleLabel: true,
+        deliveryCoverageKm: true,
+        deliveryCurrentLat: true,
+        deliveryCurrentLng: true
+      }
+    });
+
+    if (!currentUser) {
+      throw new ServiceError(404, "Delivery profile not found.");
+    }
+
+    await tx.user.update({
+      where: {
+        id: actor.id
+      },
+      data: {
+        ...(input.isOnline !== undefined ? { isDeliveryOnline: input.isOnline } : {}),
+        ...(input.vehicleLabel !== undefined ? { deliveryVehicleLabel: input.vehicleLabel } : {}),
+        ...(input.coverageKm !== undefined ? { deliveryCoverageKm: input.coverageKm } : {}),
+        ...(input.currentLat !== undefined
+          ? {
+              deliveryCurrentLat: input.currentLat,
+              deliveryCurrentLng: input.currentLng ?? null
+            }
+          : {}),
+        deliveryLastSeenAt: now
+      }
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: "DELIVERY_PROFILE_UPDATED",
+        resourceType: "USER",
+        resourceId: actor.id,
+        oldValue: {
+          isOnline: currentUser.isDeliveryOnline,
+          vehicleLabel: currentUser.deliveryVehicleLabel,
+          coverageKm: currentUser.deliveryCoverageKm,
+          currentLat:
+            currentUser.deliveryCurrentLat !== null ? toNumber(currentUser.deliveryCurrentLat) : null,
+          currentLng:
+            currentUser.deliveryCurrentLng !== null ? toNumber(currentUser.deliveryCurrentLng) : null
+        },
+        newValue: {
+          isOnline: input.isOnline ?? currentUser.isDeliveryOnline,
+          vehicleLabel: input.vehicleLabel ?? currentUser.deliveryVehicleLabel,
+          coverageKm: input.coverageKm ?? currentUser.deliveryCoverageKm,
+          currentLat:
+            input.currentLat !== undefined
+              ? input.currentLat
+              : currentUser.deliveryCurrentLat !== null
+                ? toNumber(currentUser.deliveryCurrentLat)
+                : null,
+          currentLng:
+            input.currentLng !== undefined
+              ? input.currentLng
+              : currentUser.deliveryCurrentLng !== null
+                ? toNumber(currentUser.deliveryCurrentLng)
+                : null
+        },
+        ipAddress,
+        userAgent
+      }
+    });
+  });
+
+  return getDeliveryProfileSnapshot(actor.id);
 }
 
 export async function updateMyDeliveryJobStatus(
@@ -772,7 +1490,7 @@ export async function updateMyDeliveryJobStatus(
 ) {
   ensureRole(actor, "DELIVERY_AGENT");
 
-  const id = z.string().uuid().parse(deliveryJobId);
+  const { id } = deliveryJobIdSchema.parse({ id: deliveryJobId });
   const input = updateDeliveryStatusSchema.parse(payload);
 
   const job = await prisma.deliveryJob.findFirst({
@@ -796,41 +1514,117 @@ export async function updateMyDeliveryJobStatus(
 
   ensureDeliveryTransition(job.status, input.status);
 
+  if (input.status === DeliveryStatus.PICKED_UP && !input.proofVideoUrl) {
+    throw new ServiceError(400, "Pickup proof video URL is required.");
+  }
+
+  if (input.status === DeliveryStatus.DELIVERED) {
+    if (!input.proofVideoUrl) {
+      throw new ServiceError(400, "Delivery proof video URL is required.");
+    }
+
+    if (!input.confirmationOtp) {
+      throw new ServiceError(400, "Delivery confirmation OTP is required.");
+    }
+
+    if (!job.handoffOtpHash || !job.handoffOtpCode || !job.handoffOtpExpiresAt) {
+      throw new ServiceError(409, "Delivery confirmation code is not ready yet.");
+    }
+
+    if (job.handoffOtpExpiresAt.getTime() < Date.now()) {
+      throw new ServiceError(410, "Delivery confirmation OTP has expired.");
+    }
+
+    if (hashOtp(input.confirmationOtp) !== job.handoffOtpHash) {
+      throw new ServiceError(400, "Invalid delivery confirmation OTP.");
+    }
+  }
+
+  if (input.status === DeliveryStatus.RETURNED) {
+    if (!input.proofVideoUrl) {
+      throw new ServiceError(400, "Return proof video URL is required.");
+    }
+
+    if (!input.confirmationOtp) {
+      throw new ServiceError(400, "Owner return confirmation OTP is required.");
+    }
+
+    if (!job.returnOtpHash || !job.returnOtpCode || !job.returnOtpExpiresAt) {
+      throw new ServiceError(409, "Owner return confirmation code is not ready yet.");
+    }
+
+    if (job.returnOtpExpiresAt.getTime() < Date.now()) {
+      throw new ServiceError(410, "Owner return confirmation OTP has expired.");
+    }
+
+    if (hashOtp(input.confirmationOtp) !== job.returnOtpHash) {
+      throw new ServiceError(400, "Invalid owner return confirmation OTP.");
+    }
+  }
+
   const now = new Date();
+  const returnOtp = input.status === DeliveryStatus.DELIVERED ? generateOtp() : null;
+  const returnOtpExpiresAt =
+    input.status === DeliveryStatus.DELIVERED
+      ? buildDeliveryOtpExpiry(DELIVERY_RETURN_OTP_TTL_MS)
+      : null;
+
   const result = await prisma.$transaction(async (tx) => {
     const updatedJob = await tx.deliveryJob.update({
       where: { id },
       data: {
         status: input.status,
-        ...(input.status === DeliveryStatus.PICKED_UP && !job.pickedAt ? { pickedAt: now } : {}),
-        ...(input.status === DeliveryStatus.DELIVERED && !job.deliveredAt
-          ? { deliveredAt: now }
+        ...(input.status === DeliveryStatus.PICKED_UP && !job.pickedAt
+          ? {
+              pickedAt: now,
+              proofVideoPickupUrl: input.proofVideoUrl
+            }
           : {}),
-        ...(input.status === DeliveryStatus.RETURNED && !job.returnedAt ? { returnedAt: now } : {})
+        ...(input.status === DeliveryStatus.DELIVERED && !job.deliveredAt
+          ? {
+              deliveredAt: now,
+              proofVideoDeliveryUrl: input.proofVideoUrl,
+              handoffOtpCode: null,
+              handoffOtpHash: null,
+              handoffOtpExpiresAt: null,
+              returnOtpCode: returnOtp,
+              returnOtpHash: returnOtp ? hashOtp(returnOtp) : null,
+              returnOtpExpiresAt
+            }
+          : {}),
+        ...(input.status === DeliveryStatus.RETURNED && !job.returnedAt
+          ? {
+              returnedAt: now,
+              proofVideoReturnUrl: input.proofVideoUrl,
+              returnOtpCode: null,
+              returnOtpHash: null,
+              returnOtpExpiresAt: null
+            }
+          : {})
       }
     });
 
     let nextOrderStatus = job.order.status;
 
-    if (input.status === DeliveryStatus.DELIVERED && job.order.status !== "ACTIVE") {
+    if (input.status === DeliveryStatus.DELIVERED && job.order.status !== OrderStatus.ACTIVE) {
       await tx.order.update({
         where: { id: job.order.id },
         data: {
-          status: "ACTIVE"
+          status: OrderStatus.ACTIVE
         }
       });
-      nextOrderStatus = "ACTIVE";
+      nextOrderStatus = OrderStatus.ACTIVE;
     }
 
     if (input.status === DeliveryStatus.RETURNED) {
       await tx.order.update({
         where: { id: job.order.id },
         data: {
-          status: "COMPLETED",
+          status: OrderStatus.COMPLETED,
           actualReturnDatetime: now
         }
       });
-      nextOrderStatus = "COMPLETED";
+      nextOrderStatus = OrderStatus.COMPLETED;
     }
 
     await tx.auditLog.create({
@@ -845,7 +1639,8 @@ export async function updateMyDeliveryJobStatus(
         },
         newValue: {
           status: input.status,
-          orderStatus: nextOrderStatus
+          orderStatus: nextOrderStatus,
+          note: input.note ?? null
         },
         ipAddress,
         userAgent
@@ -854,7 +1649,8 @@ export async function updateMyDeliveryJobStatus(
 
     return {
       job: updatedJob,
-      orderStatus: nextOrderStatus
+      orderStatus: nextOrderStatus,
+      returnOtpExpiresAt: returnOtpExpiresAt?.toISOString() ?? null
     };
   });
 
@@ -872,7 +1668,8 @@ export async function updateMyDeliveryJobStatus(
     orderStatus: result.orderStatus,
     pickedAt: result.job.pickedAt?.toISOString() ?? null,
     deliveredAt: result.job.deliveredAt?.toISOString() ?? null,
-    returnedAt: result.job.returnedAt?.toISOString() ?? null
+    returnedAt: result.job.returnedAt?.toISOString() ?? null,
+    returnOtpExpiresAt: result.returnOtpExpiresAt
   };
 }
 

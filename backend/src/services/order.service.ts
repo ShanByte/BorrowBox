@@ -883,6 +883,24 @@ export async function getOrderById(orderId: string, actor: Actor) {
           pickedAt: order.deliveryJob.pickedAt?.toISOString() ?? null,
           deliveredAt: order.deliveryJob.deliveredAt?.toISOString() ?? null,
           returnedAt: order.deliveryJob.returnedAt?.toISOString() ?? null,
+          proofVideoPickupUrl: order.deliveryJob.proofVideoPickupUrl ?? null,
+          proofVideoDeliveryUrl: order.deliveryJob.proofVideoDeliveryUrl ?? null,
+          proofVideoReturnUrl: order.deliveryJob.proofVideoReturnUrl ?? null,
+          deliveryConfirmationCode:
+            actor.id === order.renterId &&
+            (order.deliveryJob.status === DeliveryStatus.ASSIGNED ||
+              order.deliveryJob.status === DeliveryStatus.PICKED_UP ||
+              order.deliveryJob.status === DeliveryStatus.IN_TRANSIT)
+              ? order.deliveryJob.handoffOtpCode ?? null
+              : null,
+          returnConfirmationCode:
+            actor.id === order.ownerId &&
+            (order.deliveryJob.status === DeliveryStatus.DELIVERED ||
+              order.deliveryJob.status === DeliveryStatus.RETURN_PICKED)
+              ? order.deliveryJob.returnOtpCode ?? null
+              : null,
+          handoffOtpExpiresAt: order.deliveryJob.handoffOtpExpiresAt?.toISOString() ?? null,
+          returnOtpExpiresAt: order.deliveryJob.returnOtpExpiresAt?.toISOString() ?? null,
           createdAt: order.deliveryJob.createdAt.toISOString(),
           updatedAt: order.deliveryJob.updatedAt.toISOString()
         }

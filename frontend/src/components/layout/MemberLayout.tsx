@@ -60,9 +60,9 @@ export function MemberLayout() {
     },
     DELIVERY_AGENT: {
       eyebrow: "Delivery workspace",
-      title: "Stay on top of pickup, transit, and return tasks",
+      title: "Accept jobs, complete handoffs, and keep delivery operations moving",
       description:
-        "This delivery view focuses on the jobs assigned to your account and the milestones around them."
+        "This delivery view keeps nearby jobs, active handoffs, proof collection, payout tracking, and profile readiness together."
     }
   } as const;
 
@@ -116,19 +116,25 @@ export function MemberLayout() {
         ? [
             {
               to: homePath,
-              label: "Overview",
+              label: "Dashboard",
               icon: LayoutDashboard,
               visible: true
             },
             {
-              to: "/app/deliveries",
-              label: "Deliveries",
+              to: "/delivery/history",
+              label: "History",
               icon: Truck,
               visible: true
             },
             {
-              to: "/app/account",
-              label: "Account",
+              to: "/delivery/earnings",
+              label: "Earnings",
+              icon: Wallet,
+              visible: true
+            },
+            {
+              to: "/delivery/profile",
+              label: "Profile",
               icon: UserCog,
               visible: true
             }

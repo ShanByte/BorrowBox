@@ -407,6 +407,24 @@ export function MemberOrdersPage() {
                   ))}
                 </div>
               </article>
+
+              {scope === "owner" &&
+                selectedOrderQuery.data.deliveryJob?.returnConfirmationCode && (
+                  <article className="mt-6 rounded-3xl border border-blue-200 bg-blue-50 p-5">
+                    <h4 className="text-lg font-semibold text-slate-900">Owner return confirmation code</h4>
+                    <p className="mt-2 text-sm text-slate-600">
+                      Share this OTP only when the delivery agent returns the tool to you.
+                    </p>
+                    <p className="mt-4 text-2xl font-bold tracking-[0.32em] text-primary">
+                      {selectedOrderQuery.data.deliveryJob.returnConfirmationCode}
+                    </p>
+                    {selectedOrderQuery.data.deliveryJob.returnOtpExpiresAt && (
+                      <p className="mt-2 text-sm text-slate-500">
+                        Expires {formatDateTime(selectedOrderQuery.data.deliveryJob.returnOtpExpiresAt)}
+                      </p>
+                    )}
+                  </article>
+                )}
             </>
           ) : (
             <div className="rounded-[28px] border border-dashed border-slate-300 bg-slate-50 p-8 text-sm text-slate-500">

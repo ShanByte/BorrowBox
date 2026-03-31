@@ -252,7 +252,17 @@ export interface CreateOrderResponse {
 
 export type MemberOrderListItem = AdminOrderListItem;
 export type MemberOrdersResponse = AdminOrdersResponse;
-export type MemberOrderDetail = AdminOrderDetail;
+export interface MemberOrderDetail extends Omit<AdminOrderDetail, "deliveryJob"> {
+  deliveryJob: (NonNullable<AdminOrderDetail["deliveryJob"]> & {
+    proofVideoPickupUrl: string | null;
+    proofVideoDeliveryUrl: string | null;
+    proofVideoReturnUrl: string | null;
+    deliveryConfirmationCode: string | null;
+    returnConfirmationCode: string | null;
+    handoffOtpExpiresAt: string | null;
+    returnOtpExpiresAt: string | null;
+  }) | null;
+}
 
 export interface MemberOrdersParams {
   scope?: "owner" | "renter" | "all";
@@ -307,6 +317,121 @@ export interface MemberDeliveryJobsResponse {
     completed: number;
   };
   items: MemberDeliveryJob[];
+}
+
+export interface DeliveryProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  isOnline: boolean;
+  vehicleLabel: string;
+  coverageKm: number;
+  currentLat: number | null;
+  currentLng: number | null;
+  lastSeenAt: string | null;
+  activeJobsCount: number;
+  kyc: {
+    latestStatus: string;
+    approved: boolean;
+    rejectionReason: string | null;
+    reviewedAt: string | null;
+    createdAt: string | null;
+  };
+}
+
+export interface DeliveryTransitionAction {
+  status: string;
+  label: string;
+  proofRequired: boolean;
+  confirmationOtpRequired: boolean;
+}
+
+export interface DeliveryWorkspaceJob extends MemberDeliveryJob {
+  proofVideoPickupUrl: string | null;
+  proofVideoDeliveryUrl: string | null;
+  proofVideoReturnUrl: string | null;
+  distanceFromAgentKm: number | null;
+  canAccept: boolean;
+  nextAction: DeliveryTransitionAction | null;
+}
+
+export interface DeliveryOverviewResponse {
+  profile: DeliveryProfile;
+  summary: {
+    availableJobs: number;
+    assignedJobs: number;
+    activeJobs: number;
+    completedJobs: number;
+    lifetimeEarnings: number;
+    thisWeekEarnings: number;
+  };
+  readiness: {
+    canAcceptJobs: boolean;
+    blockers: string[];
+  };
+  currentJob: DeliveryWorkspaceJob | null;
+  availableJobs: DeliveryWorkspaceJob[];
+  recentCompletions: DeliveryWorkspaceJob[];
+}
+
+export interface DeliveryAvailableJobsResponse {
+  readiness: {
+    canAcceptJobs: boolean;
+    isOnline: boolean;
+    kycApproved: boolean;
+    coverageKm: number;
+  };
+  items: DeliveryWorkspaceJob[];
+}
+
+export interface DeliveryJobDetailResponse {
+  profile: DeliveryProfile;
+  job: DeliveryWorkspaceJob;
+  guidance: {
+    proofRequired: boolean;
+    confirmationOtpRequired: boolean;
+  };
+}
+
+export interface DeliveryHistoryResponse {
+  summary: {
+    completedJobs: number;
+    totalEarnings: number;
+    averagePayout: number;
+  };
+  items: DeliveryWorkspaceJob[];
+}
+
+export interface DeliveryEarningsResponse {
+  summary: {
+    lifetimeEarnings: number;
+    thisWeekEarnings: number;
+    thisMonthEarnings: number;
+    completedJobs: number;
+    averagePayout: number;
+  };
+  monthlyTrend: Array<{
+    month: string;
+    earnings: number;
+    jobs: number;
+  }>;
+  recentPayouts: DeliveryWorkspaceJob[];
+}
+
+export interface UpdateDeliveryJobStatusPayload {
+  status: "PICKED_UP" | "IN_TRANSIT" | "DELIVERED" | "RETURN_PICKED" | "RETURNED";
+  proofVideoUrl?: string;
+  confirmationOtp?: string;
+  note?: string;
+}
+
+export interface UpdateDeliveryProfilePayload {
+  isOnline?: boolean;
+  vehicleLabel?: string;
+  coverageKm?: number;
+  currentLat?: number | null;
+  currentLng?: number | null;
 }
 
 export interface MemberKycDocument {
@@ -568,8 +693,53 @@ export async function getMyDeliveryJobs(status?: string) {
   return data;
 }
 
-export async function updateMyDeliveryJobStatus(id: string, status: string) {
-  const { data } = await api.patch(`/api/member/delivery/jobs/${id}/status`, { status });
+export async function getDeliveryOverview() {
+  const { data } = await api.get<DeliveryOverviewResponse>("/api/member/delivery/overview");
+  return data;
+}
+
+export async function getAvailableDeliveryJobs() {
+  const { data } = await api.get<DeliveryAvailableJobsResponse>("/api/member/delivery/jobs/available");
+  return data;
+}
+
+export async function getDeliveryJobDetail(id: string) {
+  const { data } = await api.get<DeliveryJobDetailResponse>(`/api/member/delivery/jobs/${id}`);
+  return data;
+}
+
+export async function acceptDeliveryJob(id: string) {
+  const { data } = await api.post(`/api/member/delivery/jobs/${id}/accept`);
+  return data;
+}
+
+export async function updateMyDeliveryJobStatus(
+  id: string,
+  payload: UpdateDeliveryJobStatusPayload
+) {
+  const { data } = await api.patch(`/api/member/delivery/jobs/${id}/status`, payload);
+  return data;
+}
+
+export async function getDeliveryHistory(limit?: number) {
+  const { data } = await api.get<DeliveryHistoryResponse>("/api/member/delivery/history", {
+    params: limit ? { limit } : {}
+  });
+  return data;
+}
+
+export async function getDeliveryEarnings() {
+  const { data } = await api.get<DeliveryEarningsResponse>("/api/member/delivery/earnings");
+  return data;
+}
+
+export async function getDeliveryProfile() {
+  const { data } = await api.get<DeliveryProfile>("/api/member/delivery/profile");
+  return data;
+}
+
+export async function updateDeliveryProfile(payload: UpdateDeliveryProfilePayload) {
+  const { data } = await api.patch<DeliveryProfile>("/api/member/delivery/profile", payload);
   return data;
 }
 

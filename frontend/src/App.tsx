@@ -112,6 +112,31 @@ const OwnerEarningsPage = lazy(() =>
     default: module.OwnerEarningsPage
   }))
 );
+const DeliveryDashboardPage = lazy(() =>
+  import("./pages/member/DeliveryDashboardPage").then((module) => ({
+    default: module.DeliveryDashboardPage
+  }))
+);
+const DeliveryJobPage = lazy(() =>
+  import("./pages/member/DeliveryJobPage").then((module) => ({
+    default: module.DeliveryJobPage
+  }))
+);
+const DeliveryHistoryPage = lazy(() =>
+  import("./pages/member/DeliveryHistoryPage").then((module) => ({
+    default: module.DeliveryHistoryPage
+  }))
+);
+const DeliveryEarningsPage = lazy(() =>
+  import("./pages/member/DeliveryEarningsPage").then((module) => ({
+    default: module.DeliveryEarningsPage
+  }))
+);
+const DeliveryProfilePage = lazy(() =>
+  import("./pages/member/DeliveryProfilePage").then((module) => ({
+    default: module.DeliveryProfilePage
+  }))
+);
 const MemberOrdersPage = lazy(() =>
   import("./pages/member/MemberOrdersPage").then((module) => ({
     default: module.MemberOrdersPage
@@ -120,11 +145,6 @@ const MemberOrdersPage = lazy(() =>
 const RenterBrowsePage = lazy(() =>
   import("./pages/member/RenterBrowsePage").then((module) => ({
     default: module.RenterBrowsePage
-  }))
-);
-const DeliveryJobsPage = lazy(() =>
-  import("./pages/member/DeliveryJobsPage").then((module) => ({
-    default: module.DeliveryJobsPage
   }))
 );
 const KycPage = lazy(() =>
@@ -312,7 +332,47 @@ function App() {
                 element={
                   <ProtectedRoute requiredRole="DELIVERY_AGENT">
                     <MemberRouteScope role="DELIVERY_AGENT">
-                      <MemberDashboardPage />
+                      <DeliveryDashboardPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/delivery/job/:id"
+                element={
+                  <ProtectedRoute requiredRole="DELIVERY_AGENT">
+                    <MemberRouteScope role="DELIVERY_AGENT">
+                      <DeliveryJobPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/delivery/history"
+                element={
+                  <ProtectedRoute requiredRole="DELIVERY_AGENT">
+                    <MemberRouteScope role="DELIVERY_AGENT">
+                      <DeliveryHistoryPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/delivery/earnings"
+                element={
+                  <ProtectedRoute requiredRole="DELIVERY_AGENT">
+                    <MemberRouteScope role="DELIVERY_AGENT">
+                      <DeliveryEarningsPage />
+                    </MemberRouteScope>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/delivery/profile"
+                element={
+                  <ProtectedRoute requiredRole="DELIVERY_AGENT">
+                    <MemberRouteScope role="DELIVERY_AGENT">
+                      <DeliveryProfilePage />
                     </MemberRouteScope>
                   </ProtectedRoute>
                 }
@@ -416,9 +476,7 @@ function App() {
                   path="deliveries"
                   element={
                     <ProtectedRoute requiredRole="DELIVERY_AGENT">
-                      <MemberRouteScope role="DELIVERY_AGENT">
-                        <DeliveryJobsPage />
-                      </MemberRouteScope>
+                      <Navigate to="/delivery/dashboard" replace />
                     </ProtectedRoute>
                   }
                 />
