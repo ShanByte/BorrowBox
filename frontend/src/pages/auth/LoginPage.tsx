@@ -72,22 +72,56 @@ export function LoginPage() {
       navigate(getPostLoginPath(user), { replace: true });
     } catch (err: unknown) {
       setIsLoading(false);
-      const axiosErr = err as { response?: { status: number; data?: { message?: string } } };
+      const axiosErr = err as {
+        response?: {
+          status: number;
+          data?: {
+            message?: string;
+            verificationRequired?: boolean;
+            email?: string;
+            phone?: string;
+          };
+        };
+      };
       const status = axiosErr.response?.status;
       const message = axiosErr.response?.data?.message;
+      const pendingRegistration = loadPendingRegistration();
       if (status === 401) {
         if (message === "Two-factor code required" || message === "Invalid two-factor code") {
           toast.error(message);
+        } else if (
+          pendingRegistration &&
+          pendingRegistration.email.toLowerCase() === data.email.trim().toLowerCase()
+        ) {
+          const query = new URLSearchParams({
+            email: pendingRegistration.email,
+            phone: pendingRegistration.phone
+          });
+          toast.error("Verify your account first, then try signing in again.");
+          navigate(`/verify-account?${query.toString()}`, { replace: true });
         } else {
           toast.error("Invalid credentials");
         }
       } else if (status === 403) {
-        if (message === "Verify your account with the OTP code before signing in.") {
-          const pendingRegistration = loadPendingRegistration();
+        if (
+          axiosErr.response?.data?.verificationRequired ||
+          message === "Verify your account with the OTP code before signing in."
+        ) {
+          const email = axiosErr.response?.data?.email ?? pendingRegistration?.email ?? data.email;
+          const phone = axiosErr.response?.data?.phone ?? pendingRegistration?.phone ?? "";
+          const query = new URLSearchParams();
 
-          if (pendingRegistration) {
-            navigate("/verify-account", { replace: true });
+          if (email) {
+            query.set("email", email);
           }
+
+          if (phone) {
+            query.set("phone", phone);
+          }
+
+          navigate(`/verify-account${query.size > 0 ? `?${query.toString()}` : ""}`, {
+            replace: true
+          });
         }
 
         toast.error(message || "You cannot sign in right now");

@@ -357,7 +357,10 @@ export async function login(req: Request, res: Response): Promise<void> {
 
   if (hasSelfServiceRole && !user.isPhoneVerified) {
     res.status(403).json({
-      message: "Verify your account with the OTP code before signing in."
+      message: "Verify your account with the OTP code before signing in.",
+      verificationRequired: true,
+      phone: user.phone,
+      email: user.email
     });
     return;
   }

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2, Mail, ShieldCheck, Smartphone } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -45,8 +45,12 @@ export function VerifyAccountPage() {
   });
 
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const pendingRegistration = loadPendingRegistration();
-  const [phone, setPhone] = useState(pendingRegistration?.phone ?? "");
+  const fallbackEmail = pendingRegistration?.email ?? searchParams.get("email") ?? "";
+  const fallbackPhone = pendingRegistration?.phone ?? searchParams.get("phone") ?? "";
+  const availableRoles = useMemo(() => pendingRegistration?.roles ?? [], [pendingRegistration?.roles]);
+  const [phone, setPhone] = useState(fallbackPhone);
   const [otp, setOtp] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
@@ -64,8 +68,8 @@ export function VerifyAccountPage() {
       clearPendingRegistration();
       toast.success("Account verified. You can sign in now.");
 
-      const nextEmail = pendingRegistration?.email
-        ? `?email=${encodeURIComponent(pendingRegistration.email)}&verified=1`
+      const nextEmail = fallbackEmail
+        ? `?email=${encodeURIComponent(fallbackEmail)}&verified=1`
         : "?verified=1";
 
       navigate(`/login${nextEmail}`, { replace: true });
@@ -126,25 +130,27 @@ export function VerifyAccountPage() {
           account.
         </p>
 
-        {pendingRegistration && (
+        {(fallbackEmail || fallbackPhone || availableRoles.length > 0) && (
           <div className="mt-6 space-y-4 rounded-3xl border border-blue-100 bg-blue-50/70 p-5">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-                Roles on this account
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {pendingRegistration.roles.map((role) => (
-                  <span
-                    key={role}
-                    className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary ring-1 ring-inset ring-blue-100"
-                  >
-                    {getRoleLabel(role)}
-                  </span>
-                ))}
+            {availableRoles.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                  Roles on this account
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {availableRoles.map((role) => (
+                    <span
+                      key={role}
+                      className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary ring-1 ring-inset ring-blue-100"
+                    >
+                      {getRoleLabel(role)}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            {pendingRegistration.delivery && (
+            {pendingRegistration?.delivery && (
               <div className="rounded-2xl bg-white/80 p-4">
                 <div className="flex items-center gap-2 text-primary">
                   <ShieldCheck className="h-4 w-4" />
@@ -170,20 +176,24 @@ export function VerifyAccountPage() {
                     Phone
                   </span>
                 </div>
-                <p className="mt-3 text-sm font-medium text-gray-900">{maskPhone(phone)}</p>
-              </div>
-
-              <div className="rounded-2xl bg-white/80 p-4">
-                <div className="flex items-center gap-2 text-primary">
-                  <Mail className="h-4 w-4" />
-                  <span className="text-xs font-semibold uppercase tracking-[0.18em]">
-                    Email
-                  </span>
-                </div>
                 <p className="mt-3 text-sm font-medium text-gray-900">
-                  {maskEmail(pendingRegistration.email)}
+                  {phone ? maskPhone(phone) : "Enter the phone used during registration"}
                 </p>
               </div>
+
+              {fallbackEmail && (
+                <div className="rounded-2xl bg-white/80 p-4">
+                  <div className="flex items-center gap-2 text-primary">
+                    <Mail className="h-4 w-4" />
+                    <span className="text-xs font-semibold uppercase tracking-[0.18em]">
+                      Email
+                    </span>
+                  </div>
+                  <p className="mt-3 text-sm font-medium text-gray-900">
+                    {maskEmail(fallbackEmail)}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}

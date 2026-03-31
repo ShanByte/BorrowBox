@@ -82,12 +82,84 @@ export function OwnerAddToolPage() {
   });
 
   const isLoading = categoriesQuery.isPending || kycQuery.isPending || toolQuery.isPending;
+  const hasBlockingError = categoriesQuery.isError || kycQuery.isError || toolQuery.isError;
+
+  const handleRetry = () => {
+    void categoriesQuery.refetch();
+    void kycQuery.refetch();
+    if (editToolId) {
+      void toolQuery.refetch();
+    }
+  };
 
   if (isLoading) {
     return (
       <div className="space-y-4">
         <div className="h-28 animate-pulse rounded-[32px] bg-white shadow-sm" />
         <div className="h-[720px] animate-pulse rounded-[32px] bg-white shadow-sm" />
+      </div>
+    );
+  }
+
+  if (hasBlockingError) {
+    return (
+      <div className="space-y-6">
+        <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
+          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+            Owner listing workflow
+          </p>
+          <h1 className="mt-2 text-3xl font-bold text-slate-900">
+            We could not load the listing wizard
+          </h1>
+          <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
+            BorrowBox could not load the categories, KYC status, or listing data needed for this
+            page. Retry once, and if it still fails, sign in again and reopen the owner workspace.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700"
+            >
+              Retry loading
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/owner/listings")}
+              className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary"
+            >
+              Back to listings
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  if ((categoriesQuery.data ?? []).length === 0) {
+    return (
+      <div className="space-y-6">
+        <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
+          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+            Owner listing workflow
+          </p>
+          <h1 className="mt-2 text-3xl font-bold text-slate-900">
+            Tool categories are not available yet
+          </h1>
+          <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
+            BorrowBox cannot create a new listing until tool categories are available. Retry the
+            page once, then contact support if categories still do not appear.
+          </p>
+          <div className="mt-6">
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700"
+            >
+              Retry loading
+            </button>
+          </div>
+        </section>
       </div>
     );
   }

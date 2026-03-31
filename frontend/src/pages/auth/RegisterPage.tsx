@@ -161,7 +161,12 @@ export function RegisterPage() {
         delivery: response.delivery
       });
       toast.success(response.message);
-      navigate("/verify-account", { replace: true });
+      navigate(
+        `/verify-account?email=${encodeURIComponent(data.email)}&phone=${encodeURIComponent(
+          data.phone
+        )}`,
+        { replace: true }
+      );
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       toast.error(axiosErr.response?.data?.message || "Registration failed");

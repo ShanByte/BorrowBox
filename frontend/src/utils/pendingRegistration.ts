@@ -13,6 +13,14 @@ export type PendingRegistration = {
 
 const STORAGE_KEY = "borrowbox:pending-registration";
 
+function readStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  return window.localStorage;
+}
+
 function normalizePendingRegistration(value: unknown): PendingRegistration | null {
   if (!value || typeof value !== "object") {
     return null;
@@ -70,11 +78,8 @@ function normalizePendingRegistration(value: unknown): PendingRegistration | nul
 }
 
 export function loadPendingRegistration(): PendingRegistration | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  const raw = window.sessionStorage.getItem(STORAGE_KEY);
+  const storage = readStorage();
+  const raw = storage?.getItem(STORAGE_KEY);
 
   if (!raw) {
     return null;
@@ -83,23 +88,25 @@ export function loadPendingRegistration(): PendingRegistration | null {
   try {
     const parsed = normalizePendingRegistration(JSON.parse(raw));
 
-    if (!parsed) {
-      window.sessionStorage.removeItem(STORAGE_KEY);
+    if (!parsed && storage) {
+      storage.removeItem(STORAGE_KEY);
     }
 
     return parsed;
   } catch {
-    window.sessionStorage.removeItem(STORAGE_KEY);
+    storage?.removeItem(STORAGE_KEY);
     return null;
   }
 }
 
 export function savePendingRegistration(data: PendingRegistration): void {
-  if (typeof window === "undefined") {
+  const storage = readStorage();
+
+  if (!storage) {
     return;
   }
 
-  window.sessionStorage.setItem(
+  storage.setItem(
     STORAGE_KEY,
     JSON.stringify({
       ...data,
@@ -109,9 +116,5 @@ export function savePendingRegistration(data: PendingRegistration): void {
 }
 
 export function clearPendingRegistration(): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  window.sessionStorage.removeItem(STORAGE_KEY);
+  readStorage()?.removeItem(STORAGE_KEY);
 }
