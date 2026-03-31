@@ -111,8 +111,11 @@ export function OwnerAddToolPage() {
     }
   });
 
-  const isLoading = categoriesQuery.isPending || kycQuery.isPending || toolQuery.isPending;
-  const hasBlockingError = categoriesQuery.isError || kycQuery.isError || toolQuery.isError;
+  const isEditing = Boolean(editToolId);
+  const isLoading =
+    categoriesQuery.isPending || kycQuery.isPending || (isEditing && toolQuery.isPending);
+  const hasBlockingError =
+    categoriesQuery.isError || kycQuery.isError || (isEditing && toolQuery.isError);
 
   const handleRetry = () => {
     void categoriesQuery.refetch();
