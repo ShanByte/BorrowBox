@@ -19,7 +19,7 @@ const updateRenterProfileSchema = z.object({
   avatarUrl: z.string().trim().url().optional().or(z.literal(""))
 });
 
-const savedAddressSchema = z.object({
+const savedAddressSchemaBase = z.object({
   label: z.string().trim().min(1).max(60),
   addressText: z.string().trim().min(5).max(300),
   city: z.string().trim().min(2).max(100).optional(),
@@ -28,7 +28,9 @@ const savedAddressSchema = z.object({
   longitude: z.coerce.number().min(-180).max(180).optional(),
   isDefault: z.coerce.boolean().optional(),
   deliveryNotes: z.string().trim().max(300).optional()
-}).superRefine((value, ctx) => {
+});
+
+const savedAddressSchema = savedAddressSchemaBase.superRefine((value, ctx) => {
   const hasLatitude = value.latitude !== undefined;
   const hasLongitude = value.longitude !== undefined;
 
@@ -40,6 +42,24 @@ const savedAddressSchema = z.object({
     });
   }
 });
+
+const savedAddressUpdateSchema = savedAddressSchemaBase
+  .partial()
+  .superRefine((value, ctx) => {
+    const hasLatitude = value.latitude !== undefined;
+    const hasLongitude = value.longitude !== undefined;
+
+    if (hasLatitude !== hasLongitude) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["latitude"],
+        message: "latitude and longitude must be provided together."
+      });
+    }
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update."
+  });
 
 const renterReviewSchema = z.object({
   ownerRating: z.coerce.number().int().min(1).max(5),
@@ -364,9 +384,7 @@ export async function updateSavedAddress(
   ensureRenter(actor);
 
   const id = z.string().uuid().parse(addressId);
-  const input = savedAddressSchema.partial().refine((value) => Object.keys(value).length > 0, {
-    message: "Provide at least one field to update."
-  }).parse(payload);
+  const input = savedAddressUpdateSchema.parse(payload);
 
   const existing = await prisma.savedAddress.findFirst({
     where: {

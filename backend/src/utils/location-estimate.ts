@@ -45,7 +45,7 @@ const CITY_HINTS: Record<string, CoordinateHint> = {
   LUCKNOW: { latitude: 26.8467, longitude: 80.9462 },
   MUMBAI: { latitude: 19.076, longitude: 72.8777 },
   NAGPUR: { latitude: 21.1458, longitude: 79.0882 },
-  NEW DELHI: { latitude: 28.6139, longitude: 77.209 },
+  "NEW DELHI": { latitude: 28.6139, longitude: 77.209 },
   NOIDA: { latitude: 28.5355, longitude: 77.391 },
   PUNE: { latitude: 18.5204, longitude: 73.8567 },
   SURAT: { latitude: 21.1702, longitude: 72.8311 },
