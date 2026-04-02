@@ -45,8 +45,9 @@ export function BookToolPage() {
   const [quantity, setQuantity] = useState("1");
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
-  const [deliveryLat, setDeliveryLat] = useState("");
-  const [deliveryLng, setDeliveryLng] = useState("");
+  const [deliveryCity, setDeliveryCity] = useState("");
+  const [deliveryPincode, setDeliveryPincode] = useState("");
+  const [deliveryNotes, setDeliveryNotes] = useState("");
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
   const [paymentCompleted, setPaymentCompleted] = useState(false);
 
@@ -74,8 +75,9 @@ export function BookToolPage() {
 
     setSelectedAddressId(defaultAddress.id);
     setDeliveryAddress(defaultAddress.addressText);
-    setDeliveryLat(String(defaultAddress.latitude));
-    setDeliveryLng(String(defaultAddress.longitude));
+    setDeliveryCity(defaultAddress.city ?? "");
+    setDeliveryPincode(defaultAddress.pincode ?? "");
+    setDeliveryNotes(defaultAddress.deliveryNotes ?? "");
   }, [profileQuery.data, selectedAddressId]);
 
   const parsedQuantity = Number(quantity);
@@ -86,8 +88,8 @@ export function BookToolPage() {
     Number.isFinite(parsedQuantity) &&
     parsedQuantity > 0 &&
     deliveryAddress.trim().length >= 5 &&
-    deliveryLat !== "" &&
-    deliveryLng !== "";
+    deliveryCity.trim().length >= 2 &&
+    /^\d{6}$/.test(deliveryPincode.trim());
 
   const previewQuery = useQuery({
     queryKey: [
@@ -98,8 +100,9 @@ export function BookToolPage() {
       endDatetime,
       quantity,
       deliveryAddress,
-      deliveryLat,
-      deliveryLng
+      deliveryCity,
+      deliveryPincode,
+      deliveryNotes
     ],
     queryFn: () =>
       previewRentalOrder({
@@ -108,8 +111,9 @@ export function BookToolPage() {
         endDatetime: toIsoFromLocalDateTime(endDatetime),
         quantity: parsedQuantity,
         deliveryAddress: deliveryAddress.trim(),
-        deliveryLat: Number(deliveryLat),
-        deliveryLng: Number(deliveryLng)
+        deliveryCity: deliveryCity.trim(),
+        deliveryPincode: deliveryPincode.trim(),
+        deliveryNotes: deliveryNotes.trim() || undefined
       }),
     enabled: step === 3 && canPreview,
     retry: false
@@ -123,8 +127,9 @@ export function BookToolPage() {
         endDatetime: toIsoFromLocalDateTime(endDatetime),
         quantity: parsedQuantity,
         deliveryAddress: deliveryAddress.trim(),
-        deliveryLat: Number(deliveryLat),
-        deliveryLng: Number(deliveryLng)
+        deliveryCity: deliveryCity.trim(),
+        deliveryPincode: deliveryPincode.trim(),
+        deliveryNotes: deliveryNotes.trim() || undefined
       }),
     onSuccess: async (result) => {
       toast.success("Order created successfully");
@@ -210,10 +215,22 @@ export function BookToolPage() {
   const stepReady = useMemo(
     () => ({
       1: Boolean(startDatetime) && Boolean(endDatetime) && parsedQuantity > 0,
-      2: deliveryAddress.trim().length >= 5 && deliveryLat !== "" && deliveryLng !== "",
+      2:
+        deliveryAddress.trim().length >= 5 &&
+        deliveryCity.trim().length >= 2 &&
+        /^\d{6}$/.test(deliveryPincode.trim()),
       3: Boolean(previewQuery.data) || previewQuery.isFetching
     }),
-    [deliveryAddress, deliveryLat, deliveryLng, endDatetime, parsedQuantity, previewQuery.data, previewQuery.isFetching, startDatetime]
+    [
+      deliveryAddress,
+      deliveryCity,
+      deliveryPincode,
+      endDatetime,
+      parsedQuantity,
+      previewQuery.data,
+      previewQuery.isFetching,
+      startDatetime
+    ]
   );
 
   if (!toolQuery.data) {
@@ -326,8 +343,9 @@ export function BookToolPage() {
                       setSelectedAddressId(event.target.value);
                       if (nextAddress) {
                         setDeliveryAddress(nextAddress.addressText);
-                        setDeliveryLat(String(nextAddress.latitude));
-                        setDeliveryLng(String(nextAddress.longitude));
+                        setDeliveryCity(nextAddress.city ?? "");
+                        setDeliveryPincode(nextAddress.pincode ?? "");
+                        setDeliveryNotes(nextAddress.deliveryNotes ?? "");
                       }
                     }}
                     className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
@@ -354,25 +372,39 @@ export function BookToolPage() {
                 </label>
                 <div className="grid gap-4 md:grid-cols-2">
                   <label className="block">
-                    <span className="text-sm font-medium text-slate-700">Latitude</span>
+                    <span className="text-sm font-medium text-slate-700">City</span>
                     <input
-                      type="number"
-                      step="0.000001"
-                      value={deliveryLat}
-                      onChange={(event) => setDeliveryLat(event.target.value)}
+                      value={deliveryCity}
+                      onChange={(event) => setDeliveryCity(event.target.value)}
                       className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
                     />
                   </label>
                   <label className="block">
-                    <span className="text-sm font-medium text-slate-700">Longitude</span>
+                    <span className="text-sm font-medium text-slate-700">Pincode</span>
                     <input
-                      type="number"
-                      step="0.000001"
-                      value={deliveryLng}
-                      onChange={(event) => setDeliveryLng(event.target.value)}
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={deliveryPincode}
+                      onChange={(event) =>
+                        setDeliveryPincode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
                       className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
                     />
                   </label>
+                </div>
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-700">Delivery notes</span>
+                  <textarea
+                    rows={2}
+                    value={deliveryNotes}
+                    onChange={(event) => setDeliveryNotes(event.target.value)}
+                    placeholder="Landmark, gate number, floor, or anything helpful for delivery."
+                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                  />
+                </label>
+                <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-slate-700">
+                  BorrowBox now estimates distance from your address, city, and pincode. You do not
+                  need to enter map coordinates manually.
                 </div>
               </div>
 
@@ -444,6 +476,12 @@ export function BookToolPage() {
                       <div>
                         <p className="font-medium text-slate-900">Delivery address</p>
                         <p className="mt-2 text-sm leading-6 text-slate-600">{deliveryAddress}</p>
+                        <p className="mt-2 text-sm text-slate-500">
+                          {deliveryCity.trim()}, {deliveryPincode.trim()}
+                        </p>
+                        {deliveryNotes.trim() && (
+                          <p className="mt-2 text-sm text-slate-500">Notes: {deliveryNotes.trim()}</p>
+                        )}
                         {selectedAddress && (
                           <p className="mt-2 text-xs uppercase tracking-[0.18em] text-slate-400">
                             Using saved address: {selectedAddress.label}
