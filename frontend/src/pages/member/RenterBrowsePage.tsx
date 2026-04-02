@@ -3,8 +3,20 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ArrowRight, MapPin, ShieldAlert, Star } from "lucide-react";
 
+import {
+  WorkspaceChip,
+  WorkspaceEmptyState,
+  WorkspaceHero,
+  WorkspacePanel
+} from "../../components/member/WorkspacePrimitives";
 import { getMyKyc, getPublicTool, getPublicTools, getToolCategories } from "../../services/member.service";
 import { formatCurrency, formatDateTime, formatStatusLabel } from "../../utils/memberUi";
+
+const sortOptions: Array<{ value: "price_asc" | "price_desc" | "rating"; label: string }> = [
+  { value: "rating", label: "Top rated" },
+  { value: "price_asc", label: "Price low" },
+  { value: "price_desc", label: "Price high" }
+];
 
 export function RenterBrowsePage() {
   const [search, setSearch] = useState("");
@@ -59,188 +71,246 @@ export function RenterBrowsePage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-          Renter Workspace
-        </p>
-        <h2 className="mt-2 text-3xl font-bold text-slate-900">Browse approved tools</h2>
-        <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
-          Compare listings, review owner trust signals, and jump into the booking wizard when a tool
-          fits your schedule.
-        </p>
+      <WorkspaceHero
+        kicker="Renter browse"
+        title="Browse approved tools without leaving your workspace."
+        description="Compare live pricing, trust signals, and owner detail in one calmer browse view, then jump into the booking wizard when a tool fits your schedule."
+        actions={
+          <div className="flex flex-wrap gap-3">
+            <div className="input-shell min-w-[220px] bg-white">
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search tools"
+                className="w-full bg-transparent text-sm text-ink outline-none"
+              />
+            </div>
+            <div className="input-shell min-w-[180px] bg-white">
+              <input
+                value={city}
+                onChange={(event) => setCity(event.target.value)}
+                placeholder="Filter by city"
+                className="w-full bg-transparent text-sm text-ink outline-none"
+              />
+            </div>
+          </div>
+        }
+        stats={[
+          {
+            label: "Results",
+            value: String(browseQuery.data?.items.length ?? 0),
+            detail: "Approved listings"
+          },
+          {
+            label: "KYC",
+            value: formatStatusLabel(kycQuery.data?.latestStatus ?? "NOT_SUBMITTED"),
+            detail: kycQuery.data?.requiredForRenting ? "Required before checkout" : "Optional"
+          }
+        ]}
+      />
 
-        {kycQuery.data?.requiredForRenting && kycQuery.data.latestStatus !== "APPROVED" && (
-          <div className="mt-6 flex flex-col gap-4 rounded-[28px] border border-amber-200 bg-amber-50 p-5 lg:flex-row lg:items-center lg:justify-between">
+      {kycQuery.data?.requiredForRenting && kycQuery.data.latestStatus !== "APPROVED" ? (
+        <section className="product-card border border-amber-200 bg-amber-50 p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex gap-3">
               <div className="rounded-2xl bg-white p-3 text-amber-700">
                 <ShieldAlert className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-amber-900">
-                  KYC approval is required before checkout
-                </p>
-                <p className="mt-1 text-sm text-amber-800">
-                  Your current status is {formatStatusLabel(kycQuery.data.latestStatus)}. Submit or
-                  review your documents before placing a new order.
+                <p className="text-sm font-semibold text-amber-900">KYC approval is required before checkout</p>
+                <p className="mt-1 text-sm leading-6 text-amber-800">
+                  Your current status is {formatStatusLabel(kycQuery.data.latestStatus)}. Submit or review your documents before placing a new order.
                 </p>
               </div>
             </div>
 
             <Link
               to="/app/kyc"
-              className="inline-flex items-center justify-center rounded-2xl bg-amber-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-amber-950"
+              className="inline-flex items-center justify-center rounded-xl bg-[#7b5000] px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-[#6a4300]"
             >
               Manage KYC
             </Link>
           </div>
-        )}
-
-        <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search tools"
-            className="rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-          />
-          <input
-            value={city}
-            onChange={(event) => setCity(event.target.value)}
-            placeholder="Filter by city"
-            className="rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-          />
-          <select
-            value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
-            className="rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-          >
-            <option value="">All categories</option>
-            {categoriesQuery.data?.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={sort}
-            onChange={(event) => setSort(event.target.value as "price_asc" | "price_desc" | "rating")}
-            className="rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-          >
-            <option value="rating">Top rated</option>
-            <option value="price_asc">Price low to high</option>
-            <option value="price_desc">Price high to low</option>
-          </select>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
-        <section className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
+        <WorkspacePanel
+          kicker="Results"
+          title="Filtered listings"
+          description="Pick a category, sort by price or rating, and choose which listing to inspect in detail."
+        >
           <div className="space-y-4">
+            <div className="grid gap-3">
+              <select
+                value={categoryId}
+                onChange={(event) => setCategoryId(event.target.value)}
+                className="input-shell bg-white text-sm text-ink outline-none"
+              >
+                <option value="">All categories</option>
+                {categoriesQuery.data?.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex flex-wrap gap-2">
+                {sortOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setSort(option.value)}
+                    className={`rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+                      sort === option.value
+                        ? "bg-accent text-white shadow-sm"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {browseQuery.isPending ? (
               <>
-                <div className="h-32 animate-pulse rounded-3xl bg-slate-100" />
-                <div className="h-32 animate-pulse rounded-3xl bg-slate-100" />
+                <div className="h-36 animate-pulse rounded-card bg-slate-200/80" />
+                <div className="h-36 animate-pulse rounded-card bg-slate-200/80" />
               </>
-            ) : (
-              browseQuery.data?.items.map((tool) => (
+            ) : browseQuery.data?.items.length ? (
+              browseQuery.data.items.map((tool) => (
                 <button
                   key={tool.id}
                   type="button"
                   onClick={() => setSelectedToolId(tool.id)}
-                  className={`w-full rounded-[28px] border p-4 text-left transition ${
+                  className={`w-full overflow-hidden rounded-card border text-left shadow-card transition-all ${
                     selectedToolId === tool.id
-                      ? "border-primary bg-blue-50"
-                      : "border-slate-200 bg-slate-50 hover:border-slate-300"
+                      ? "border-accent bg-[#eef8f5] shadow-card-hover"
+                      : "border-slate-200 bg-white hover:-translate-y-1 hover:shadow-card-hover"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h3 className="text-lg font-semibold text-slate-900">{tool.name}</h3>
-                      <p className="mt-1 text-sm text-slate-500">{tool.city}</p>
+                  <div className="flex gap-4 p-4">
+                    <div className="h-24 w-28 shrink-0 overflow-hidden rounded-3xl bg-slate-100">
+                      {tool.primaryImage ? (
+                        <img src={tool.primaryImage} alt={tool.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center bg-[linear-gradient(135deg,#e8eef8_0%,#d6fff5_100%)] text-primary">
+                          <MapPin className="h-5 w-5" />
+                        </div>
+                      )}
                     </div>
-                    <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary ring-1 ring-inset ring-blue-100">
-                      {formatCurrency(tool.priceDaily)} / day
-                    </span>
-                  </div>
 
-                  <div className="mt-4 flex flex-wrap gap-4 text-sm text-slate-600">
-                    <span className="inline-flex items-center gap-1">
-                      <Star className="h-4 w-4 fill-current text-amber-400" />
-                      {tool.rating.toFixed(1)}
-                    </span>
-                    <span>{tool.category.name}</span>
-                    <span>{tool.owner.name}</span>
-                  </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h3 className="text-lg font-extrabold tracking-tight text-ink">{tool.name}</h3>
+                          <p className="mt-1 text-sm text-muted">
+                            {tool.city} · {tool.owner.name}
+                          </p>
+                        </div>
+                        <WorkspaceChip tone="navy">{formatCurrency(tool.priceDaily)}/day</WorkspaceChip>
+                      </div>
 
-                  <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-600">
-                    {tool.description || "This tool is ready to book."}
-                  </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <WorkspaceChip tone="accent">{tool.category.name}</WorkspaceChip>
+                        <WorkspaceChip tone="gold">
+                          <Star className="h-3.5 w-3.5 fill-current" />
+                          {tool.rating.toFixed(1)}
+                        </WorkspaceChip>
+                      </div>
+
+                      <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted">
+                        {tool.description || "This tool is ready to book."}
+                      </p>
+                    </div>
+                  </div>
                 </button>
               ))
-            )}
-
-            {!browseQuery.isPending && !browseQuery.data?.items.length && (
-              <div className="rounded-[28px] border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-500">
-                No tools matched your current search.
-              </div>
+            ) : (
+              <WorkspaceEmptyState
+                title="No tools matched your current search"
+                description="Clear or widen your filters to see more approved listings."
+              />
             )}
           </div>
-        </section>
+        </WorkspacePanel>
 
-        <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
+        <WorkspacePanel
+          kicker="Inspection"
+          title="Selected listing"
+          description="Review owner trust, blocked dates, and booking details before starting checkout."
+        >
           {selectedToolQuery.isPending ? (
             <div className="space-y-4">
-              <div className="h-10 animate-pulse rounded-2xl bg-slate-100" />
-              <div className="h-72 animate-pulse rounded-3xl bg-slate-100" />
+              <div className="h-12 animate-pulse rounded-2xl bg-slate-200/80" />
+              <div className="h-80 animate-pulse rounded-card bg-slate-200/80" />
             </div>
           ) : selectedToolQuery.data ? (
             <>
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h3 className="text-2xl font-bold text-slate-900">{selectedToolQuery.data.name}</h3>
-                  <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-primary">
-                    {selectedToolQuery.data.category.name}
-                  </span>
+              <div className="overflow-hidden rounded-card border border-slate-200 bg-white shadow-card">
+                <div className="relative aspect-[16/8.5] overflow-hidden bg-slate-100">
+                  {selectedToolQuery.data.images[0]?.url ? (
+                    <img
+                      src={selectedToolQuery.data.images[0].url}
+                      alt={selectedToolQuery.data.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center bg-[linear-gradient(135deg,#e8eef8_0%,#d6fff5_100%)] text-primary">
+                      <MapPin className="h-10 w-10" />
+                    </div>
+                  )}
+                  <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0d1b2acc] to-transparent" />
+                  <div className="absolute left-5 bottom-5 flex flex-wrap gap-2">
+                    <WorkspaceChip tone="accent">{selectedToolQuery.data.category.name}</WorkspaceChip>
+                    <WorkspaceChip tone="success">
+                      <Star className="h-3.5 w-3.5 fill-current" />
+                      {selectedToolQuery.data.avgRating.toFixed(1)} owner rating
+                    </WorkspaceChip>
+                  </div>
+                  <div className="absolute right-5 top-5 rounded-full bg-white px-4 py-1.5 text-sm font-semibold text-primary shadow-sm">
+                    {formatCurrency(selectedToolQuery.data.priceDaily)} / day
+                  </div>
                 </div>
-                <p className="text-sm leading-6 text-slate-600">
-                  {selectedToolQuery.data.description || "No description provided for this tool yet."}
-                </p>
-                <div className="flex flex-wrap gap-4 text-sm text-slate-600">
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-4 w-4" />
-                    {selectedToolQuery.data.city}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Star className="h-4 w-4 fill-current text-amber-400" />
-                    {selectedToolQuery.data.avgRating.toFixed(1)} owner rating
-                  </span>
-                  <span>{formatCurrency(selectedToolQuery.data.priceDaily)} / day</span>
+
+                <div className="p-6">
+                  <h3 className="text-3xl font-extrabold tracking-tight text-ink">{selectedToolQuery.data.name}</h3>
+                  <p className="mt-3 text-sm leading-7 text-muted">
+                    {selectedToolQuery.data.description || "No description provided for this tool yet."}
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <WorkspaceChip tone="default">
+                      <MapPin className="h-3.5 w-3.5" />
+                      {selectedToolQuery.data.city}
+                    </WorkspaceChip>
+                    <WorkspaceChip tone="gold">
+                      Deposit {formatCurrency(selectedToolQuery.data.securityDeposit)}
+                    </WorkspaceChip>
+                    <WorkspaceChip tone="navy">Owner {selectedToolQuery.data.owner.name}</WorkspaceChip>
+                  </div>
                 </div>
               </div>
 
               <div className="mt-6 grid gap-6 xl:grid-cols-2">
-                <article className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
-                  <h4 className="text-lg font-semibold text-slate-900">Tool detail</h4>
-                  <dl className="mt-4 space-y-3 text-sm text-slate-600">
+                <article className="rounded-card bg-slate-50 p-5">
+                  <h4 className="text-lg font-extrabold tracking-tight text-ink">Tool detail</h4>
+                  <dl className="mt-4 space-y-4 text-sm text-muted">
                     <div>
-                      <dt className="font-medium text-slate-500">Owner</dt>
-                      <dd className="mt-1">{selectedToolQuery.data.owner.name}</dd>
+                      <dt className="font-semibold text-slate-500">Pickup address</dt>
+                      <dd className="mt-2 text-ink">{selectedToolQuery.data.addressText}</dd>
                     </div>
                     <div>
-                      <dt className="font-medium text-slate-500">Security deposit</dt>
-                      <dd className="mt-1">{formatCurrency(selectedToolQuery.data.securityDeposit)}</dd>
-                    </div>
-                    <div>
-                      <dt className="font-medium text-slate-500">Pickup address</dt>
-                      <dd className="mt-1">{selectedToolQuery.data.addressText}</dd>
-                    </div>
-                    <div>
-                      <dt className="font-medium text-slate-500">Availability blocks</dt>
+                      <dt className="font-semibold text-slate-500">Availability blocks</dt>
                       <dd className="mt-2 space-y-2">
                         {selectedToolQuery.data.unavailableRanges.length > 0 ? (
                           selectedToolQuery.data.unavailableRanges.map((range) => (
                             <div key={`${range.startDate}-${range.endDate}`} className="rounded-2xl bg-white p-3">
-                              <p>{formatDateTime(range.startDate)} to {formatDateTime(range.endDate)}</p>
-                              <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">
+                              <p className="text-ink">
+                                {formatDateTime(range.startDate)} to {formatDateTime(range.endDate)}
+                              </p>
+                              <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted">
                                 {formatStatusLabel(range.reason)}
                               </p>
                             </div>
@@ -253,50 +323,49 @@ export function RenterBrowsePage() {
                   </dl>
                 </article>
 
-                <article className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
-                  <h4 className="text-lg font-semibold text-slate-900">Start the booking wizard</h4>
-                  <p className="mt-3 text-sm leading-6 text-slate-600">
-                    Move through schedule, delivery details, and final review in the renter booking
-                    flow before the order is created.
+                <article className="rounded-card bg-[linear-gradient(135deg,#0f2a47_0%,#163759_60%,#00c897_145%)] p-5 text-white">
+                  <h4 className="text-lg font-extrabold tracking-tight">Start the booking wizard</h4>
+                  <p className="mt-3 text-sm leading-7 text-white/80">
+                    Move through schedule, delivery detail, and final review with the same server-side pricing rules used to create the order.
                   </p>
 
-                  <div className="mt-5 space-y-3 rounded-3xl bg-white p-4 text-sm text-slate-600">
+                  <div className="mt-5 space-y-3 rounded-3xl bg-white/10 p-4 text-sm text-white/85">
                     <p>
                       KYC status:{" "}
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-white">
                         {formatStatusLabel(kycQuery.data?.latestStatus ?? "NOT_SUBMITTED")}
                       </span>
                     </p>
                     <p>
-                      The wizard calculates pricing, delivery fees, and the refundable deposit using
-                      the same server-side rules as the final order.
+                      The wizard calculates pricing, delivery fees, and refundable deposit before you commit.
                     </p>
                   </div>
 
                   <div className="mt-5 flex flex-wrap gap-3">
                     <Link
                       to={`/book/${selectedToolQuery.data.id}`}
-                      className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700"
+                      className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-primary transition-all hover:bg-slate-100"
                     >
                       Open booking wizard
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                     <Link
                       to={`/tools/${selectedToolQuery.data.id}`}
-                      className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary"
+                      className="inline-flex items-center gap-2 rounded-xl border-2 border-white/20 px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-white/10"
                     >
-                      Open public detail page
+                      Public detail page
                     </Link>
                   </div>
                 </article>
               </div>
             </>
           ) : (
-            <div className="rounded-[28px] border border-dashed border-slate-300 bg-slate-50 p-8 text-sm text-slate-500">
-              Select a listing to see its booking form and details.
-            </div>
+            <WorkspaceEmptyState
+              title="Select a listing to inspect it"
+              description="Pick a result on the left to see detail, blocked dates, and the booking jump-off."
+            />
           )}
-        </section>
+        </WorkspacePanel>
       </div>
     </div>
   );

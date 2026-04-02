@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { OrderChatPanel } from "../../components/member/OrderChatPanel";
 import { OrderDisputePanel } from "../../components/member/OrderDisputePanel";
 import { OwnerReviewPanel } from "../../components/member/OwnerReviewPanel";
+import { WorkspaceHero, WorkspacePanel } from "../../components/member/WorkspacePrimitives";
 import { useOrderRoom } from "../../hooks/useOrderRoom";
 import {
   cancelMemberOrder,
@@ -56,13 +57,13 @@ function CancelOrderDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-4 py-6">
-      <div className="w-full max-w-lg rounded-[32px] bg-white p-6 shadow-2xl">
+      <div className="w-full max-w-lg rounded-card bg-white p-6 shadow-2xl">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+            <p className="section-kicker">
               Cancel order
             </p>
-            <h2 className="mt-2 text-2xl font-semibold text-slate-900">Tell us why you are cancelling</h2>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">Tell us why you are cancelling</h2>
           </div>
           <button
             type="button"
@@ -78,14 +79,14 @@ function CancelOrderDialog({
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           placeholder="Example: customer requested a new date, item is unavailable, or the booking is no longer needed."
-          className="mt-6 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+          className="mt-6 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
         />
 
         <div className="mt-6 flex justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-slate-50"
           >
             Keep order
           </button>
@@ -93,7 +94,7 @@ function CancelOrderDialog({
             type="button"
             disabled={reason.trim().length < 5 || cancelMutation.isPending}
             onClick={() => cancelMutation.mutate()}
-            className="inline-flex items-center gap-2 rounded-2xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {cancelMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             Cancel order
@@ -216,16 +217,13 @@ export function MemberOrdersPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Orders</p>
-        <h2 className="mt-2 text-3xl font-bold text-slate-900">Manage bookings and approvals</h2>
-        <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
-          Owners can confirm incoming requests, renters can follow delivery and return progress,
-          and both sides can review the full order timeline from the same workspace.
-        </p>
-
-        <div className="mt-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-2">
+      <WorkspaceHero
+        kicker="Orders"
+        title="Manage bookings and approvals."
+        description="Owners can confirm incoming requests, renters can follow delivery and return progress, and both sides can review the full order timeline from the same workspace."
+        actions={
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap gap-2">
             {scopeOptions.map((option) => (
               <button
                 key={option}
@@ -233,32 +231,33 @@ export function MemberOrdersPage() {
                 onClick={() => setScope(option)}
                 className={`rounded-full px-4 py-2 text-sm font-medium transition ${
                   scope === option
-                    ? "bg-primary text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    ? "bg-accent text-white"
+                    : "bg-white/10 text-white hover:bg-white/20"
                 }`}
               >
                 {option === "owner" ? "Owner view" : "Renter view"}
               </button>
             ))}
-          </div>
+            </div>
 
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            className="rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-          >
-            <option value="">All statuses</option>
-            {statusOptions.map((status) => (
-              <option key={status} value={status}>
-                {formatStatusLabel(status)}
-              </option>
-            ))}
-          </select>
-        </div>
-      </section>
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-white outline-none"
+            >
+              <option value="" className="text-ink">All statuses</option>
+              {statusOptions.map((status) => (
+                <option key={status} value={status} className="text-ink">
+                  {formatStatusLabel(status)}
+                </option>
+              ))}
+            </select>
+          </div>
+        }
+      />
 
       <div className="grid gap-6 xl:grid-cols-[400px_minmax(0,1fr)]">
-        <section className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="product-card border border-slate-200 p-5">
           <div className="space-y-4">
             {ordersQuery.isPending ? (
               <>
@@ -273,7 +272,7 @@ export function MemberOrdersPage() {
                   onClick={() => setSelectedOrderId(order.id)}
                   className={`w-full rounded-[28px] border p-4 text-left transition ${
                     selectedOrderId === order.id
-                      ? "border-primary bg-blue-50"
+                      ? "border-accent bg-[#eef8f5]"
                       : "border-slate-200 bg-slate-50 hover:border-slate-300"
                   }`}
                 >
@@ -306,7 +305,7 @@ export function MemberOrdersPage() {
           </div>
         </section>
 
-        <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="product-card border border-slate-200 p-6">
           {selectedOrderQuery.isPending ? (
             <div className="space-y-4">
               <div className="h-10 animate-pulse rounded-2xl bg-slate-100" />
@@ -319,7 +318,7 @@ export function MemberOrdersPage() {
                   <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
                     Order detail
                   </p>
-                  <h3 className="mt-2 text-2xl font-bold text-slate-900">
+                  <h3 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
                     {selectedOrderQuery.data.tool.name}
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-slate-600">
@@ -333,7 +332,7 @@ export function MemberOrdersPage() {
                       type="button"
                       onClick={() => confirmMutation.mutate(selectedOrderQuery.data!.id)}
                       disabled={confirmMutation.isPending}
-                      className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {confirmMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                       Confirm order
@@ -344,7 +343,7 @@ export function MemberOrdersPage() {
                     <button
                       type="button"
                       onClick={() => setCancellingOrderId(selectedOrderQuery.data!.id)}
-                      className="rounded-2xl border border-red-200 px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50"
+                      className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50"
                     >
                       Cancel order
                     </button>

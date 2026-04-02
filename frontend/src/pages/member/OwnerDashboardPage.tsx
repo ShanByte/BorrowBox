@@ -1,7 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BadgeCheck, ClipboardList, PackagePlus } from "lucide-react";
+import { ArrowRight, BadgeCheck, ClipboardList, PackagePlus, Wallet } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import {
+  WorkspaceChip,
+  WorkspaceEmptyState,
+  WorkspaceHero,
+  WorkspaceMetricCard,
+  WorkspacePanel
+} from "../../components/member/WorkspacePrimitives";
 import { getOwnerOverview } from "../../services/member.service";
 import { formatCurrency, formatDateTime, formatStatusLabel } from "../../utils/memberUi";
 import {
@@ -9,24 +16,6 @@ import {
   getOwnerListingVisualStatus,
   getPrimaryRateCopy
 } from "../../utils/ownerWorkspace";
-
-function SummaryCard({
-  title,
-  value,
-  description
-}: {
-  title: string;
-  value: string;
-  description: string;
-}) {
-  return (
-    <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-      <p className="text-sm font-medium text-slate-500">{title}</p>
-      <p className="mt-3 text-3xl font-bold text-slate-900">{value}</p>
-      <p className="mt-2 text-sm leading-6 text-slate-500">{description}</p>
-    </article>
-  );
-}
 
 export function OwnerDashboardPage() {
   const overviewQuery = useQuery({
@@ -37,15 +26,11 @@ export function OwnerDashboardPage() {
   if (overviewQuery.isPending) {
     return (
       <div className="space-y-6">
-        <div className="h-28 animate-pulse rounded-[32px] bg-white shadow-sm" />
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="h-40 animate-pulse rounded-[28px] bg-white shadow-sm" />
+        <div className="h-56 animate-pulse rounded-card bg-slate-200/80" />
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div key={index} className="h-44 animate-pulse rounded-card bg-slate-200/80" />
           ))}
-        </div>
-        <div className="grid gap-6 xl:grid-cols-2">
-          <div className="h-[420px] animate-pulse rounded-[32px] bg-white shadow-sm" />
-          <div className="h-[420px] animate-pulse rounded-[32px] bg-white shadow-sm" />
         </div>
       </div>
     );
@@ -56,184 +41,162 @@ export function OwnerDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-              Owner dashboard
-            </p>
-            <h1 className="mt-2 text-3xl font-bold text-slate-900">
-              Run your BorrowBox inventory like a business
-            </h1>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
-              Track listings, review renter requests, watch earnings build month by month, and
-              keep your KYC status ready for uninterrupted publishing.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-3">
+      <WorkspaceHero
+        kicker="Owner workspace"
+        title="Run your BorrowBox inventory like a business."
+        description="Track listings, review renter requests, watch earnings build month by month, and keep your KYC state ready for uninterrupted publishing."
+        actions={
+          <>
             <Link
               to="/owner/add-tool"
-              className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-accent-700"
             >
               <PackagePlus className="h-4 w-4" />
               Add tool
             </Link>
             <Link
               to="/owner/requests"
-              className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary"
+              className="inline-flex items-center gap-2 rounded-xl border-2 border-white/20 px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-white/10"
             >
               <ClipboardList className="h-4 w-4" />
               View requests
             </Link>
-          </div>
-        </div>
-      </section>
+          </>
+        }
+        stats={[
+          { label: "Listings", value: String(overview?.summary.totalListings ?? 0), detail: "Approved, pending, paused" },
+          { label: "Incoming", value: String(overview?.summary.incomingRequests ?? 0), detail: "Requests waiting" },
+          { label: "Gross booked", value: formatCurrency(overview?.summary.grossBooked), detail: "Portfolio value" },
+          { label: "Net earned", value: formatCurrency(overview?.summary.netEarnings), detail: "Owner-side earnings" }
+        ]}
+      />
 
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-5">
-        <SummaryCard
+        <WorkspaceMetricCard
           title="Listings"
           value={String(overview?.summary.totalListings ?? 0)}
           description="All active, paused, pending, and rejected owner listings."
+          accent="accent"
         />
-        <SummaryCard
+        <WorkspaceMetricCard
           title="Incoming requests"
           value={String(overview?.summary.incomingRequests ?? 0)}
           description="Rental requests waiting for owner confirmation."
+          accent="navy"
         />
-        <SummaryCard
+        <WorkspaceMetricCard
           title="Active rentals"
           value={String(overview?.summary.activeRentals ?? 0)}
           description="Orders currently moving through confirmation or rental use."
+          accent="success"
         />
-        <SummaryCard
+        <WorkspaceMetricCard
           title="Gross booked"
           value={formatCurrency(overview?.summary.grossBooked)}
           description="Total booking value generated by your listings."
+          accent="gold"
         />
-        <SummaryCard
+        <WorkspaceMetricCard
           title="Net earned"
           value={formatCurrency(overview?.summary.netEarnings)}
-          description="Owner-side earnings after BorrowBox owner platform fees."
+          description="Owner earnings after BorrowBox platform fees."
+          icon={Wallet}
+          accent="gold"
         />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-semibold text-slate-900">Monthly earnings trend</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Completed-order earnings across the last six months.
-              </p>
-            </div>
-            <Link
-              to="/owner/earnings"
-              className="inline-flex items-center gap-2 text-sm font-medium text-primary"
-            >
+        <WorkspacePanel
+          kicker="Performance"
+          title="Monthly earnings trend"
+          description="Completed-order earnings across the last six months."
+          action={
+            <Link to="/owner/earnings" className="text-sm font-semibold text-primary transition-colors hover:text-accent">
               Open earnings
-              <ArrowRight className="h-4 w-4" />
             </Link>
-          </div>
-
-          <div className="mt-8 grid gap-4 md:grid-cols-6">
+          }
+        >
+          <div className="grid gap-4 md:grid-cols-6">
             {overview?.monthlyTrend.map((month) => (
-              <div key={month.month} className="flex min-h-[240px] flex-col justify-end gap-3">
-                <div className="flex flex-1 items-end justify-center rounded-[28px] bg-slate-50 px-4 py-4">
+              <div key={month.month} className="flex min-h-[260px] flex-col justify-end gap-3">
+                <div className="flex flex-1 items-end justify-center rounded-card bg-slate-50 px-4 py-4">
                   <div
-                    className="w-full rounded-2xl bg-primary/90 transition"
+                    className="w-full rounded-2xl bg-[linear-gradient(180deg,#00c897_0%,#0f2a47_100%)] transition"
                     style={{
-                      height: `${Math.max((month.net / maxNet) * 170, month.net > 0 ? 20 : 6)}px`
+                      height: `${Math.max((month.net / maxNet) * 180, month.net > 0 ? 20 : 6)}px`
                     }}
                   />
                 </div>
                 <div className="text-center">
-                  <p className="text-sm font-semibold text-slate-900">{month.month}</p>
-                  <p className="mt-1 text-xs text-slate-500">{formatCurrency(month.net)}</p>
+                  <p className="text-sm font-semibold text-ink">{month.month}</p>
+                  <p className="mt-1 text-xs text-muted">{formatCurrency(month.net)}</p>
                 </div>
               </div>
             ))}
           </div>
-        </section>
+        </WorkspacePanel>
 
-        <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-semibold text-slate-900">KYC readiness</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Owner listings require approved KYC before submission.
-              </p>
-            </div>
-            <Link
-              to="/app/kyc"
-              className="inline-flex items-center gap-2 text-sm font-medium text-primary"
-            >
-              <BadgeCheck className="h-4 w-4" />
-              Manage KYC
-            </Link>
-          </div>
-
-          <div className="mt-6 rounded-[28px] bg-slate-50 p-5">
-            <p className="text-sm font-semibold text-slate-900">
+        <WorkspacePanel
+          kicker="Trust"
+          title="KYC readiness"
+          description="Owner listings depend on account readiness and clean operating status."
+        >
+          <div className="rounded-card bg-slate-50 p-5">
+            <p className="text-sm font-semibold text-ink">
               Status: {formatStatusLabel(overview?.kyc.latestStatus ?? "NOT_SUBMITTED")}
             </p>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+            <p className="mt-3 text-sm leading-6 text-muted">
               {overview?.kyc.approved
                 ? "Your owner account is verified for listing submissions."
                 : "Complete or correct KYC first so new tool submissions are not blocked."}
             </p>
-            {overview?.kyc.rejectionReason && (
-              <p className="mt-3 text-sm text-rose-700">
-                Latest rejection note: {overview.kyc.rejectionReason}
-              </p>
-            )}
+            {overview?.kyc.rejectionReason ? (
+              <p className="mt-3 text-sm text-red-700">Latest rejection note: {overview.kyc.rejectionReason}</p>
+            ) : null}
           </div>
 
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">Approved listings</p>
-              <p className="mt-3 text-2xl font-bold text-slate-900">
-                {overview?.summary.approvedListings ?? 0}
-              </p>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div className="rounded-card bg-slate-50 p-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Approved listings</p>
+              <p className="mt-3 text-3xl font-extrabold tracking-tight text-ink">{overview?.summary.approvedListings ?? 0}</p>
             </div>
-            <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-4">
-              <p className="text-sm font-medium text-slate-500">Paused listings</p>
-              <p className="mt-3 text-2xl font-bold text-slate-900">
-                {overview?.summary.pausedListings ?? 0}
-              </p>
+            <div className="rounded-card bg-slate-50 p-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Paused listings</p>
+              <p className="mt-3 text-3xl font-extrabold tracking-tight text-ink">{overview?.summary.pausedListings ?? 0}</p>
             </div>
           </div>
-        </section>
+
+          <Link
+            to="/app/kyc"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl border-2 border-accent px-4 py-3 text-sm font-semibold text-accent transition-all hover:bg-accent hover:text-white"
+          >
+            <BadgeCheck className="h-4 w-4" />
+            Manage KYC
+          </Link>
+        </WorkspacePanel>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-semibold text-slate-900">Recent listings</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Recently updated tools and their latest business status.
-              </p>
-            </div>
-            <Link
-              to="/owner/listings"
-              className="inline-flex items-center gap-2 text-sm font-medium text-primary"
-            >
+        <WorkspacePanel
+          kicker="Inventory"
+          title="Recent listings"
+          description="Recently updated tools and their latest business status."
+          action={
+            <Link to="/owner/listings" className="text-sm font-semibold text-primary transition-colors hover:text-accent">
               Open listings
-              <ArrowRight className="h-4 w-4" />
             </Link>
-          </div>
-
-          <div className="mt-6 space-y-3">
+          }
+        >
+          <div className="space-y-3">
             {overview?.recentListings.map((tool) => {
               const visualStatus = getOwnerListingVisualStatus(tool);
 
               return (
-                <article key={tool.id} className="rounded-[28px] border border-slate-200 bg-slate-50 p-4">
+                <article key={tool.id} className="rounded-card border border-slate-200 bg-slate-50 p-4">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <h3 className="text-base font-semibold text-slate-900">{tool.name}</h3>
-                      <p className="mt-1 text-sm text-slate-500">
+                      <h3 className="text-lg font-extrabold tracking-tight text-ink">{tool.name}</h3>
+                      <p className="mt-2 text-sm text-muted">
                         {tool.city} · {getPrimaryRateCopy(tool)}
                       </p>
                     </div>
@@ -245,57 +208,56 @@ export function OwnerDashboardPage() {
                       {formatStatusLabel(visualStatus)}
                     </span>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-4 text-sm text-slate-600">
+                  <div className="mt-3 flex flex-wrap gap-3 text-sm text-muted">
                     <span>{tool.activeOrdersCount} active orders</span>
                     <span>Updated {formatDateTime(tool.updatedAt)}</span>
                   </div>
                 </article>
               );
             })}
-          </div>
-        </section>
 
-        <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-semibold text-slate-900">Requests waiting on you</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Confirm or decline renter requests before delivery gets scheduled.
-              </p>
-            </div>
-            <Link
-              to="/owner/requests"
-              className="inline-flex items-center gap-2 text-sm font-medium text-primary"
-            >
+            {!overview?.recentListings.length ? (
+              <WorkspaceEmptyState
+                title="No listings yet"
+                description="Create your first listing to start building the owner portfolio."
+              />
+            ) : null}
+          </div>
+        </WorkspacePanel>
+
+        <WorkspacePanel
+          kicker="Demand"
+          title="Requests waiting on you"
+          description="Confirm or decline renter requests before delivery gets scheduled."
+          action={
+            <Link to="/owner/requests" className="text-sm font-semibold text-primary transition-colors hover:text-accent">
               Open requests
-              <ArrowRight className="h-4 w-4" />
             </Link>
-          </div>
-
-          <div className="mt-6 space-y-3">
+          }
+        >
+          <div className="space-y-3">
             {overview?.incomingRequests.map((order) => (
-              <article key={order.id} className="rounded-[28px] border border-slate-200 bg-slate-50 p-4">
+              <article key={order.id} className="rounded-card border border-slate-200 bg-slate-50 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-semibold text-slate-900">{order.tool.name}</h3>
-                    <p className="mt-1 text-sm text-slate-500">
+                    <h3 className="text-lg font-extrabold tracking-tight text-ink">{order.tool.name}</h3>
+                    <p className="mt-2 text-sm text-muted">
                       {order.renter.name} · {formatDateTime(order.startDatetime)} to {formatDateTime(order.endDatetime)}
                     </p>
                   </div>
-                  <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary ring-1 ring-inset ring-blue-100">
-                    {formatCurrency(order.netAmount)}
-                  </span>
+                  <WorkspaceChip tone="gold">{formatCurrency(order.netAmount)}</WorkspaceChip>
                 </div>
               </article>
             ))}
 
-            {!overview?.incomingRequests.length && (
-              <div className="rounded-[28px] border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-500">
-                No pending renter requests at the moment. New requests will appear here first.
-              </div>
-            )}
+            {!overview?.incomingRequests.length ? (
+              <WorkspaceEmptyState
+                title="No pending renter requests right now"
+                description="New requests will land here first so you can accept or decline them quickly."
+              />
+            ) : null}
           </div>
-        </section>
+        </WorkspacePanel>
       </div>
     </div>
   );

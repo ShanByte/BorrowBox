@@ -167,35 +167,35 @@ export function OwnerToolWizard({
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="product-card border border-slate-200 p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+            <p className="section-kicker">
               {mode === "create" ? "Owner onboarding" : "Owner listing edit"}
             </p>
-            <h2 className="mt-2 text-3xl font-bold text-slate-900">
+            <h2 className="mt-3 text-4xl font-extrabold tracking-tight text-ink">
               {mode === "create"
                 ? "Add a new tool in 4 guided steps"
                 : "Refine your listing without losing the current workflow"}
             </h2>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
+            <p className="mt-3 max-w-3xl text-sm leading-7 text-muted">
               Owners need approved KYC before submitting listings, at least two images, and clear
               pickup details so the admin console can review the listing smoothly.
             </p>
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <div className="rounded-3xl border border-[#fff1d0] bg-[#fff8eb] px-4 py-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#b46b00]">
               Verification
             </p>
-            <p className="mt-2 text-sm font-semibold text-slate-900">
+            <p className="mt-2 text-sm font-semibold text-ink">
               {formatStatusLabel(kycStatus.latestStatus)}
             </p>
           </div>
         </div>
 
         {!kycStatus.approved && (
-          <div className="mt-6 rounded-[28px] border border-amber-200 bg-amber-50 p-5">
+          <div className="mt-6 rounded-card border border-amber-200 bg-amber-50 p-5">
             <p className="text-sm font-semibold text-amber-900">
               Approved KYC is required before a listing can be submitted.
             </p>
@@ -206,7 +206,7 @@ export function OwnerToolWizard({
             </p>
             <Link
               to="/app/kyc"
-              className="mt-4 inline-flex rounded-2xl bg-white px-4 py-2.5 text-sm font-medium text-amber-900 ring-1 ring-amber-200 transition hover:bg-amber-100"
+              className="mt-4 inline-flex rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-amber-900 ring-1 ring-amber-200 transition hover:bg-amber-100"
             >
               Open KYC
             </Link>
@@ -214,12 +214,12 @@ export function OwnerToolWizard({
         )}
 
         {approvalStatus && (
-          <div className="mt-4 rounded-[28px] border border-slate-200 bg-slate-50 p-5">
-            <p className="text-sm font-semibold text-slate-900">
+          <div className="mt-4 rounded-card border border-slate-200 bg-slate-50 p-5">
+            <p className="text-sm font-semibold text-ink">
               Current review status: {formatStatusLabel(approvalStatus)}
             </p>
             {rejectionReason && (
-              <p className="mt-2 text-sm leading-6 text-slate-600">
+              <p className="mt-2 text-sm leading-6 text-muted">
                 Admin feedback: {rejectionReason}
               </p>
             )}
@@ -237,19 +237,19 @@ export function OwnerToolWizard({
                 key={item.key}
                 type="button"
                 onClick={() => setStep(index)}
-                className={`rounded-[28px] border px-4 py-4 text-left transition ${
+                className={`rounded-card border px-4 py-4 text-left shadow-card transition-all duration-300 ease-product ${
                   isActive
-                    ? "border-primary bg-blue-50"
+                    ? "border-accent bg-[#eef8f5] shadow-card-hover"
                     : isComplete
                       ? "border-emerald-200 bg-emerald-50"
-                      : "border-slate-200 bg-slate-50 hover:border-slate-300"
+                      : "border-slate-200 bg-white hover:-translate-y-1 hover:shadow-card-hover"
                 }`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div
                     className={`rounded-2xl p-2 ${
                       isActive
-                        ? "bg-primary/10 text-primary"
+                        ? "bg-accent/10 text-accent"
                         : isComplete
                           ? "bg-emerald-100 text-emerald-700"
                           : "bg-white text-slate-500"
@@ -261,18 +261,18 @@ export function OwnerToolWizard({
                     Step {index + 1}
                   </span>
                 </div>
-                <p className="mt-4 text-sm font-semibold text-slate-900">{item.title}</p>
-                <p className="mt-2 text-xs leading-5 text-slate-500">{item.description}</p>
+                <p className="mt-4 text-sm font-semibold text-ink">{item.title}</p>
+                <p className="mt-2 text-xs leading-5 text-muted">{item.description}</p>
               </button>
             );
           })}
         </div>
 
-        <div className="mt-8 rounded-[28px] border border-slate-200 bg-slate-50 p-6">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-primary">
+        <div className="mt-8 rounded-card border border-slate-200 bg-slate-50 p-6">
+          <p className="section-kicker">
             {activeStep.title}
           </p>
-          <p className="mt-2 text-sm leading-6 text-slate-600">{activeStep.description}</p>
+          <p className="mt-2 text-sm leading-6 text-muted">{activeStep.description}</p>
 
           {step === 0 && (
             <div className="mt-6 grid gap-4 md:grid-cols-2">
@@ -435,8 +435,8 @@ export function OwnerToolWizard({
                 />
               </label>
 
-              <div className="md:col-span-2 rounded-[28px] border border-slate-200 bg-white p-4">
-                <p className="text-sm font-semibold text-slate-900">Pricing preview</p>
+              <div className="md:col-span-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+                <p className="text-sm font-semibold text-ink">Pricing preview</p>
                 <div className="mt-3 flex flex-wrap gap-3 text-sm text-slate-600">
                   <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-800">
                     {getPricingModeLabel(draft.pricingMode, draft.slotLabel)}
@@ -504,10 +504,10 @@ export function OwnerToolWizard({
                 />
               </label>
 
-              <label className="md:col-span-2 flex items-center justify-between rounded-[28px] border border-slate-200 bg-white px-4 py-4">
+              <label className="md:col-span-2 flex items-center justify-between rounded-card border border-slate-200 bg-white px-4 py-4 shadow-sm">
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">Submit as available</p>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="text-sm font-semibold text-ink">Submit as available</p>
+                  <p className="mt-1 text-sm text-muted">
                     Approved listings can later be paused from the listings page without deleting them.
                   </p>
                 </div>
@@ -527,9 +527,9 @@ export function OwnerToolWizard({
 
           {step === 3 && (
             <div className="mt-6 space-y-4">
-              <div className="rounded-[28px] border border-blue-100 bg-blue-50 p-4">
-                <p className="text-sm font-semibold text-slate-900">Need reference photos first?</p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
+              <div className="rounded-card border border-[#cde6ff] bg-[#eef6ff] p-4">
+                <p className="text-sm font-semibold text-ink">Need reference photos first?</p>
+                <p className="mt-2 text-sm leading-6 text-muted">
                   Use a royalty-friendly search as a starting point, then replace placeholders with
                   your real product shots before going live.
                 </p>
@@ -537,22 +537,22 @@ export function OwnerToolWizard({
                   href={`https://unsplash.com/s/photos/${unsplashQuery}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-4 inline-flex rounded-2xl bg-white px-4 py-2.5 text-sm font-medium text-primary ring-1 ring-inset ring-blue-100 transition hover:bg-blue-100"
+                  className="mt-4 inline-flex rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-primary ring-1 ring-inset ring-blue-100 transition hover:bg-blue-100"
                 >
                   Search Unsplash
                 </a>
               </div>
 
-              <div className="rounded-[28px] border border-slate-200 bg-white p-4">
+              <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">Upload listing photos</p>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">
+                    <p className="text-sm font-semibold text-ink">Upload listing photos</p>
+                    <p className="mt-1 text-sm leading-6 text-muted">
                       Add at least two clear images. BorrowBox will upload them first, then save
                       the returned file URLs into the tool record in the backend.
                     </p>
                   </div>
-                  <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700">
+                  <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-700">
                     <ImagePlus className="h-4 w-4" />
                     {uploadingImages ? "Uploading..." : "Upload images"}
                     <input
@@ -574,7 +574,7 @@ export function OwnerToolWizard({
                     {validation.images.map((imageUrl, index) => (
                       <div
                         key={`${imageUrl}-${index}`}
-                        className="overflow-hidden rounded-[24px] border border-slate-200 bg-slate-50"
+                        className="overflow-hidden rounded-3xl border border-slate-200 bg-slate-50 shadow-sm"
                       >
                         <img
                           src={imageUrl}
@@ -597,15 +597,15 @@ export function OwnerToolWizard({
                     ))}
                   </div>
                 ) : (
-                  <div className="mt-4 rounded-[24px] border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-500">
+                  <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-muted">
                     No listing images uploaded yet. Add at least two photos to submit this tool.
                   </div>
                 )}
               </div>
 
-              <div className="rounded-[28px] border border-slate-200 bg-white p-4">
-                <p className="text-sm font-semibold text-slate-900">Submission checklist</p>
-                <ul className="mt-3 space-y-2 text-sm text-slate-600">
+              <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+                <p className="text-sm font-semibold text-ink">Submission checklist</p>
+                <ul className="mt-3 space-y-2 text-sm text-muted">
                   <li>{validation.images.length >= 2 ? "Done" : "Pending"} - at least two images</li>
                   <li>{draft.description.trim() ? "Done" : "Pending"} - description ready for admin review</li>
                   <li>{draft.addressText.trim() ? "Done" : "Pending"} - pickup details included</li>
@@ -620,7 +620,7 @@ export function OwnerToolWizard({
               type="button"
               onClick={goBack}
               disabled={step === 0}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-primary transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ArrowLeft className="h-4 w-4" />
               Back
@@ -630,7 +630,7 @@ export function OwnerToolWizard({
               <button
                 type="button"
                 onClick={goNext}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-700"
               >
                 Next step
                 <ArrowRight className="h-4 w-4" />
@@ -640,7 +640,7 @@ export function OwnerToolWizard({
                 type="button"
                 disabled={isSubmitDisabled}
                 onClick={() => onSubmit(buildPayload(draft))}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {mode === "create" ? "Submit listing" : "Save listing"}
               </button>
@@ -650,48 +650,48 @@ export function OwnerToolWizard({
       </section>
 
       <aside className="space-y-6">
-        <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-primary">
+        <section className="product-card border border-slate-200 p-6">
+          <p className="section-kicker">
             Live summary
           </p>
-          <h3 className="mt-2 text-xl font-semibold text-slate-900">
+          <h3 className="mt-2 text-2xl font-extrabold tracking-tight text-ink">
             {draft.name.trim() || "Your listing preview"}
           </h3>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
+          <p className="mt-2 text-sm leading-6 text-muted">
             {draft.description.trim() || "Add a sharp description so renters and admins understand the listing quickly."}
           </p>
 
           <div className="mt-6 space-y-3">
             <div className="rounded-2xl bg-slate-50 px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
                 Pricing
               </p>
-              <p className="mt-2 text-sm font-semibold text-slate-900">{summaryRate}</p>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-2 text-sm font-semibold text-ink">{summaryRate}</p>
+              <p className="mt-1 text-sm text-muted">
                 {getPricingModeLabel(draft.pricingMode, draft.slotLabel)}
               </p>
             </div>
 
             <div className="rounded-2xl bg-slate-50 px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
                 Pickup
               </p>
-              <p className="mt-2 text-sm font-semibold text-slate-900">
+              <p className="mt-2 text-sm font-semibold text-ink">
                 {draft.city.trim() || "City not set yet"}
               </p>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-muted">
                 {draft.addressText.trim() || "Address not added yet"}
               </p>
             </div>
 
             <div className="rounded-2xl bg-slate-50 px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
                 Images
               </p>
-              <p className="mt-2 text-sm font-semibold text-slate-900">
+              <p className="mt-2 text-sm font-semibold text-ink">
                 {validation.images.length} uploaded images
               </p>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-muted">
                 Minimum required: 2
               </p>
             </div>

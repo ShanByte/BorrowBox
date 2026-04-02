@@ -12,6 +12,7 @@ import {
   verifyGatewayPayment
 } from "../../services/renter.service";
 import { useAuthStore } from "../../store/authStore";
+import { WorkspaceHero, WorkspacePanel } from "../../components/member/WorkspacePrimitives";
 import { formatCurrency, formatDateTime, formatStatusLabel, toIsoFromLocalDateTime } from "../../utils/memberUi";
 import { openRazorpayCheckout, RazorpayCheckoutDismissedError } from "../../utils/razorpay";
 
@@ -243,15 +244,11 @@ export function BookToolPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Booking wizard</p>
-            <h2 className="mt-2 text-3xl font-bold text-slate-900">Book {toolQuery.data.name}</h2>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
-              Move through rental timing, delivery setup, and final review before the order is created.
-            </p>
-          </div>
+      <WorkspaceHero
+        kicker="Booking wizard"
+        title={`Book ${toolQuery.data.name}`}
+        description="Move through rental timing, delivery setup, and final review before the order is created."
+        actions={
           <div className="flex flex-wrap gap-2">
             {steps.map((item) => (
               <button
@@ -264,22 +261,21 @@ export function BookToolPage() {
                 }}
                 className={`rounded-full px-4 py-2 text-sm font-medium transition ${
                   step === item.id
-                    ? "bg-primary text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    ? "bg-accent text-white"
+                    : "bg-white/10 text-white hover:bg-white/20"
                 }`}
               >
                 {item.id}. {item.label}
               </button>
             ))}
           </div>
-        </div>
-      </section>
+        }
+      />
 
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <section className="space-y-6">
           {step === 1 && (
-            <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-xl font-semibold text-slate-900">Step 1: Choose the rental window</h3>
+            <WorkspacePanel title="Step 1: Choose the rental window" description="Set the rental duration and quantity before you move into delivery setup.">
               <div className="mt-6 grid gap-4 md:grid-cols-2">
                 <label className="block">
                   <span className="text-sm font-medium text-slate-700">Start</span>
@@ -287,7 +283,7 @@ export function BookToolPage() {
                     type="datetime-local"
                     value={startDatetime}
                     onChange={(event) => setStartDatetime(event.target.value)}
-                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
                   />
                 </label>
                 <label className="block">
@@ -296,7 +292,7 @@ export function BookToolPage() {
                     type="datetime-local"
                     value={endDatetime}
                     onChange={(event) => setEndDatetime(event.target.value)}
-                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
                   />
                 </label>
                 <label className="block md:col-span-2">
@@ -307,7 +303,7 @@ export function BookToolPage() {
                     max="20"
                     value={quantity}
                     onChange={(event) => setQuantity(event.target.value)}
-                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
                   />
                 </label>
               </div>
@@ -316,17 +312,16 @@ export function BookToolPage() {
                 type="button"
                 disabled={!stepReady[1]}
                 onClick={() => setStep(2)}
-                className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Continue to delivery
                 <ArrowRight className="h-4 w-4" />
               </button>
-            </article>
+            </WorkspacePanel>
           )}
 
           {step === 2 && (
-            <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-xl font-semibold text-slate-900">Step 2: Delivery details</h3>
+            <WorkspacePanel title="Step 2: Delivery details" description="Use a saved address or enter a delivery point manually for this order.">
               <p className="mt-2 text-sm text-slate-600">
                 Use a saved address or enter a delivery point manually for this order.
               </p>
@@ -348,7 +343,7 @@ export function BookToolPage() {
                         setDeliveryNotes(nextAddress.deliveryNotes ?? "");
                       }
                     }}
-                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
                   >
                     <option value="">Select a saved address</option>
                     {profileQuery.data.savedAddresses.map((address) => (
@@ -367,7 +362,7 @@ export function BookToolPage() {
                     rows={3}
                     value={deliveryAddress}
                     onChange={(event) => setDeliveryAddress(event.target.value)}
-                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
                   />
                 </label>
                 <div className="grid gap-4 md:grid-cols-2">
@@ -376,7 +371,7 @@ export function BookToolPage() {
                     <input
                       value={deliveryCity}
                       onChange={(event) => setDeliveryCity(event.target.value)}
-                      className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                      className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
                     />
                   </label>
                   <label className="block">
@@ -388,7 +383,7 @@ export function BookToolPage() {
                       onChange={(event) =>
                         setDeliveryPincode(event.target.value.replace(/\D/g, "").slice(0, 6))
                       }
-                      className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                      className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
                     />
                   </label>
                 </div>
@@ -399,7 +394,7 @@ export function BookToolPage() {
                     value={deliveryNotes}
                     onChange={(event) => setDeliveryNotes(event.target.value)}
                     placeholder="Landmark, gate number, floor, or anything helpful for delivery."
-                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
                   />
                 </label>
                 <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-slate-700">
@@ -412,7 +407,7 @@ export function BookToolPage() {
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary"
+                  className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-primary transition hover:border-primary"
                 >
                   Back
                 </button>
@@ -420,18 +415,17 @@ export function BookToolPage() {
                   type="button"
                   disabled={!stepReady[2]}
                   onClick={() => setStep(3)}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Continue to review
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
-            </article>
+            </WorkspacePanel>
           )}
 
           {step === 3 && (
-            <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-xl font-semibold text-slate-900">Step 3: Review and create order</h3>
+            <WorkspacePanel title="Step 3: Review and create order" description="This server-side preview uses the same pricing logic as real order creation.">
               <p className="mt-2 text-sm text-slate-600">
                 This server-side preview uses the same pricing logic as real order creation.
               </p>
@@ -527,10 +521,10 @@ export function BookToolPage() {
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary"
-                >
-                  Back
-                </button>
+                className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-primary transition hover:border-primary"
+              >
+                Back
+              </button>
                 <button
                   type="button"
                   disabled={
@@ -539,19 +533,19 @@ export function BookToolPage() {
                     checkoutBlocked
                   }
                   onClick={() => createOrderMutation.mutate()}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {createOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Create order
-                </button>
-              </div>
-            </article>
+                className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {createOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                Create order
+              </button>
+            </div>
+            </WorkspacePanel>
           )}
         </section>
 
         <section className="space-y-6">
-          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-xl font-semibold text-slate-900">{toolQuery.data.name}</h3>
+          <article className="product-card border border-slate-200 p-6">
+            <h3 className="text-2xl font-extrabold tracking-tight text-ink">{toolQuery.data.name}</h3>
             <p className="mt-2 text-sm text-slate-600">
               {toolQuery.data.description || "This tool is ready to rent from the BorrowBox marketplace."}
             </p>
@@ -572,7 +566,7 @@ export function BookToolPage() {
           </article>
 
           {createdOrderId ? (
-            <article className="rounded-[28px] border border-emerald-200 bg-emerald-50 p-6 shadow-sm">
+            <article className="product-card border border-emerald-200 bg-emerald-50 p-6">
               <div className="flex items-start gap-3">
                 <CheckCircle2 className="mt-1 h-5 w-5 text-emerald-700" />
                 <div>
@@ -584,18 +578,18 @@ export function BookToolPage() {
               </div>
 
               <div className="mt-5 flex flex-wrap gap-3">
-                <Link
-                  to={`/my-orders/${createdOrderId}`}
-                  className="rounded-2xl bg-emerald-700 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-800"
-                >
-                  Open order detail
-                </Link>
+                  <Link
+                    to={`/my-orders/${createdOrderId}`}
+                    className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800"
+                  >
+                    Open order detail
+                  </Link>
                 {!paymentCompleted && (
                   <button
                     type="button"
                     disabled={paymentMutation.isPending}
                     onClick={() => paymentMutation.mutate()}
-                    className="inline-flex items-center gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-medium text-emerald-900 transition hover:border-emerald-300"
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 transition hover:border-emerald-300"
                   >
                     {paymentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
                     Pay now
@@ -613,7 +607,7 @@ export function BookToolPage() {
               )}
             </article>
           ) : (
-            <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
+            <article className="product-card border border-slate-200 p-6">
               <p className="text-sm font-medium text-slate-700">Checkout readiness</p>
               <p className="mt-2 text-sm leading-6 text-slate-600">
                 {checkoutBlocked

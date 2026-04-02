@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { OrderChatPanel } from "../../components/member/OrderChatPanel";
 import { OrderDisputePanel } from "../../components/member/OrderDisputePanel";
+import { WorkspaceChip, WorkspaceHero, WorkspacePanel } from "../../components/member/WorkspacePrimitives";
 import { useOrderRoom } from "../../hooks/useOrderRoom";
 import { cancelMemberOrder, getMemberOrder } from "../../services/member.service";
 import { getAppSocket } from "../../services/socket";
@@ -36,13 +37,13 @@ function CancelOrderDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-4 py-6">
-      <div className="w-full max-w-lg rounded-[32px] bg-white p-6 shadow-2xl">
+      <div className="w-full max-w-lg rounded-card bg-white p-6 shadow-2xl">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+            <p className="section-kicker">
               Cancel order
             </p>
-            <h2 className="mt-2 text-2xl font-semibold text-slate-900">Why are you cancelling?</h2>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">Why are you cancelling?</h2>
           </div>
           <button
             type="button"
@@ -58,14 +59,14 @@ function CancelOrderDialog({
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           placeholder="Example: I need a different date, the address changed, or I no longer need the rental."
-          className="mt-6 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+          className="mt-6 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-accent"
         />
 
         <div className="mt-6 flex justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-slate-50"
           >
             Keep order
           </button>
@@ -73,7 +74,7 @@ function CancelOrderDialog({
             type="button"
             disabled={reason.trim().length < 5 || isPending}
             onClick={() => onConfirm(reason.trim())}
-            className="inline-flex items-center gap-2 rounded-2xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             Cancel order
@@ -218,83 +219,69 @@ export function RenterOrderDetailPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-              Booking detail
-            </p>
-            <h2 className="mt-2 text-3xl font-bold text-slate-900">{order.tool.name}</h2>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
-              Follow approval, delivery progress, payment readiness, and return timing for this rental.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-3">
-            {["PENDING", "CONFIRMED"].includes(order.status) && (
+      <WorkspaceHero
+        kicker="Booking detail"
+        title={order.tool.name}
+        description="Follow approval, delivery progress, payment readiness, and return timing for this rental without leaving the renter workspace."
+        actions={
+          <>
+            {["PENDING", "CONFIRMED"].includes(order.status) ? (
               <button
                 type="button"
                 onClick={() => setShowCancelDialog(true)}
-                className="rounded-2xl border border-red-200 px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50"
+                className="rounded-xl border-2 border-white/20 px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-white/10"
               >
                 Cancel order
               </button>
-            )}
-            {order.status === "COMPLETED" && reviewStatusQuery.data?.eligible && (
+            ) : null}
+            {order.status === "COMPLETED" && reviewStatusQuery.data?.eligible ? (
               <Link
                 to={`/review/${order.id}`}
-                className="rounded-2xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700"
+                className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-primary transition-all hover:bg-slate-100"
               >
                 Leave a review
               </Link>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-6 flex flex-wrap gap-3">
-          <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
-            {formatStatusLabel(order.status)}
-          </span>
-          <span className="rounded-full bg-blue-100 px-3 py-1.5 text-xs font-semibold text-primary">
-            Delivery {formatStatusLabel(order.deliveryJob?.status ?? "UNASSIGNED")}
-          </span>
-          <span className="rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-            {getCountdownLabel(order.endDatetime)}
-          </span>
-        </div>
-      </section>
+            ) : null}
+          </>
+        }
+        stats={[
+          { label: "Status", value: formatStatusLabel(order.status), detail: "Overall booking state" },
+          { label: "Delivery", value: formatStatusLabel(order.deliveryJob?.status ?? "UNASSIGNED"), detail: "Operational handoff state" },
+          { label: "Countdown", value: getCountdownLabel(order.endDatetime), detail: "Until return window closes" }
+        ]}
+      />
 
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <section className="space-y-6">
-          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-xl font-semibold text-slate-900">Rental summary</h3>
+          <article className="product-card border border-slate-200 p-6">
+            <h3 className="text-2xl font-extrabold tracking-tight text-ink">Rental summary</h3>
             <dl className="mt-5 grid gap-4 md:grid-cols-2 text-sm text-slate-600">
               <div className="rounded-2xl bg-slate-50 p-4">
                 <dt className="font-medium text-slate-500">Owner</dt>
-                <dd className="mt-2 text-slate-900">
-                  {order.owner.name} - {order.owner.email}
+                <dd className="mt-2 text-ink">
+                  {order.owner.name} · {order.owner.email}
                 </dd>
               </div>
               <div className="rounded-2xl bg-slate-50 p-4">
                 <dt className="font-medium text-slate-500">Rental window</dt>
-                <dd className="mt-2 text-slate-900">
+                <dd className="mt-2 text-ink">
                   {formatDateTime(order.startDatetime)} to {formatDateTime(order.endDatetime)}
                 </dd>
               </div>
               <div className="rounded-2xl bg-slate-50 p-4 md:col-span-2">
                 <dt className="font-medium text-slate-500">Delivery address</dt>
-                <dd className="mt-2 text-slate-900">{order.deliveryAddress}</dd>
+                <dd className="mt-2 text-ink">{order.deliveryAddress}</dd>
               </div>
             </dl>
           </article>
 
-          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-xl font-semibold text-slate-900">Delivery tracking</h3>
+          <article className="product-card border border-slate-200 p-6">
+            <h3 className="text-2xl font-extrabold tracking-tight text-ink">Delivery tracking</h3>
             <div className="mt-5 space-y-3">
               {order.deliveryJob ? (
                 <>
                   <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
-                    <p className="font-medium text-slate-900">
+                    <p className="font-medium text-ink">
                       Current stage: {formatStatusLabel(order.deliveryJob.status)}
                     </p>
                     <p className="mt-2">Pickup: {order.deliveryJob.pickupAddress}</p>
@@ -303,7 +290,7 @@ export function RenterOrderDetailPage() {
                   </div>
                   {order.deliveryJob.deliveryConfirmationCode && (
                     <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-700">
-                      <p className="font-medium text-slate-900">Share this OTP with the delivery agent at handoff</p>
+                      <p className="font-medium text-ink">Share this OTP with the delivery agent at handoff</p>
                       <p className="mt-3 text-2xl font-bold tracking-[0.32em] text-primary">
                         {order.deliveryJob.deliveryConfirmationCode}
                       </p>
@@ -328,8 +315,8 @@ export function RenterOrderDetailPage() {
             </div>
           </article>
 
-          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-xl font-semibold text-slate-900">Order timeline</h3>
+          <article className="product-card border border-slate-200 p-6">
+            <h3 className="text-2xl font-extrabold tracking-tight text-ink">Order timeline</h3>
             <div className="mt-5 space-y-3">
               {order.timeline.map((event) => (
                 <div
@@ -350,8 +337,8 @@ export function RenterOrderDetailPage() {
         </section>
 
         <section className="space-y-6">
-          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-xl font-semibold text-slate-900">Payment readiness</h3>
+          <article className="product-card border border-slate-200 p-6">
+            <h3 className="text-2xl font-extrabold tracking-tight text-ink">Payment readiness</h3>
             <div className="mt-5 rounded-3xl bg-slate-50 p-5">
               <div className="space-y-3 text-sm text-slate-600">
                 <div className="flex items-center justify-between gap-3">
@@ -382,7 +369,7 @@ export function RenterOrderDetailPage() {
                 type="button"
                 onClick={() => paymentMutation.mutate()}
                 disabled={paymentMutation.isPending}
-                className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {paymentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
                 Pay now
@@ -396,11 +383,11 @@ export function RenterOrderDetailPage() {
             )}
           </article>
 
-          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
+          <article className="product-card border border-slate-200 p-6">
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-1 h-5 w-5 text-primary" />
               <div>
-                <h3 className="text-xl font-semibold text-slate-900">Review readiness</h3>
+                <h3 className="text-2xl font-extrabold tracking-tight text-ink">Review readiness</h3>
                 <p className="mt-2 text-sm leading-6 text-slate-600">
                   Reviews unlock once the rental is completed. You can rate both the owner and the tool from the renter flow.
                 </p>
@@ -410,7 +397,7 @@ export function RenterOrderDetailPage() {
             {reviewStatusQuery.data?.eligible && (
               <Link
                 to={`/review/${order.id}`}
-                className="mt-5 inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary"
+                className="mt-5 inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-primary transition hover:border-primary"
               >
                 Open review form
               </Link>

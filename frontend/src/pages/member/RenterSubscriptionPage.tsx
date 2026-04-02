@@ -3,6 +3,11 @@ import { BadgeCheck, Loader2, Sparkles, Wallet } from "lucide-react";
 import toast from "react-hot-toast";
 
 import {
+  WorkspaceHero,
+  WorkspaceMetricCard,
+  WorkspacePanel
+} from "../../components/member/WorkspacePrimitives";
+import {
   getRenterSubscriptionSummary,
   initiateRenterSubscriptionPayment,
   verifyGatewayPayment
@@ -78,119 +83,93 @@ export function RenterSubscriptionPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-          BorrowBox Plus
-        </p>
-        <h2 className="mt-2 text-3xl font-bold text-slate-900">Subscription savings for renters</h2>
-        <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
-          See whether the annual subscription is worth it based on the platform fees you have already paid.
-        </p>
-      </section>
+      <WorkspaceHero
+        kicker="BorrowBox Plus"
+        title="Subscription savings for renters."
+        description="See whether the annual membership is worth it based on the platform fees you have already paid and the booking volume you are likely to keep generating."
+        tone="gold"
+        stats={[
+          { label: "Annual price", value: formatCurrency(data?.plan.annualPrice ?? 5000), detail: data?.plan.name ?? "BorrowBox Plus" },
+          { label: "Projected savings", value: formatCurrency(data?.savings.projectedAnnualSavings ?? 0), detail: "Based on current pattern" },
+          { label: "Break-even", value: String(data?.savings.breakEvenBookings ?? "-"), detail: "Bookings to offset plan cost" }
+        ]}
+      />
+
+      <div className="grid gap-5 md:grid-cols-3">
+        <WorkspaceMetricCard title="Annual price" value={formatCurrency(data?.plan.annualPrice ?? 5000)} description="One-time annual payment, with manual renewal until recurring billing exists." icon={Wallet} accent="gold" />
+        <WorkspaceMetricCard title="Projected annual savings" value={formatCurrency(data?.savings.projectedAnnualSavings ?? 0)} description="Estimated fee savings if you keep booking at your current pace." icon={Sparkles} accent="success" />
+        <WorkspaceMetricCard title="Break-even bookings" value={String(data?.savings.breakEvenBookings ?? "-")} description="How many fee-waived bookings it takes to justify Plus." icon={BadgeCheck} accent="navy" />
+      </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-        <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h3 className="text-2xl font-semibold text-slate-900">{data?.plan.name ?? "BorrowBox Plus"}</h3>
-              <p className="mt-2 text-sm text-slate-600">
-                Waives the renter platform fee of {data?.plan.renterFeePercentWaived ?? 0}% on eligible bookings.
-              </p>
-            </div>
-            <Sparkles className="h-6 w-6 text-primary" />
-          </div>
-
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
-            <div className="rounded-3xl bg-slate-50 p-5">
-              <p className="text-sm font-medium text-slate-500">Annual price</p>
-              <p className="mt-3 text-3xl font-bold text-slate-900">
-                {formatCurrency(data?.plan.annualPrice ?? 5000)}
-              </p>
-            </div>
-            <div className="rounded-3xl bg-slate-50 p-5">
-              <p className="text-sm font-medium text-slate-500">Projected annual savings</p>
-              <p className="mt-3 text-3xl font-bold text-slate-900">
-                {formatCurrency(data?.savings.projectedAnnualSavings ?? 0)}
-              </p>
-            </div>
-            <div className="rounded-3xl bg-slate-50 p-5">
-              <p className="text-sm font-medium text-slate-500">Break-even bookings</p>
-              <p className="mt-3 text-3xl font-bold text-slate-900">
-                {data?.savings.breakEvenBookings ?? "-"}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-6 rounded-[28px] border border-blue-200 bg-blue-50 p-5 text-sm text-slate-700">
+        <WorkspacePanel
+          kicker="Membership"
+          title={data?.plan.name ?? "BorrowBox Plus"}
+          description={`Waives the renter platform fee of ${data?.plan.renterFeePercentWaived ?? 0}% on eligible bookings.`}
+        >
+          <div className="rounded-card border border-[#cde6ff] bg-[#eef6ff] p-5 text-sm text-primary">
             This checkout uses a one-time annual payment today. Auto-renew stays off until recurring billing is introduced.
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+          <div className="mt-5 flex flex-wrap items-center gap-3">
             <button
               type="button"
               disabled={checkoutMutation.isPending || !user}
               onClick={() => checkoutMutation.mutate()}
-              className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {checkoutMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
               {hasActiveSubscription ? "Extend by 1 year" : "Buy BorrowBox Plus"}
             </button>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-muted">
               {hasActiveSubscription
                 ? "Adds another year on top of the current expiry date."
                 : "Activates subscriber fee waivers immediately after payment verification."}
             </p>
           </div>
-        </section>
+        </WorkspacePanel>
 
-        <section className="space-y-6">
-          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-start gap-3">
-              <BadgeCheck className="mt-1 h-5 w-5 text-primary" />
-              <div>
-                <h3 className="text-xl font-semibold text-slate-900">Current subscription state</h3>
-                {data?.currentSubscription ? (
-                  <>
-                    <p className="mt-3 text-sm text-slate-600">
-                      {data.currentSubscription.planName} is active until{" "}
-                      {formatDateTime(data.currentSubscription.expiresAt)}.
-                    </p>
-                    <p className="mt-2 text-sm text-slate-600">
-                      Auto-renew: {data.currentSubscription.autoRenew ? "Enabled" : "Disabled"}
-                    </p>
-                    {!data.currentSubscription.autoRenew && (
-                      <p className="mt-2 text-sm text-slate-500">
-                        Renewals are currently manual, so this plan will not charge again automatically.
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="mt-3 text-sm text-slate-600">
-                    No active renter subscription is attached to this account yet.
+        <div className="space-y-6">
+          <WorkspacePanel
+            kicker="Status"
+            title="Current subscription state"
+            description="A quick view of the current membership attached to this renter account."
+          >
+            {data?.currentSubscription ? (
+              <div className="rounded-card bg-slate-50 p-5">
+                <p className="text-sm font-semibold text-ink">
+                  {data.currentSubscription.planName} is active until {formatDateTime(data.currentSubscription.expiresAt)}.
+                </p>
+                <p className="mt-3 text-sm text-muted">
+                  Auto-renew: {data.currentSubscription.autoRenew ? "Enabled" : "Disabled"}
+                </p>
+                {!data.currentSubscription.autoRenew ? (
+                  <p className="mt-2 text-sm text-muted">
+                    Renewals are currently manual, so this plan will not charge again automatically.
                   </p>
-                )}
+                ) : null}
               </div>
-            </div>
-          </article>
+            ) : (
+              <div className="rounded-card bg-slate-50 p-5 text-sm text-muted">
+                No active renter subscription is attached to this account yet.
+              </div>
+            )}
+          </WorkspacePanel>
 
-          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-start gap-3">
-              <Wallet className="mt-1 h-5 w-5 text-primary" />
-              <div>
-                <h3 className="text-xl font-semibold text-slate-900">Booking economics</h3>
-                <p className="mt-3 text-sm text-slate-600">
-                  Lifetime bookings: {data?.savings.lifetimeBookings ?? 0}
-                </p>
-                <p className="mt-2 text-sm text-slate-600">
-                  Platform fees already paid: {formatCurrency(data?.savings.platformFeesPaid ?? 0)}
-                </p>
-                <p className="mt-2 text-sm text-slate-600">
-                  Annual plan value: {formatCurrency(data?.plan.annualPrice ?? 0)} for zero renter fee on eligible orders
-                </p>
-              </div>
+          <WorkspacePanel
+            kicker="Economics"
+            title="Booking economics"
+            description="The core numbers behind whether Plus makes sense for you."
+          >
+            <div className="rounded-card bg-slate-50 p-5 text-sm text-muted">
+              <p>Lifetime bookings: {data?.savings.lifetimeBookings ?? 0}</p>
+              <p className="mt-2">Platform fees already paid: {formatCurrency(data?.savings.platformFeesPaid ?? 0)}</p>
+              <p className="mt-2">
+                Annual plan value: {formatCurrency(data?.plan.annualPrice ?? 0)} for zero renter fee on eligible orders
+              </p>
             </div>
-          </article>
-        </section>
+          </WorkspacePanel>
+        </div>
       </div>
     </div>
   );
