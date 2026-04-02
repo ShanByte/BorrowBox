@@ -2,6 +2,8 @@ import { DeliveryStatus, KycDocType, KycStatus, OrderStatus, Prisma } from "@pri
 import { z } from "zod";
 
 import { getEffectivePlatformSettings } from "../utils/platform-settings";
+import { touchDeliveryPresence } from "../utils/delivery-presence";
+import { protectKycDocumentNumber } from "../utils/kyc-document";
 import { prisma } from "../utils/prisma";
 import { generateOtp, hashOtp } from "../utils/otp";
 import { emitDeliveryUpdate } from "../utils/socket";
@@ -851,6 +853,8 @@ async function getDeliveryKycState(userId: string) {
 }
 
 async function getDeliveryProfileSnapshot(actorId: string) {
+  await touchDeliveryPresence(actorId);
+
   const [user, kyc] = await Promise.all([
     prisma.user.findUnique({
       where: {
@@ -1266,6 +1270,7 @@ export async function acceptDeliveryJob(
 
 export async function getMyDeliveryJobs(actor: Actor, query: unknown) {
   ensureRole(actor, "DELIVERY_AGENT");
+  await touchDeliveryPresence(actor.id);
 
   const input = deliveryJobsQuerySchema.parse(query);
   const jobs = await prisma.deliveryJob.findMany({
@@ -1291,6 +1296,7 @@ export async function getMyDeliveryJobs(actor: Actor, query: unknown) {
 
 export async function getDeliveryHistory(actor: Actor, query: unknown) {
   ensureRole(actor, "DELIVERY_AGENT");
+  await touchDeliveryPresence(actor.id);
 
   const input = deliveryHistoryQuerySchema.parse(query);
   const jobs = await prisma.deliveryJob.findMany({
@@ -1321,6 +1327,7 @@ export async function getDeliveryHistory(actor: Actor, query: unknown) {
 
 export async function getDeliveryEarnings(actor: Actor) {
   ensureRole(actor, "DELIVERY_AGENT");
+  await touchDeliveryPresence(actor.id);
 
   const jobs = await prisma.deliveryJob.findMany({
     where: {
@@ -1489,6 +1496,7 @@ export async function updateMyDeliveryJobStatus(
   userAgent?: string
 ) {
   ensureRole(actor, "DELIVERY_AGENT");
+  await touchDeliveryPresence(actor.id);
 
   const { id } = deliveryJobIdSchema.parse({ id: deliveryJobId });
   const input = updateDeliveryStatusSchema.parse(payload);
@@ -1770,7 +1778,7 @@ export async function submitMyKyc(
       data: {
         userId: actor.id,
         docType: input.docType,
-        docNumberEncrypted: input.docNumber,
+        docNumberEncrypted: protectKycDocumentNumber(input.docNumber),
         frontUrl: input.frontUrl,
         backUrl: input.backUrl,
         selfieUrl: input.selfieUrl,

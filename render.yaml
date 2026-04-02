@@ -20,10 +20,12 @@ services:
         - frontend/**
         - render.yaml
     buildCommand: cd frontend && npm ci --include=dev && npm run build && cd ../backend && npm ci --include=dev && npx prisma generate && npm run build
-    startCommand: cd backend && npx prisma migrate deploy && npx prisma db seed && npm run start
+    startCommand: cd backend && sh docker-start.sh
     envVars:
       - key: NODE_ENV
         value: production
+      - key: SEED_DATABASE
+        value: "false"
       - key: AUTH_DEBUG_LOGS
         value: "false"
       - key: AUTH_REQUIRE_OTP

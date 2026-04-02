@@ -82,9 +82,10 @@ export function securityMiddleware(): RequestHandler[] {
             "'self'",
             "data:",
             "https://cdn.cloudinary.com",
-            "https://*.amazonaws.com"
+            "https://*.amazonaws.com",
+            "https://*.tile.openstreetmap.org"
           ],
-          connectSrc: ["'self'", "https://api.razorpay.com"],
+          connectSrc: ["'self'", "https://api.razorpay.com", "ws:", "wss:"],
           scriptSrc: ["'self'"],
           styleSrc: ["'self'", "'unsafe-inline'"],
           frameAncestors: ["'none'"]

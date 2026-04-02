@@ -1,6 +1,7 @@
 import { KycStatus, Prisma, Role } from "@prisma/client";
 import { z } from "zod";
 
+import { maskKycDocumentNumber } from "../utils/kyc-document";
 import { prisma } from "../utils/prisma";
 import { ServiceError } from "../utils/service-error";
 
@@ -46,16 +47,6 @@ function ensureAdmin(actor: Actor): void {
   if (!actor.roles.includes("ADMIN")) {
     throw new ServiceError(403, "Forbidden");
   }
-}
-
-function maskDocumentNumber(value: string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const visible = value.slice(-4);
-  const hiddenLength = Math.max(value.length - 4, 0);
-  return `${"*".repeat(hiddenLength)}${visible}`;
 }
 
 function getKycStatusSummary(
@@ -247,7 +238,7 @@ export async function getUserById(actor: Actor, userId: string) {
     kycDocuments: user.kycDocuments.map((doc) => ({
       id: doc.id,
       docType: doc.docType,
-      docNumberMasked: maskDocumentNumber(doc.docNumberEncrypted),
+      docNumberMasked: maskKycDocumentNumber(doc.docNumberEncrypted),
       frontUrl: doc.frontUrl,
       backUrl: doc.backUrl,
       selfieUrl: doc.selfieUrl,

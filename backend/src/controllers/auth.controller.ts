@@ -26,6 +26,7 @@ import {
   generateTotpSecret,
   verifyTotpCode
 } from "../utils/totp";
+import { touchDeliveryPresenceForRoles } from "../utils/delivery-presence";
 
 const BCRYPT_COST = 12;
 const LOGIN_LOCK_MINUTES = 15;
@@ -192,6 +193,7 @@ async function createAuthenticatedSession(userId: string, roles: string[], res: 
     }
   });
 
+  await touchDeliveryPresenceForRoles(userId, roles);
   setAuthCookies(res, accessToken, refreshToken);
 }
 
@@ -631,6 +633,7 @@ export async function refresh(req: Request, res: Response): Promise<void> {
     }
   });
 
+  await touchDeliveryPresenceForRoles(user.id, user.roles.map((role) => role.role));
   setAuthCookies(res, newAccessToken, newRefreshToken);
   res.status(200).json({ message: "Token refreshed" });
 }
@@ -1023,6 +1026,7 @@ export async function me(req: Request, res: Response): Promise<void> {
     res.status(401).json({ message: "Unauthorized" });
     return;
   }
+  await touchDeliveryPresenceForRoles(user.id, user.roles.map((role) => role.role));
   res.status(200).json({
     user: {
       id: user.id,

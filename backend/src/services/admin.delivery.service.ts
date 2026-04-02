@@ -1,6 +1,7 @@
 import { DeliveryStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
 
+import { getDeliveryOnlineStatus } from "../utils/delivery-presence";
 import { createAdminNotifications } from "../utils/notifications";
 import { prisma } from "../utils/prisma";
 import { emitDeliveryUpdate } from "../utils/socket";
@@ -61,31 +62,32 @@ function getAgentCoordinates(
     dropoffLat: Prisma.Decimal | number;
     dropoffLng: Prisma.Decimal | number;
   } | null,
-  agentId: string
+  agentId: string,
+  currentLat: Prisma.Decimal | number | null,
+  currentLng: Prisma.Decimal | number | null
 ) {
-  if (!job) {
-    return getFallbackAgentCoordinates(agentId);
-  }
+  if (job) {
+    if (job.status === DeliveryStatus.UNASSIGNED || job.status === DeliveryStatus.ASSIGNED) {
+      return {
+        lat: toNumber(job.pickupLat),
+        lng: toNumber(job.pickupLng)
+      };
+    }
 
-  if (job.status === DeliveryStatus.UNASSIGNED || job.status === DeliveryStatus.ASSIGNED) {
     return {
-      lat: toNumber(job.pickupLat),
-      lng: toNumber(job.pickupLng)
+      lat: toNumber(job.dropoffLat),
+      lng: toNumber(job.dropoffLng)
     };
   }
 
-  return {
-    lat: toNumber(job.dropoffLat),
-    lng: toNumber(job.dropoffLng)
-  };
-}
-
-function getOnlineStatus(lastLoginAt: Date | null): "ONLINE" | "OFFLINE" {
-  if (!lastLoginAt) {
-    return "OFFLINE";
+  if (currentLat !== null && currentLat !== undefined && currentLng !== null && currentLng !== undefined) {
+    return {
+      lat: toNumber(currentLat),
+      lng: toNumber(currentLng)
+    };
   }
 
-  return Date.now() - lastLoginAt.getTime() <= 30 * 60 * 1000 ? "ONLINE" : "OFFLINE";
+  return getFallbackAgentCoordinates(agentId);
 }
 
 export async function getDeliveryJobs(actor: Actor) {
@@ -132,15 +134,10 @@ export async function getDeliveryJobs(actor: Actor) {
         id: true,
         name: true,
         email: true,
-        refreshTokens: {
-          orderBy: {
-            createdAt: "desc"
-          },
-          take: 1,
-          select: {
-            createdAt: true
-          }
-        },
+        isDeliveryOnline: true,
+        deliveryLastSeenAt: true,
+        deliveryCurrentLat: true,
+        deliveryCurrentLng: true,
         deliveryJobsAsAgent: {
           where: {
             status: {
@@ -188,16 +185,21 @@ export async function getDeliveryJobs(actor: Actor) {
   }
 
   const serializedAgents = agents.map((agent) => {
-    const lastSeenAt = agent.refreshTokens[0]?.createdAt ?? null;
+    const lastSeenAt = agent.deliveryLastSeenAt ?? null;
     const activeJob = agent.deliveryJobsAsAgent[0] ?? null;
-    const coordinates = getAgentCoordinates(activeJob, agent.id);
+    const coordinates = getAgentCoordinates(
+      activeJob,
+      agent.id,
+      agent.deliveryCurrentLat,
+      agent.deliveryCurrentLng
+    );
     const rating = ratingMap.get(agent.id);
 
     return {
       id: agent.id,
       name: agent.name,
       email: agent.email,
-      status: getOnlineStatus(lastSeenAt),
+      status: getDeliveryOnlineStatus(agent.isDeliveryOnline, lastSeenAt),
       activeJobsCount: agent.deliveryJobsAsAgent.length,
       rating: rating ? Number((rating.sum / rating.count).toFixed(1)) : 0,
       currentLat: coordinates.lat,

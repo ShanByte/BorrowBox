@@ -2,6 +2,8 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcrypt";
 import { createHash } from "crypto";
 
+import { protectKycDocumentNumber } from "../src/utils/kyc-document";
+
 const prisma = new PrismaClient();
 
 const BCRYPT_COST = 12;
@@ -156,7 +158,9 @@ async function ensureApprovedKyc(input: {
     data: {
       userId: input.userId,
       docType: input.docType,
-      docNumberEncrypted: `${input.docType}-DEMO-${input.userId.slice(0, 6)}`,
+      docNumberEncrypted: protectKycDocumentNumber(
+        `${input.docType}-DEMO-${input.userId.slice(0, 6)}`
+      ),
       frontUrl: input.frontUrl,
       backUrl: input.backUrl,
       selfieUrl: input.selfieUrl,

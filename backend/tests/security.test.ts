@@ -108,6 +108,8 @@ describe("security middleware", () => {
     const response = await request(app).get("/headers");
 
     expect(response.headers["content-security-policy"]).toContain("default-src 'self'");
+    expect(response.headers["content-security-policy"]).toContain("connect-src 'self' https://api.razorpay.com ws: wss:");
+    expect(response.headers["content-security-policy"]).toContain("https://*.tile.openstreetmap.org");
     expect(response.headers["content-security-policy"]).toContain("style-src 'self' 'unsafe-inline'");
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
     expect(response.headers["x-frame-options"]).toBe("DENY");

@@ -20,6 +20,18 @@ Monorepo for the Borrow Box web platform.
    - `cd ../frontend`
    - `npm run dev`
 
+## Demo Seed Data
+
+BorrowBox keeps demo data seeding as an explicit local/dev step.
+
+- Seed demo data manually:
+  - `cd backend`
+  - `npm run db:seed`
+- Backfill older KYC rows that were stored before protection was added:
+  - `cd backend`
+  - `npm run db:backfill:kyc`
+- The Render production blueprint does not seed demo accounts by default.
+
 ## Deploy On Render
 
 BorrowBox includes a root-level `render.yaml` for a single-origin Render deployment.
