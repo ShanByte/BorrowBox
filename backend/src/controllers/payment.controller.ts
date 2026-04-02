@@ -4,6 +4,7 @@ import {
   deductDeposit as deductDepositService,
   getTransactions as getTransactionsService,
   initiatePayment as initiatePaymentService,
+  initiateSubscriptionPayment as initiateSubscriptionPaymentService,
   initiateRefund as initiateRefundService,
   processWebhook,
   releaseDeposit as releaseDepositService,
@@ -28,6 +29,20 @@ function getActor(req: Request) {
 export async function initiatePayment(req: Request, res: Response): Promise<void> {
   try {
     const result = await initiatePaymentService(
+      getActor(req),
+      req.body,
+      req.ip,
+      req.get("user-agent") ?? undefined
+    );
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function initiateSubscriptionPayment(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await initiateSubscriptionPaymentService(
       getActor(req),
       req.body,
       req.ip,

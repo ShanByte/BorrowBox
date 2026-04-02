@@ -1,16 +1,80 @@
-import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, Sparkles, Wallet } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BadgeCheck, Loader2, Sparkles, Wallet } from "lucide-react";
+import toast from "react-hot-toast";
 
-import { getRenterSubscriptionSummary } from "../../services/renter.service";
+import {
+  getRenterSubscriptionSummary,
+  initiateRenterSubscriptionPayment,
+  verifyGatewayPayment
+} from "../../services/renter.service";
+import { useAuthStore } from "../../store/authStore";
 import { formatCurrency, formatDateTime } from "../../utils/memberUi";
+import { openRazorpayCheckout, RazorpayCheckoutDismissedError } from "../../utils/razorpay";
 
 export function RenterSubscriptionPage() {
+  const queryClient = useQueryClient();
+  const user = useAuthStore((state) => state.user);
   const subscriptionQuery = useQuery({
     queryKey: ["renter", "subscription", "page"],
     queryFn: getRenterSubscriptionSummary
   });
 
   const data = subscriptionQuery.data;
+  const hasActiveSubscription = Boolean(data?.currentSubscription);
+
+  const checkoutMutation = useMutation({
+    mutationFn: async () => {
+      if (!user) {
+        throw new Error("Please sign in again before starting checkout.");
+      }
+
+      const paymentIntent = await initiateRenterSubscriptionPayment(user.id);
+      const checkoutResult = await openRazorpayCheckout({
+        keyId: paymentIntent.keyId,
+        amountPaise: paymentIntent.amountPaise,
+        currency: paymentIntent.currency,
+        razorpayOrderId: paymentIntent.razorpayOrderId,
+        name: "BorrowBox",
+        description: `${paymentIntent.planName} annual membership`,
+        prefill: {
+          name: user.name,
+          email: user.email
+        }
+      });
+
+      return verifyGatewayPayment({
+        razorpayOrderId: checkoutResult.razorpayOrderId,
+        razorpayPaymentId: checkoutResult.razorpayPaymentId,
+        razorpaySignature: checkoutResult.razorpaySignature
+      });
+    },
+    onSuccess: async (result) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["renter", "subscription"] }),
+        queryClient.invalidateQueries({ queryKey: ["renter", "order-preview"] })
+      ]);
+
+      const expiresAtLabel = result.subscription?.expiresAt
+        ? ` until ${formatDateTime(result.subscription.expiresAt)}`
+        : "";
+      toast.success(
+        hasActiveSubscription
+          ? `Subscription extended${expiresAtLabel}`
+          : `Subscription activated${expiresAtLabel}`
+      );
+    },
+    onError: (error: unknown) => {
+      if (error instanceof RazorpayCheckoutDismissedError) {
+        toast("Checkout cancelled before payment completed");
+        return;
+      }
+
+      const axiosError = error as { response?: { data?: { message?: string } } };
+      toast.error(
+        axiosError.response?.data?.message || (error as Error).message || "Subscription checkout could not be completed"
+      );
+    }
+  });
 
   return (
     <div className="space-y-6">
@@ -58,8 +122,24 @@ export function RenterSubscriptionPage() {
           </div>
 
           <div className="mt-6 rounded-[28px] border border-blue-200 bg-blue-50 p-5 text-sm text-slate-700">
-            Subscription purchase checkout can be layered in next, but this page already shows the live
-            savings math, active subscription state, and fee-waiver value for renters.
+            This checkout uses a one-time annual payment today. Auto-renew stays off until recurring billing is introduced.
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={checkoutMutation.isPending || !user}
+              onClick={() => checkoutMutation.mutate()}
+              className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {checkoutMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
+              {hasActiveSubscription ? "Extend by 1 year" : "Buy BorrowBox Plus"}
+            </button>
+            <p className="text-sm text-slate-500">
+              {hasActiveSubscription
+                ? "Adds another year on top of the current expiry date."
+                : "Activates subscriber fee waivers immediately after payment verification."}
+            </p>
           </div>
         </section>
 
@@ -78,6 +158,11 @@ export function RenterSubscriptionPage() {
                     <p className="mt-2 text-sm text-slate-600">
                       Auto-renew: {data.currentSubscription.autoRenew ? "Enabled" : "Disabled"}
                     </p>
+                    {!data.currentSubscription.autoRenew && (
+                      <p className="mt-2 text-sm text-slate-500">
+                        Renewals are currently manual, so this plan will not charge again automatically.
+                      </p>
+                    )}
                   </>
                 ) : (
                   <p className="mt-3 text-sm text-slate-600">
@@ -98,6 +183,9 @@ export function RenterSubscriptionPage() {
                 </p>
                 <p className="mt-2 text-sm text-slate-600">
                   Platform fees already paid: {formatCurrency(data?.savings.platformFeesPaid ?? 0)}
+                </p>
+                <p className="mt-2 text-sm text-slate-600">
+                  Annual plan value: {formatCurrency(data?.plan.annualPrice ?? 0)} for zero renter fee on eligible orders
                 </p>
               </div>
             </div>

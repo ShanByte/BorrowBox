@@ -160,13 +160,44 @@ export interface SubmitRenterReviewPayload {
   toolComment?: string;
 }
 
-export interface PaymentInitiationResponse {
+export interface RazorpayCheckoutIntent {
   alreadyPaid: boolean;
   paymentId: string;
   razorpayOrderId: string;
   keyId: string;
   amountPaise: number;
   currency: string;
+}
+
+export interface PaymentInitiationResponse extends RazorpayCheckoutIntent {}
+
+export interface SubscriptionPaymentInitiationResponse
+  extends Omit<RazorpayCheckoutIntent, "alreadyPaid"> {
+  planName: string;
+  durationDays: number;
+}
+
+export interface PaymentVerificationPayload {
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}
+
+export interface PaymentVerificationResponse {
+  paymentId: string;
+  paymentStatus: string;
+  orderStatus: string | null;
+  subscription: {
+    id: string;
+    planName: string;
+    price: number;
+    currency: string;
+    status: string;
+    startsAt: string;
+    expiresAt: string;
+    autoRenew: boolean;
+    action: "activated" | "extended";
+  } | null;
 }
 
 export interface UpdateRenterProfilePayload {
@@ -231,5 +262,20 @@ export async function initiateRenterPayment(orderId: string, renterId: string) {
     orderId,
     renterId
   });
+  return data;
+}
+
+export async function initiateRenterSubscriptionPayment(renterId: string) {
+  const { data } = await api.post<SubscriptionPaymentInitiationResponse>(
+    "/api/payments/subscription/initiate",
+    {
+      renterId
+    }
+  );
+  return data;
+}
+
+export async function verifyGatewayPayment(payload: PaymentVerificationPayload) {
+  const { data } = await api.post<PaymentVerificationResponse>("/api/payments/verify", payload);
   return data;
 }

@@ -81,12 +81,14 @@ export function securityMiddleware(): RequestHandler[] {
           imgSrc: [
             "'self'",
             "data:",
+            "https://cdn.razorpay.com",
             "https://cdn.cloudinary.com",
             "https://*.amazonaws.com",
             "https://*.tile.openstreetmap.org"
           ],
-          connectSrc: ["'self'", "https://api.razorpay.com", "ws:", "wss:"],
-          scriptSrc: ["'self'"],
+          connectSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com", "ws:", "wss:"],
+          scriptSrc: ["'self'", "https://checkout.razorpay.com"],
+          frameSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],
           styleSrc: ["'self'", "'unsafe-inline'"],
           frameAncestors: ["'none'"]
         }

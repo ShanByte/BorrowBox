@@ -12,7 +12,7 @@ import { getAppSocket } from "../../services/socket";
 import {
   getRenterReviewStatus,
   initiateRenterPayment,
-  type PaymentInitiationResponse
+  verifyGatewayPayment
 } from "../../services/renter.service";
 import { useAuthStore } from "../../store/authStore";
 import {
@@ -21,6 +21,7 @@ import {
   formatStatusLabel,
   getCountdownLabel
 } from "../../utils/memberUi";
+import { openRazorpayCheckout, RazorpayCheckoutDismissedError } from "../../utils/razorpay";
 
 function CancelOrderDialog({
   onClose,
@@ -88,7 +89,6 @@ export function RenterOrderDetailPage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
-  const [paymentIntent, setPaymentIntent] = useState<PaymentInitiationResponse | null>(null);
 
   const orderQuery = useQuery({
     queryKey: ["renter", "order", id],
@@ -119,15 +119,55 @@ export function RenterOrderDetailPage() {
   });
 
   const paymentMutation = useMutation({
-    mutationFn: () => initiateRenterPayment(id, user!.id),
-    onSuccess: (result) => {
-      setPaymentIntent(result);
-      toast.success(result.alreadyPaid ? "This order is already paid" : "Payment session generated");
+    mutationFn: async () => {
+      const paymentIntent = await initiateRenterPayment(id, user!.id);
+
+      if (paymentIntent.alreadyPaid) {
+        return {
+          alreadyPaid: true
+        };
+      }
+
+      const checkoutResult = await openRazorpayCheckout({
+        keyId: paymentIntent.keyId,
+        amountPaise: paymentIntent.amountPaise,
+        currency: paymentIntent.currency,
+        razorpayOrderId: paymentIntent.razorpayOrderId,
+        name: "BorrowBox",
+        description: `Advance payment for ${orderQuery.data?.tool.name ?? "your booking"}`,
+        prefill: {
+          name: user?.name,
+          email: user?.email
+        }
+      });
+
+      await verifyGatewayPayment({
+        razorpayOrderId: checkoutResult.razorpayOrderId,
+        razorpayPaymentId: checkoutResult.razorpayPaymentId,
+        razorpaySignature: checkoutResult.razorpaySignature
+      });
+
+      return {
+        alreadyPaid: false
+      };
+    },
+    onSuccess: async (result) => {
+      toast.success(result.alreadyPaid ? "This order is already paid" : "Payment completed successfully");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["member", "orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["renter", "order", id] }),
+        queryClient.invalidateQueries({ queryKey: ["member", "order", id] })
+      ]);
     },
     onError: (error: unknown) => {
+      if (error instanceof RazorpayCheckoutDismissedError) {
+        toast("Checkout cancelled before payment completed");
+        return;
+      }
+
       const axiosError = error as { response?: { data?: { message?: string } } };
       toast.error(
-        axiosError.response?.data?.message || "Payment session could not be prepared right now"
+        axiosError.response?.data?.message || (error as Error).message || "Payment could not be completed right now"
       );
     }
   });
@@ -345,26 +385,13 @@ export function RenterOrderDetailPage() {
                 className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {paymentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
-                Prepare payment session
+                Pay now
               </button>
             )}
 
             {hasAdvancePayment && (
               <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
                 Advance payment is already registered for this booking.
-              </div>
-            )}
-
-            {paymentIntent && (
-              <div className="mt-5 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-700">
-                <p className="font-medium text-slate-900">Payment session generated</p>
-                <p className="mt-2">Razorpay order: {paymentIntent.razorpayOrderId}</p>
-                <p className="mt-1">
-                  Amount: {formatCurrency(paymentIntent.amountPaise / 100)} {paymentIntent.currency}
-                </p>
-                <p className="mt-2 text-slate-500">
-                  This build prepares the payment order and keeps the flow ready for your payment gateway handoff.
-                </p>
               </div>
             )}
           </article>

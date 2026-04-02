@@ -9,10 +9,11 @@ import {
   getRenterProfile,
   initiateRenterPayment,
   previewRentalOrder,
-  type PaymentInitiationResponse
+  verifyGatewayPayment
 } from "../../services/renter.service";
 import { useAuthStore } from "../../store/authStore";
 import { formatCurrency, formatDateTime, formatStatusLabel, toIsoFromLocalDateTime } from "../../utils/memberUi";
+import { openRazorpayCheckout, RazorpayCheckoutDismissedError } from "../../utils/razorpay";
 
 function buildDefaultStart(): string {
   const value = new Date();
@@ -47,7 +48,7 @@ export function BookToolPage() {
   const [deliveryLat, setDeliveryLat] = useState("");
   const [deliveryLng, setDeliveryLng] = useState("");
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
-  const [paymentIntent, setPaymentIntent] = useState<PaymentInitiationResponse | null>(null);
+  const [paymentCompleted, setPaymentCompleted] = useState(false);
 
   const toolQuery = useQuery({
     queryKey: ["renter", "book-tool", toolId],
@@ -145,15 +146,59 @@ export function BookToolPage() {
   });
 
   const paymentMutation = useMutation({
-    mutationFn: () => initiateRenterPayment(createdOrderId!, user!.id),
-    onSuccess: (result) => {
-      setPaymentIntent(result);
-      toast.success(result.alreadyPaid ? "This booking is already paid" : "Payment session generated");
+    mutationFn: async () => {
+      const paymentIntent = await initiateRenterPayment(createdOrderId!, user!.id);
+
+      if (paymentIntent.alreadyPaid) {
+        return {
+          alreadyPaid: true
+        };
+      }
+
+      const checkoutResult = await openRazorpayCheckout({
+        keyId: paymentIntent.keyId,
+        amountPaise: paymentIntent.amountPaise,
+        currency: paymentIntent.currency,
+        razorpayOrderId: paymentIntent.razorpayOrderId,
+        name: "BorrowBox",
+        description: `Advance payment for ${toolQuery.data?.name ?? "your booking"}`,
+        prefill: {
+          name: user?.name,
+          email: user?.email
+        }
+      });
+
+      const verification = await verifyGatewayPayment({
+        razorpayOrderId: checkoutResult.razorpayOrderId,
+        razorpayPaymentId: checkoutResult.razorpayPaymentId,
+        razorpaySignature: checkoutResult.razorpaySignature
+      });
+
+      return {
+        alreadyPaid: false,
+        verification
+      };
+    },
+    onSuccess: async (result) => {
+      setPaymentCompleted(true);
+      toast.success(result.alreadyPaid ? "This booking is already paid" : "Payment completed successfully");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["member", "orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["renter", "orders"] }),
+        createdOrderId
+          ? queryClient.invalidateQueries({ queryKey: ["renter", "order", createdOrderId] })
+          : Promise.resolve()
+      ]);
     },
     onError: (error: unknown) => {
+      if (error instanceof RazorpayCheckoutDismissedError) {
+        toast("Checkout cancelled before payment completed");
+        return;
+      }
+
       const axiosError = error as { response?: { data?: { message?: string } } };
       toast.error(
-        axiosError.response?.data?.message || "Payment session could not be created right now"
+        axiosError.response?.data?.message || (error as Error).message || "Payment could not be completed right now"
       );
     }
   });
@@ -507,23 +552,24 @@ export function BookToolPage() {
                 >
                   Open order detail
                 </Link>
-                <button
-                  type="button"
-                  disabled={paymentMutation.isPending}
-                  onClick={() => paymentMutation.mutate()}
-                  className="inline-flex items-center gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-medium text-emerald-900 transition hover:border-emerald-300"
-                >
-                  {paymentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
-                  Prepare payment
-                </button>
+                {!paymentCompleted && (
+                  <button
+                    type="button"
+                    disabled={paymentMutation.isPending}
+                    onClick={() => paymentMutation.mutate()}
+                    className="inline-flex items-center gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-medium text-emerald-900 transition hover:border-emerald-300"
+                  >
+                    {paymentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
+                    Pay now
+                  </button>
+                )}
               </div>
 
-              {paymentIntent && (
+              {paymentCompleted && (
                 <div className="mt-5 rounded-2xl border border-emerald-200 bg-white p-4 text-sm text-slate-700">
-                  <p className="font-medium text-slate-900">Payment session ready</p>
-                  <p className="mt-2">Razorpay order: {paymentIntent.razorpayOrderId}</p>
-                  <p className="mt-1">
-                    Amount: {formatCurrency(paymentIntent.amountPaise / 100)} {paymentIntent.currency}
+                  <p className="font-medium text-slate-900">Advance payment captured</p>
+                  <p className="mt-2">
+                    Your booking is paid and ready for the owner confirmation and delivery flow.
                   </p>
                 </div>
               )}

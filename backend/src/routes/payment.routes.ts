@@ -3,6 +3,7 @@ import express, { Router } from "express";
 import {
   deductDeposit,
   initiatePayment,
+  initiateSubscriptionPayment,
   initiateRefund,
   releaseDeposit,
   verifyPayment,
@@ -13,6 +14,12 @@ import { authenticate, requireRole } from "../middleware/auth";
 const router = Router();
 
 router.post("/payments/initiate", authenticate, requireRole("RENTER"), initiatePayment);
+router.post(
+  "/payments/subscription/initiate",
+  authenticate,
+  requireRole("RENTER"),
+  initiateSubscriptionPayment
+);
 router.post("/payments/verify", authenticate, verifyPayment);
 
 // The webhook is also mounted directly in app.ts before express.json()

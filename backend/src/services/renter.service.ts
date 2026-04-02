@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getEffectivePlatformSettings } from "../utils/platform-settings";
 import { prisma } from "../utils/prisma";
 import { ServiceError } from "../utils/service-error";
+import { BORROWBOX_PLUS_PLAN } from "../utils/subscription-plan";
 
 type Actor = {
   id: string;
@@ -11,7 +12,6 @@ type Actor = {
 };
 
 const SAVED_ADDRESS_LIMIT = 8;
-const BORROWBOX_PLUS_ANNUAL_PRICE = 5000;
 
 const updateRenterProfileSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -502,15 +502,15 @@ export async function getRenterSubscriptionSummary(actor: Actor) {
   const bookingCount = orderAggregate._count.id;
   const averageFeePerBooking = bookingCount > 0 ? totalPlatformFeesPaid / bookingCount : 0;
   const breakEvenBookings = averageFeePerBooking > 0
-    ? Math.ceil(BORROWBOX_PLUS_ANNUAL_PRICE / averageFeePerBooking)
+    ? Math.ceil(BORROWBOX_PLUS_PLAN.annualPrice / averageFeePerBooking)
     : null;
   const projectedAnnualSavings = roundCurrency(Math.max(totalPlatformFeesPaid, settings.platformFeeRenter * 400));
 
   return {
     plan: {
-      name: "BorrowBox Plus",
-      annualPrice: BORROWBOX_PLUS_ANNUAL_PRICE,
-      currency: "INR",
+      name: BORROWBOX_PLUS_PLAN.name,
+      annualPrice: BORROWBOX_PLUS_PLAN.annualPrice,
+      currency: BORROWBOX_PLUS_PLAN.currency,
       renterFeePercentWaived: settings.platformFeeRenter
     },
     currentSubscription: currentSubscription

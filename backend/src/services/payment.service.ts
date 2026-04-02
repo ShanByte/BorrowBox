@@ -1,11 +1,19 @@
 import crypto from "crypto";
-import { OrderStatus, PaymentStatus, PaymentType, Prisma } from "@prisma/client";
+import {
+  OrderStatus,
+  PaymentStatus,
+  PaymentType,
+  Prisma,
+  SubscriptionStatus
+} from "@prisma/client";
 import Razorpay from "razorpay";
 import { z } from "zod";
 
+import { createAdminNotifications, createUserNotifications } from "../utils/notifications";
 import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis";
 import { ServiceError } from "../utils/service-error";
+import { addBorrowBoxPlusDuration, BORROWBOX_PLUS_PLAN } from "../utils/subscription-plan";
 
 const INR_CURRENCY = "INR";
 const IDP_LOCK_TTL_SECONDS = 5 * 60;
@@ -13,6 +21,7 @@ const REFUND_CATEGORY_GENERIC = "GENERIC_REFUND";
 const REFUND_CATEGORY_DEPOSIT_RELEASE = "SECURITY_DEPOSIT_RELEASE";
 const PAYMENT_CONTEXT_ADVANCE = "ORDER_ADVANCE";
 const PAYMENT_CONTEXT_DEPOSIT_DEDUCTION = "SECURITY_DEPOSIT_DEDUCTION";
+const PAYMENT_CONTEXT_SUBSCRIPTION = "BORROWBOX_PLUS_ANNUAL";
 
 type Actor = {
   id: string;
@@ -40,9 +49,30 @@ type RazorpayPaymentEntity = {
   error_description?: string | null;
   created_at?: number | null;
 };
+type SubscriptionPaymentResult = {
+  id: string;
+  planName: string;
+  price: number;
+  currency: string;
+  status: SubscriptionStatus;
+  startsAt: string;
+  expiresAt: string;
+  autoRenew: boolean;
+  action: "activated" | "extended";
+};
+type SuccessfulPaymentResult = {
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus | null;
+  subscription: SubscriptionPaymentResult | null;
+};
 
 const initiatePaymentSchema = z.object({
   orderId: z.string().uuid(),
+  renterId: z.string().uuid(),
+  idempotencyKey: z.string().trim().min(6).max(120).optional()
+});
+
+const initiateSubscriptionPaymentSchema = z.object({
   renterId: z.string().uuid(),
   idempotencyKey: z.string().trim().min(6).max(120).optional()
 });
@@ -433,6 +463,163 @@ async function getPendingAdvancePaymentForOrder(orderId: string, userId: string)
   });
 }
 
+async function getPendingSubscriptionPaymentForUser(userId: string) {
+  return prisma.payment.findFirst({
+    where: {
+      orderId: null,
+      userId,
+      type: PaymentType.SUBSCRIPTION,
+      status: PaymentStatus.PENDING
+    },
+    orderBy: {
+      createdAt: "desc"
+    }
+  });
+}
+
+async function activateBorrowBoxPlusSubscription(
+  tx: Prisma.TransactionClient,
+  payment: {
+    id: string;
+    userId: string;
+    amount: Prisma.Decimal | number;
+    currency: string;
+  },
+  {
+    actorId,
+    fallbackUserId,
+    ipAddress,
+    userAgent
+  }: {
+    actorId?: string;
+    fallbackUserId: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }
+): Promise<SubscriptionPaymentResult> {
+  const existingSubscription = await tx.subscription.findUnique({
+    where: {
+      userId: payment.userId
+    }
+  });
+  const now = new Date();
+  const isActiveExtension =
+    existingSubscription?.status === SubscriptionStatus.ACTIVE &&
+    existingSubscription.expiresAt.getTime() >= now.getTime();
+  const baseDate = isActiveExtension ? existingSubscription!.expiresAt : now;
+  const nextExpiresAt = addBorrowBoxPlusDuration(baseDate);
+  const startsAt = isActiveExtension && existingSubscription ? existingSubscription.startsAt : now;
+  const action = isActiveExtension ? "extended" : "activated";
+
+  const nextSubscription = existingSubscription
+    ? await tx.subscription.update({
+        where: {
+          userId: payment.userId
+        },
+        data: {
+          planName: BORROWBOX_PLUS_PLAN.name,
+          price: toNumber(payment.amount),
+          currency: payment.currency,
+          startsAt,
+          expiresAt: nextExpiresAt,
+          status: SubscriptionStatus.ACTIVE,
+          autoRenew: false,
+          cancelledAt: null
+        }
+      })
+    : await tx.subscription.create({
+        data: {
+          userId: payment.userId,
+          planName: BORROWBOX_PLUS_PLAN.name,
+          price: toNumber(payment.amount),
+          currency: payment.currency,
+          startsAt,
+          expiresAt: nextExpiresAt,
+          status: SubscriptionStatus.ACTIVE,
+          autoRenew: false
+        }
+      });
+
+  await createAuditLog(tx, {
+    actorId,
+    fallbackUserId,
+    action: action === "extended" ? "SUBSCRIPTION_EXTENDED" : "SUBSCRIPTION_ACTIVATED",
+    resourceType: "SUBSCRIPTION",
+    resourceId: nextSubscription.id,
+    oldValue: existingSubscription
+      ? {
+          status: existingSubscription.status,
+          expiresAt: existingSubscription.expiresAt.toISOString(),
+          autoRenew: existingSubscription.autoRenew
+        }
+      : null,
+    newValue: {
+      status: nextSubscription.status,
+      expiresAt: nextSubscription.expiresAt.toISOString(),
+      autoRenew: nextSubscription.autoRenew,
+      paymentId: payment.id
+    },
+    ipAddress,
+    userAgent
+  });
+
+  return {
+    id: nextSubscription.id,
+    planName: nextSubscription.planName,
+    price: toNumber(nextSubscription.price),
+    currency: nextSubscription.currency,
+    status: nextSubscription.status,
+    startsAt: nextSubscription.startsAt.toISOString(),
+    expiresAt: nextSubscription.expiresAt.toISOString(),
+    autoRenew: nextSubscription.autoRenew,
+    action
+  };
+}
+
+async function sendSubscriptionPurchaseNotifications(
+  userId: string,
+  subscription: SubscriptionPaymentResult
+): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: {
+      id: userId
+    },
+    select: {
+      name: true
+    }
+  });
+  const formattedExpiry = new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium"
+  }).format(new Date(subscription.expiresAt));
+
+  await Promise.all([
+    createUserNotifications({
+      userIds: [userId],
+      type: "PAYMENT",
+      title:
+        subscription.action === "extended"
+          ? `${subscription.planName} extended`
+          : `${subscription.planName} activated`,
+      body: `Your subscription is active until ${formattedExpiry}. Auto-renew stays off until recurring billing is enabled.`,
+      metadata: {
+        path: "/subscription",
+        subscriptionId: subscription.id
+      }
+    }),
+    createAdminNotifications({
+      type: "PAYMENT",
+      title: "Subscription payment captured",
+      body: `${user?.name ?? "A renter"} ${subscription.action === "extended" ? "extended" : "purchased"} ${subscription.planName}.`,
+      metadata: {
+        path: "/subscriptions",
+        subscriptionId: subscription.id,
+        subscriberId: userId
+      },
+      excludeUserId: userId
+    })
+  ]);
+}
+
 function mapRazorpayRefundStatus(status: unknown): PaymentStatus {
   if (status === "processed") {
     return PaymentStatus.SUCCESS;
@@ -512,16 +699,9 @@ async function markPaymentSuccessful(
   tx: Prisma.TransactionClient,
   payment: {
     id: string;
-    status: PaymentStatus;
-    razorpayPaymentId: string | null;
-    razorpaySignature: string | null;
-    gatewayResponse: Prisma.JsonValue | null;
-    orderId: string | null;
+    userId: string;
   },
-  order: {
-    id: string;
-    status: OrderStatus;
-  } | null,
+  order: { id: string } | null,
   {
     razorpayPaymentId,
     razorpaySignature,
@@ -541,23 +721,46 @@ async function markPaymentSuccessful(
     ipAddress?: string;
     userAgent?: string;
   }
-) {
+) : Promise<SuccessfulPaymentResult> {
+  const currentPayment = await tx.payment.findUnique({
+    where: {
+      id: payment.id
+    }
+  });
+
+  if (!currentPayment) {
+    throw new ServiceError(404, "Payment not found.");
+  }
+
+  const currentOrder = order
+    ? await tx.order.findUnique({
+        where: {
+          id: order.id
+        },
+        select: {
+          id: true,
+          status: true
+        }
+      })
+    : null;
+
   if (
-    payment.status === PaymentStatus.SUCCESS &&
-    payment.razorpayPaymentId === razorpayPaymentId
+    currentPayment.status === PaymentStatus.SUCCESS &&
+    currentPayment.razorpayPaymentId === razorpayPaymentId
   ) {
     return {
-      paymentStatus: payment.status,
-      orderStatus: order?.status ?? null
+      paymentStatus: currentPayment.status,
+      orderStatus: currentOrder?.status ?? null,
+      subscription: null
     };
   }
 
   const nextOrderStatus =
-    order &&
-    order.status !== OrderStatus.CANCELLED &&
-    order.status !== OrderStatus.COMPLETED
+    currentOrder &&
+    currentOrder.status !== OrderStatus.CANCELLED &&
+    currentOrder.status !== OrderStatus.COMPLETED
       ? OrderStatus.CONFIRMED
-      : order?.status ?? null;
+      : currentOrder?.status ?? null;
 
   await tx.payment.update({
     where: { id: payment.id },
@@ -566,18 +769,32 @@ async function markPaymentSuccessful(
       razorpayPaymentId,
       razorpaySignature,
       completedAt: new Date(),
-      gatewayResponse: mergeGatewayMetadata(payment.gatewayResponse, gatewayUpdates)
+      gatewayResponse: mergeGatewayMetadata(currentPayment.gatewayResponse, gatewayUpdates)
     }
   });
 
-  if (order && nextOrderStatus === OrderStatus.CONFIRMED && order.status !== OrderStatus.CONFIRMED) {
+  if (
+    currentOrder &&
+    nextOrderStatus === OrderStatus.CONFIRMED &&
+    currentOrder.status !== OrderStatus.CONFIRMED
+  ) {
     await tx.order.update({
-      where: { id: order.id },
+      where: { id: currentOrder.id },
       data: {
         status: OrderStatus.CONFIRMED
       }
     });
   }
+
+  const subscription =
+    currentPayment.type === PaymentType.SUBSCRIPTION
+      ? await activateBorrowBoxPlusSubscription(tx, currentPayment, {
+          actorId,
+          fallbackUserId,
+          ipAddress,
+          userAgent
+        })
+      : null;
 
   await createAuditLog(tx, {
     actorId,
@@ -586,8 +803,8 @@ async function markPaymentSuccessful(
     resourceType: "PAYMENT",
     resourceId: payment.id,
     oldValue: {
-      status: payment.status,
-      orderStatus: order?.status ?? null
+      status: currentPayment.status,
+      orderStatus: currentOrder?.status ?? null
     },
     newValue: {
       status: PaymentStatus.SUCCESS,
@@ -600,7 +817,8 @@ async function markPaymentSuccessful(
 
   return {
     paymentStatus: PaymentStatus.SUCCESS,
-    orderStatus: nextOrderStatus
+    orderStatus: nextOrderStatus,
+    subscription
   };
 }
 
@@ -901,6 +1119,130 @@ export async function initiatePayment(
   }
 }
 
+export async function initiateSubscriptionPayment(
+  actor: Actor,
+  payload: unknown,
+  ipAddress?: string,
+  userAgent?: string
+) {
+  ensureRole(actor, "RENTER");
+
+  const input = initiateSubscriptionPaymentSchema.parse(payload);
+  if (input.renterId !== actor.id) {
+    throw new ServiceError(403, "Forbidden");
+  }
+
+  const derivedIdempotencyKey =
+    input.idempotencyKey ?? `subscription:${actor.id}:borrowbox-plus:annual`;
+  const idempotencyLockKey = `payment:initiate:${derivedIdempotencyKey}`;
+  const lockAcquired = await reserveIdempotencyLock(idempotencyLockKey);
+
+  if (!lockAcquired) {
+    const pendingPayment = await getPendingSubscriptionPaymentForUser(actor.id);
+    if (pendingPayment?.razorpayOrderId) {
+      return {
+        paymentId: pendingPayment.id,
+        razorpayOrderId: pendingPayment.razorpayOrderId,
+        keyId: requireEnv("RAZORPAY_KEY_ID"),
+        amountPaise: toPaise(toNumber(pendingPayment.amount)),
+        currency: pendingPayment.currency,
+        planName: BORROWBOX_PLUS_PLAN.name,
+        durationDays: BORROWBOX_PLUS_PLAN.durationDays
+      };
+    }
+
+    throw new ServiceError(409, "A subscription payment is already being initiated.");
+  }
+
+  try {
+    const existingPendingPayment = await getPendingSubscriptionPaymentForUser(actor.id);
+    if (existingPendingPayment?.razorpayOrderId) {
+      return {
+        paymentId: existingPendingPayment.id,
+        razorpayOrderId: existingPendingPayment.razorpayOrderId,
+        keyId: requireEnv("RAZORPAY_KEY_ID"),
+        amountPaise: toPaise(toNumber(existingPendingPayment.amount)),
+        currency: existingPendingPayment.currency,
+        planName: BORROWBOX_PLUS_PLAN.name,
+        durationDays: BORROWBOX_PLUS_PLAN.durationDays
+      };
+    }
+
+    const amountRupees = BORROWBOX_PLUS_PLAN.annualPrice;
+    const amountPaise = toPaise(amountRupees);
+    const razorpayOrder = (await getRazorpayClient().orders.create({
+      amount: amountPaise,
+      currency: BORROWBOX_PLUS_PLAN.currency,
+      receipt: `sub_${actor.id.slice(0, 8)}_${Date.now().toString().slice(-8)}`,
+      notes: {
+        renterId: actor.id,
+        planName: BORROWBOX_PLUS_PLAN.name,
+        durationDays: String(BORROWBOX_PLUS_PLAN.durationDays),
+        idempotencyKey: derivedIdempotencyKey
+      }
+    })) as {
+      id: string;
+      amount: number;
+      currency: string;
+      status?: string;
+      created_at?: number;
+    };
+
+    const payment = await prisma.payment.create({
+      data: {
+        userId: actor.id,
+        type: PaymentType.SUBSCRIPTION,
+        amount: amountRupees,
+        currency: BORROWBOX_PLUS_PLAN.currency,
+        razorpayOrderId: razorpayOrder.id,
+        status: PaymentStatus.PENDING,
+        gatewayResponse: {
+          context: PAYMENT_CONTEXT_SUBSCRIPTION,
+          planName: BORROWBOX_PLUS_PLAN.name,
+          durationDays: BORROWBOX_PLUS_PLAN.durationDays,
+          idempotencyKey: derivedIdempotencyKey,
+          snapshot: {
+            id: razorpayOrder.id,
+            amountPaise: razorpayOrder.amount,
+            currency: razorpayOrder.currency,
+            status: razorpayOrder.status ?? "created",
+            createdAtUnix: razorpayOrder.created_at ?? null
+          }
+        }
+      }
+    });
+
+    await createAuditLog(prisma, {
+      actorId: actor.id,
+      action: "PAYMENT_INITIATED",
+      resourceType: "PAYMENT",
+      resourceId: payment.id,
+      oldValue: null,
+      newValue: {
+        status: payment.status,
+        type: payment.type,
+        amount: amountRupees,
+        razorpayOrderId: razorpayOrder.id,
+        planName: BORROWBOX_PLUS_PLAN.name
+      },
+      ipAddress,
+      userAgent
+    });
+
+    return {
+      paymentId: payment.id,
+      razorpayOrderId: razorpayOrder.id,
+      keyId: requireEnv("RAZORPAY_KEY_ID"),
+      amountPaise,
+      currency: BORROWBOX_PLUS_PLAN.currency,
+      planName: BORROWBOX_PLUS_PLAN.name,
+      durationDays: BORROWBOX_PLUS_PLAN.durationDays
+    };
+  } finally {
+    await releaseIdempotencyLock(idempotencyLockKey);
+  }
+}
+
 export async function verifyPayment(
   actor: Actor,
   payload: unknown,
@@ -947,7 +1289,8 @@ export async function verifyPayment(
     return {
       paymentId: payment.id,
       paymentStatus: payment.status,
-      orderStatus: payment.order?.status ?? null
+      orderStatus: payment.order?.status ?? null,
+      subscription: null
     };
   }
 
@@ -990,10 +1333,15 @@ export async function verifyPayment(
     })
   );
 
+  if (result.subscription) {
+    await sendSubscriptionPurchaseNotifications(payment.userId, result.subscription);
+  }
+
   return {
     paymentId: payment.id,
     paymentStatus: result.paymentStatus,
-    orderStatus: result.orderStatus
+    orderStatus: result.orderStatus,
+    subscription: result.subscription
   };
 }
 
@@ -1056,7 +1404,7 @@ export async function processWebhook(
       return { received: true, event, processed: false };
     }
 
-    await prisma.$transaction(async (tx) =>
+    const result = await prisma.$transaction(async (tx) =>
       markPaymentSuccessful(tx, payment, payment.order, {
         razorpayPaymentId,
         gatewayUpdates: {
@@ -1069,6 +1417,10 @@ export async function processWebhook(
         userAgent
       })
     );
+
+    if (result.subscription) {
+      await sendSubscriptionPurchaseNotifications(payment.userId, result.subscription);
+    }
 
     return { received: true, event, processed: true };
   }
