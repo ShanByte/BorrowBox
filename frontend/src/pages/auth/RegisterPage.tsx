@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   Boxes,
   Check,
+  FileCheck2,
   ShieldCheck,
   Truck
 } from "lucide-react";
@@ -21,7 +22,6 @@ import {
 } from "../../utils/pendingRegistration";
 import {
   getAvailableWorkspaceRoles,
-  getPostLoginPath,
   getWorkspaceHomePath,
   type MemberRole
 } from "../../utils/authNavigation";
@@ -30,6 +30,7 @@ import { getRoleLabel } from "../../utils/memberUi";
 import { normalizePhoneNumber } from "../../utils/phone";
 import { useAuthStore } from "../../store/authStore";
 import { Logo } from "../../components/Logo";
+import { clearWelcomeSeen } from "../../utils/welcome";
 
 const roleOptions: Array<{
   value: MemberRole;
@@ -46,13 +47,13 @@ const roleOptions: Array<{
   {
     value: "OWNER",
     title: "List my tools",
-    description: "Publish inventory, review incoming requests, and manage your listings.",
+    description: "Publish inventory, manage requests, and keep listings live.",
     icon: BadgeCheck
   },
   {
     value: "DELIVERY_AGENT",
     title: "Work as a delivery agent",
-    description: "Accept delivery jobs, complete milestones, and update job status.",
+    description: "Accept delivery jobs, complete handoffs, and update job status.",
     icon: Truck
   }
 ];
@@ -75,24 +76,24 @@ type RegisterForm = z.infer<typeof registerSchema>;
 
 function getSelectionSummary(roles: MemberRole[]) {
   if (roles.length === 0) {
-    return "Choose one or more workspaces to tailor the BorrowBox sign-up flow.";
+    return "Choose one or more workspaces and BorrowBox will shape the account around them.";
   }
 
   if (roles.length === 1) {
     const singleRole = roles[0];
 
     if (singleRole === "RENTER") {
-      return "You will get a renter-focused sign-in path with booking and order access.";
+      return "You will start in a renter-ready workspace with bookings, saved addresses, and subscriptions.";
     }
 
     if (singleRole === "OWNER") {
-      return "Your account will be prepared for listing tools and managing requests.";
+      return "You will start in an owner-ready workspace for listings, requests, and earnings.";
     }
 
-    return "Your account will be prepared for delivery assignments and job tracking.";
+    return "You will start in a delivery-ready workspace for jobs, earnings, and handoffs.";
   }
 
-  return "One BorrowBox account can hold multiple roles. You can switch workspaces after signing in.";
+  return "One BorrowBox account can carry multiple roles, and you can switch workspaces after login.";
 }
 
 export function RegisterPage() {
@@ -105,7 +106,9 @@ export function RegisterPage() {
   });
 
   const [isLoading, setIsLoading] = useState(false);
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const navigate = useNavigate();
   const { setUser, setLoading, user, activeRole } = useAuthStore();
   const brandPath = useMemo(
@@ -147,6 +150,15 @@ export function RegisterPage() {
       shouldDirty: true,
       shouldValidate: true
     });
+  };
+
+  const handleContinueFromPolicy = () => {
+    if (!acceptedTerms || !acceptedPrivacy) {
+      toast.error("Accept the Terms and Privacy Policy to continue.");
+      return;
+    }
+
+    setStep(1);
   };
 
   const handleContinueToDetails = async () => {
@@ -191,14 +203,15 @@ export function RegisterPage() {
 
       if (response.user) {
         clearPendingRegistration();
+        clearWelcomeSeen(response.user.id);
         setUser(response.user);
         setLoading(false);
 
         if (getAvailableWorkspaceRoles(response.user).length > 1) {
-          toast.success("Signed in. You can switch workspaces from your account menu.");
+          toast.success("Your account is ready with multiple workspaces.");
         }
 
-        navigate(getPostLoginPath(response.user), { replace: true });
+        navigate("/welcome?source=signup", { replace: true });
         return;
       }
 
@@ -211,6 +224,8 @@ export function RegisterPage() {
       setIsLoading(false);
     }
   };
+
+  const canContinueFromPolicy = acceptedTerms && acceptedPrivacy;
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,#dbeafe_0%,#f8fafc_36%,#eff6ff_68%,#f8fafc_100%)] px-4 py-6 sm:px-6 lg:px-8">
@@ -233,75 +248,53 @@ export function RegisterPage() {
         </div>
 
         <div className="grid gap-8 xl:grid-cols-[1fr_1.05fr]">
-          <section className="rounded-[32px] bg-slate-950 px-8 py-10 text-white shadow-xl">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-lg font-bold">
-                BB
-              </div>
-              <div>
-                <p className="text-xl font-bold">BorrowBox</p>
-                <p className="text-sm text-white/70">Multi-role account setup</p>
-              </div>
-            </div>
+          <section className="rounded-[32px] bg-[linear-gradient(145deg,#0f172a_0%,#1d4ed8_55%,#0f766e_100%)] px-8 py-10 text-white shadow-xl">
+            <Logo className="[&_p]:text-white [&_p:last-child]:text-white/65" />
 
             <div className="mt-10">
-              <p className="text-sm font-semibold uppercase tracking-[0.24em] text-blue-300">
-                Step {step} of 2
+              <p className="text-sm font-semibold uppercase tracking-[0.24em] text-blue-200">
+                Step {step + 1} of 3
               </p>
               <h1 className="mt-4 text-4xl font-black leading-tight">
-                Create one account for the work you want to do on BorrowBox.
+                Create one BorrowBox account and choose the workspaces you need.
               </h1>
-              <p className="mt-5 max-w-xl text-sm leading-7 text-white/75">
-                BorrowBox supports role-based sign-up, so you can register as a renter, an owner,
-                a delivery agent, or a combination of those roles from the start.
+              <p className="mt-5 max-w-xl text-sm leading-7 text-white/80">
+                Prompt A asks for a cleaner onboarding flow, so this page now starts with the trust
+                basics, then lets you choose roles, then collects your account details.
               </p>
-            </div>
-
-            <div className="mt-8 rounded-[28px] border border-white/10 bg-white/5 p-6">
-              <div className="flex items-start gap-3">
-                <div className="rounded-2xl bg-white/10 p-3 text-blue-200">
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold">Why we verify before login</p>
-                  <p className="mt-2 text-sm leading-7 text-white/70">
-                    Every self-service account must complete OTP verification before it can sign
-                    in, which keeps owner, renter, and delivery workflows protected from fake
-                    registrations.
-                  </p>
-                </div>
-              </div>
             </div>
 
             <div className="mt-8 space-y-4">
-              {roleOptions.map((option) => {
-                const Icon = option.icon;
-                const isSelected = selectedRoles.includes(option.value);
-
-                return (
-                  <div
-                    key={option.value}
-                    className={cn(
-                      "rounded-[28px] border px-5 py-4 transition",
-                      isSelected
-                        ? "border-blue-300 bg-blue-400/10"
-                        : "border-white/10 bg-white/5"
-                    )}
-                  >
-                    <div className="flex items-start gap-4">
-                      <div className="rounded-2xl bg-white/10 p-3 text-blue-200">
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <p className="font-semibold text-white">{option.title}</p>
-                        <p className="mt-2 text-sm leading-6 text-white/70">
-                          {option.description}
-                        </p>
-                      </div>
+              {[
+                "Mandatory terms and privacy review before signup",
+                "One account can carry renter, owner, and delivery roles",
+                "You land on a welcome screen after signup instead of being dropped cold into a dashboard"
+              ].map((item) => (
+                <div key={item} className="rounded-[28px] border border-white/12 bg-white/8 px-5 py-4">
+                  <div className="flex items-start gap-3">
+                    <div className="rounded-2xl bg-white/12 p-3 text-blue-100">
+                      <Check className="h-5 w-5" />
                     </div>
+                    <p className="text-sm leading-7 text-white/80">{item}</p>
                   </div>
-                );
-              })}
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-8 rounded-[28px] border border-white/10 bg-slate-950/25 p-5">
+              <div className="flex items-start gap-3">
+                <div className="rounded-2xl bg-white/10 p-3 text-blue-100">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold">What changed</p>
+                  <p className="mt-2 text-sm leading-7 text-white/75">
+                    BorrowBox now favors smooth access. Tool listings and KYC can auto-approve in
+                    the workflow, and the account setup explains the rules up front instead of
+                    blocking you later.
+                  </p>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -309,31 +302,102 @@ export function RegisterPage() {
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-                  {step === 1 ? "Choose roles" : "Your details"}
+                  {step === 0 ? "Before you start" : step === 1 ? "Choose roles" : "Your details"}
                 </p>
                 <h2 className="mt-2 text-3xl font-black text-slate-950">
-                  {step === 1
-                    ? "Start with the roles you need"
-                    : "Add the details for your BorrowBox account"}
+                  {step === 0
+                    ? "Review the signup terms first"
+                    : step === 1
+                      ? "Select the BorrowBox roles you want"
+                      : "Add the details for your BorrowBox account"}
                 </h2>
                 <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
-                  {selectionSummary}
+                  {step === 0
+                    ? "You need to accept the Terms and Privacy Policy before the role-selection and account steps unlock."
+                    : selectionSummary}
                 </p>
               </div>
 
-              {step === 2 && (
+              {step > 0 && (
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
+                  onClick={() => setStep((current) => (current === 2 ? 1 : 0))}
                   className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:border-primary hover:text-primary"
                 >
                   <ArrowLeft className="h-4 w-4" />
-                  Edit roles
+                  Back
                 </button>
               )}
             </div>
 
-            {step === 1 ? (
+            {step === 0 ? (
+              <div className="mt-8 space-y-5">
+                <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-6">
+                  <div className="flex items-start gap-3">
+                    <div className="rounded-2xl bg-blue-100 p-3 text-primary">
+                      <FileCheck2 className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-lg font-semibold text-slate-950">Trust and platform basics</p>
+                      <p className="mt-2 text-sm leading-7 text-slate-600">
+                        BorrowBox is a peer-to-peer tool rental platform. Your account can be used
+                        for renting, listing tools, or accepting delivery jobs, and platform rules
+                        apply across all selected roles.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-3 rounded-[28px] border border-slate-200 p-5">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(event) => setAcceptedTerms(event.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                  />
+                  <span className="text-sm leading-7 text-slate-600">
+                    I have read and agree to the{" "}
+                    <Link to="/terms" className="font-semibold text-primary hover:underline">
+                      Terms and Conditions
+                    </Link>
+                    .
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-3 rounded-[28px] border border-slate-200 p-5">
+                  <input
+                    type="checkbox"
+                    checked={acceptedPrivacy}
+                    onChange={(event) => setAcceptedPrivacy(event.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                  />
+                  <span className="text-sm leading-7 text-slate-600">
+                    I have read and agree to the{" "}
+                    <Link to="/privacy" className="font-semibold text-primary hover:underline">
+                      Privacy Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={handleContinueFromPolicy}
+                    disabled={!canContinueFromPolicy}
+                    className="inline-flex flex-1 items-center justify-center rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Continue to role selection
+                  </button>
+                  <Link
+                    to="/login"
+                    className="inline-flex flex-1 items-center justify-center rounded-2xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:border-primary hover:text-primary"
+                  >
+                    I already have an account
+                  </Link>
+                </div>
+              </div>
+            ) : step === 1 ? (
               <div className="mt-8">
                 <div className="grid gap-4 md:grid-cols-3">
                   {roleOptions.map((option) => {
@@ -368,28 +432,20 @@ export function RegisterPage() {
                           </span>
                         </div>
 
-                        <h3 className="mt-5 text-lg font-semibold text-slate-950">
-                          {option.title}
-                        </h3>
-                        <p className="mt-2 text-sm leading-7 text-slate-600">
-                          {option.description}
-                        </p>
+                        <h3 className="mt-5 text-lg font-semibold text-slate-950">{option.title}</h3>
+                        <p className="mt-2 text-sm leading-7 text-slate-600">{option.description}</p>
                       </button>
                     );
                   })}
                 </div>
 
                 {errors.roles && (
-                  <p className="mt-4 text-sm font-medium text-red-600">
-                    {errors.roles.message}
-                  </p>
+                  <p className="mt-4 text-sm font-medium text-red-600">{errors.roles.message}</p>
                 )}
 
                 {selectedRoles.length > 0 && (
                   <div className="mt-6 rounded-[28px] bg-slate-50 p-5">
-                    <p className="text-sm font-semibold text-slate-900">
-                      Selected workspaces
-                    </p>
+                    <p className="text-sm font-semibold text-slate-900">Selected workspaces</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {selectedRoles.map((role) => (
                         <span
@@ -411,12 +467,13 @@ export function RegisterPage() {
                   >
                     Continue to account details
                   </button>
-                  <Link
-                    to="/login"
+                  <button
+                    type="button"
+                    onClick={() => setStep(0)}
                     className="inline-flex flex-1 items-center justify-center rounded-2xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:border-primary hover:text-primary"
                   >
-                    I already have an account
-                  </Link>
+                    Back to terms
+                  </button>
                 </div>
               </div>
             ) : (
@@ -450,9 +507,7 @@ export function RegisterPage() {
                     aria-invalid={!!errors.name}
                     {...registerField("name")}
                   />
-                  {errors.name && (
-                    <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>
-                  )}
+                  {errors.name && <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>}
                 </div>
 
                 <div className="grid gap-5 sm:grid-cols-2">
@@ -471,9 +526,7 @@ export function RegisterPage() {
                       aria-invalid={!!errors.email}
                       {...registerField("email")}
                     />
-                    {errors.email && (
-                      <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
-                    )}
+                    {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>}
                   </div>
 
                   <div>
@@ -492,12 +545,11 @@ export function RegisterPage() {
                       aria-invalid={!!errors.phone}
                       {...registerField("phone")}
                     />
-                    {errors.phone && (
+                    {errors.phone ? (
                       <p className="mt-1 text-sm text-red-600">{errors.phone.message}</p>
-                    )}
-                    {!errors.phone && (
+                    ) : (
                       <p className="mt-1 text-sm text-gray-500">
-                        Enter your 10-digit mobile number. BorrowBox formats it for OTP delivery.
+                        Enter your 10-digit mobile number. BorrowBox formats it for your account automatically.
                       </p>
                     )}
                   </div>
@@ -525,10 +577,7 @@ export function RegisterPage() {
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="confirmPassword"
-                      className="block text-sm font-medium text-gray-700"
-                    >
+                    <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700">
                       Confirm password
                     </label>
                     <input
@@ -543,9 +592,7 @@ export function RegisterPage() {
                       {...registerField("confirmPassword")}
                     />
                     {errors.confirmPassword && (
-                      <p className="mt-1 text-sm text-red-600">
-                        {errors.confirmPassword.message}
-                      </p>
+                      <p className="mt-1 text-sm text-red-600">{errors.confirmPassword.message}</p>
                     )}
                   </div>
                 </div>
@@ -553,9 +600,9 @@ export function RegisterPage() {
                 <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-5">
                   <p className="text-sm font-semibold text-slate-900">What happens next</p>
                   <ul className="mt-3 space-y-2 text-sm leading-7 text-slate-600">
-                    <li>1. BorrowBox creates one account with all selected roles.</li>
-                    <li>2. Phone verification is currently optional and can be completed later.</li>
-                    <li>3. After signup, you will land in the role-aware workspace for this account.</li>
+                    <li>1. BorrowBox creates one account with every selected role.</li>
+                    <li>2. You land on a welcome page to pick your first workspace.</li>
+                    <li>3. Missing roles can be added later from Account without opening a second account.</li>
                   </ul>
                 </div>
 

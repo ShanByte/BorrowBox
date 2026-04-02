@@ -5,6 +5,14 @@ import { redis } from "../utils/redis";
 
 const router = Router();
 
+export async function pingHandler(_req: Parameters<typeof router.get>[1], res: any) {
+  res.status(200).json({
+    status: "ok",
+    message: "pong",
+    timestamp: new Date().toISOString()
+  });
+}
+
 router.get("/", async (_req, res) => {
   const [dbResult, redisResult] = await Promise.allSettled([
     prisma.$queryRaw`SELECT 1`,
@@ -24,5 +32,7 @@ router.get("/", async (_req, res) => {
     timestamp: new Date().toISOString()
   });
 });
+
+router.get("/ping", pingHandler);
 
 export default router;

@@ -49,8 +49,8 @@ export interface SavedAddressPayload {
   addressText: string;
   city?: string;
   pincode?: string;
-  latitude: number;
-  longitude: number;
+  latitude?: number;
+  longitude?: number;
   isDefault?: boolean;
   deliveryNotes?: string;
 }
@@ -61,8 +61,11 @@ export interface RentalOrderPreviewPayload {
   endDatetime: string;
   quantity: number;
   deliveryAddress: string;
-  deliveryLat: number;
-  deliveryLng: number;
+  deliveryCity: string;
+  deliveryPincode: string;
+  deliveryNotes?: string;
+  deliveryLat?: number;
+  deliveryLng?: number;
 }
 
 export interface RentalOrderPreview {

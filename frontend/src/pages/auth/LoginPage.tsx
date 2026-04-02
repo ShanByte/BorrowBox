@@ -24,6 +24,7 @@ import {
 import { loadPendingRegistration } from "../../utils/pendingRegistration";
 import { Logo } from "../../components/Logo";
 import { cn } from "../../utils/adminUi";
+import { hasSeenWelcome } from "../../utils/welcome";
 
 const loginSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -51,7 +52,6 @@ const quickHighlights = [
 ] as const;
 
 export function LoginPage() {
-  const isTwoFactorUiEnabled = import.meta.env.VITE_AUTH_ENABLE_2FA === "true";
   usePageMeta({
     title: "Sign in",
     description:
@@ -96,7 +96,9 @@ export function LoginPage() {
         toast.success("Signed in. You can switch workspaces from your account menu.");
       }
 
-      navigate(getPostLoginPath(user), { replace: true });
+      navigate(hasSeenWelcome(user.id) ? getPostLoginPath(user) : "/welcome?source=login", {
+        replace: true
+      });
     } catch (err: unknown) {
       const axiosErr = err as {
         response?: {
@@ -114,11 +116,6 @@ export function LoginPage() {
       const pendingRegistration = loadPendingRegistration();
       if (status === 401) {
         if (
-          isTwoFactorUiEnabled &&
-          (message === "Two-factor code required" || message === "Invalid two-factor code")
-        ) {
-          toast.error("Extra sign-in verification is currently unavailable on this form.");
-        } else if (
           pendingRegistration &&
           pendingRegistration.email.toLowerCase() === data.email.trim().toLowerCase()
         ) {
@@ -274,17 +271,6 @@ export function LoginPage() {
                 </div>
               </div>
 
-              <div className="mt-6 flex flex-wrap gap-2">
-                {["Renter", "Owner", "Delivery Agent", "Admin"].map((label) => (
-                  <span
-                    key={label}
-                    className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-primary"
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
-
               <div className="mt-8 space-y-6">
                 <div className="space-y-3">
           {reason === "timeout" && (
@@ -391,10 +377,22 @@ export function LoginPage() {
             </div>
 
                   <div className="rounded-[28px] border border-slate-200 bg-slate-50 px-4 py-4 text-sm leading-7 text-slate-600">
-                    BorrowBox keeps renters, owners, delivery agents, and admins on one cleaner
-                    sign-in path so the workspace can adapt after login instead of forcing separate
+                    BorrowBox uses one cleaner sign-in path and then opens the right workspace for
+                    your account, so you do not need separate renter, owner, delivery, or admin
                     portals.
                   </div>
+
+                  <p className="text-center text-xs uppercase tracking-[0.24em] text-slate-400">
+                    By continuing, you agree to the{" "}
+                    <Link to="/terms" className="text-slate-500 transition hover:text-primary">
+                      Terms
+                    </Link>{" "}
+                    and{" "}
+                    <Link to="/privacy" className="text-slate-500 transition hover:text-primary">
+                      Privacy Policy
+                    </Link>
+                    .
+                  </p>
 
             <p className="text-center text-sm text-slate-600">
               Don&apos;t have an account yet?{" "}

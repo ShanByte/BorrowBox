@@ -12,7 +12,6 @@ export interface AuthUser {
   roles: BorrowBoxRole[];
   isEmailVerified?: boolean;
   isPhoneVerified?: boolean;
-  totpEnabled?: boolean;
 }
 
 interface AuthState {

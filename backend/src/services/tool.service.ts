@@ -8,6 +8,7 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 
+import { estimateCoordinatesFromAddress, normalizePincode } from "../utils/location-estimate";
 import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis";
 import { logger } from "../utils/logger";
@@ -17,7 +18,7 @@ const SEARCH_CACHE_PREFIX = "tool-search:";
 const SEARCH_CACHE_TTL_SECONDS = 120;
 const TOOL_BLOCK_REASON_PREFIX = "ORDER:";
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
-const MIN_OWNER_TOOL_IMAGES = 2;
+const MIN_OWNER_TOOL_IMAGES = 1;
 
 type Actor = {
   id: string;
@@ -176,9 +177,9 @@ const toolWriteSchemaBase = z.object({
   securityDeposit: z.coerce.number().nonnegative(),
   addressText: z.string().trim().min(5).max(300),
   city: z.string().trim().min(2).max(100),
-  pincode: z.string().trim().min(4).max(12),
-  latitude: z.coerce.number().min(-90).max(90),
-  longitude: z.coerce.number().min(-180).max(180),
+  pincode: z.string().trim().min(4).max(12).transform((value) => normalizePincode(value)),
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
   isAvailable: z.coerce.boolean().optional(),
   images: z.array(z.string().url()).max(10).optional()
 });
@@ -210,6 +211,16 @@ const createToolSchema = toolWriteSchemaBase.superRefine((value, ctx) => {
       message: "A slot label is required when using slot-based pricing."
     });
   }
+
+  const hasLatitude = value.latitude !== undefined;
+  const hasLongitude = value.longitude !== undefined;
+  if (hasLatitude !== hasLongitude) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["latitude"],
+      message: "latitude and longitude must be provided together."
+    });
+  }
 });
 
 const updateToolSchemaBase = toolWriteSchemaBase
@@ -229,6 +240,16 @@ const updateToolSchema = updateToolSchemaBase
         code: z.ZodIssueCode.custom,
         path: ["images"],
         message: `At least ${MIN_OWNER_TOOL_IMAGES} images are required before submitting a listing.`
+      });
+    }
+
+    const hasLatitude = value.latitude !== undefined;
+    const hasLongitude = value.longitude !== undefined;
+    if (hasLatitude !== hasLongitude) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["latitude"],
+        message: "latitude and longitude must be provided together."
       });
     }
   });
@@ -487,22 +508,6 @@ async function ensureToolCategoryExists(categoryId: string): Promise<void> {
   }
 }
 
-async function ensureOwnerKycApproved(ownerId: string): Promise<void> {
-  const approvedKyc = await prisma.kycDocument.findFirst({
-    where: {
-      userId: ownerId,
-      status: KycStatus.APPROVED
-    },
-    select: {
-      id: true
-    }
-  });
-
-  if (!approvedKyc) {
-    throw new ServiceError(403, "Approved KYC is required before publishing owner listings.");
-  }
-}
-
 async function getToolForMutation(toolId: string) {
   const tool = await prisma.tool.findUnique({
     where: { id: toolId },
@@ -524,6 +529,27 @@ async function getToolForMutation(toolId: string) {
   }
 
   return tool;
+}
+
+function resolveToolCoordinates(input: {
+  addressText: string;
+  city: string;
+  pincode: string;
+  latitude?: number;
+  longitude?: number;
+}) {
+  if (input.latitude !== undefined && input.longitude !== undefined) {
+    return {
+      latitude: input.latitude,
+      longitude: input.longitude
+    };
+  }
+
+  return estimateCoordinatesFromAddress({
+    addressText: input.addressText,
+    city: input.city,
+    pincode: input.pincode
+  });
 }
 
 function assertToolMutationAccess(toolOwnerId: string, actor: Actor): void {
@@ -873,8 +899,8 @@ export async function createTool(actor: Actor, payload: unknown) {
   }
 
   const input = createToolSchema.parse(payload);
-  await ensureOwnerKycApproved(actor.id);
   await ensureToolCategoryExists(input.categoryId);
+  const coordinates = resolveToolCoordinates(input);
 
   const tool = await prisma.tool.create({
     data: {
@@ -895,10 +921,11 @@ export async function createTool(actor: Actor, payload: unknown) {
       addressText: input.addressText,
       city: input.city,
       pincode: input.pincode,
-      latitude: input.latitude,
-      longitude: input.longitude,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
       isAvailable: input.isAvailable ?? true,
-      approvalStatus: ApprovalStatus.PENDING,
+      approvalStatus: ApprovalStatus.APPROVED,
+      rejectionReason: null,
       ...(input.images?.length
         ? {
             images: {
@@ -926,7 +953,7 @@ export async function createTool(actor: Actor, payload: unknown) {
 
   await invalidateToolSearchCache();
 
-  logger.info("New tool listing pending approval", {
+  logger.info("New tool listing auto-approved", {
     toolId: tool.id,
     toolName: tool.name,
     ownerId: actor.id
@@ -962,8 +989,6 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
   }
 
   if (!isAdmin) {
-    await ensureOwnerKycApproved(actor.id);
-
     const nextPricingMode = input.pricingMode ?? tool.pricingMode;
     const nextPriceHourly = input.priceHourly !== undefined ? input.priceHourly : toNumber(tool.priceHourly);
     const nextSlotLabel = input.slotLabel !== undefined ? input.slotLabel : tool.slotLabel ?? undefined;
@@ -991,6 +1016,23 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
   if (input.categoryId) {
     await ensureToolCategoryExists(input.categoryId);
   }
+
+  const nextAddressText = input.addressText ?? tool.addressText;
+  const nextCity = input.city ?? tool.city;
+  const nextPincode = input.pincode ?? tool.pincode;
+  const nextCoordinates =
+    input.latitude !== undefined && input.longitude !== undefined
+      ? {
+          latitude: input.latitude,
+          longitude: input.longitude
+        }
+      : input.addressText !== undefined || input.city !== undefined || input.pincode !== undefined
+        ? estimateCoordinatesFromAddress({
+            addressText: nextAddressText,
+            city: nextCity,
+            pincode: nextPincode
+          })
+        : null;
 
   const updatedTool = await prisma.$transaction(async (tx) => {
     if (input.images) {
@@ -1035,9 +1077,14 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
         ...(input.addressText !== undefined ? { addressText: input.addressText } : {}),
         ...(input.city !== undefined ? { city: input.city } : {}),
         ...(input.pincode !== undefined ? { pincode: input.pincode } : {}),
-        ...(input.latitude !== undefined ? { latitude: input.latitude } : {}),
-        ...(input.longitude !== undefined ? { longitude: input.longitude } : {}),
+        ...(nextCoordinates ? { latitude: nextCoordinates.latitude, longitude: nextCoordinates.longitude } : {}),
         ...(input.isAvailable !== undefined ? { isAvailable: input.isAvailable } : {}),
+        ...(!isAdmin
+          ? {
+              approvalStatus: ApprovalStatus.APPROVED,
+              rejectionReason: null
+            }
+          : {}),
         ...(isAdmin && input.approvalStatus !== undefined
           ? { approvalStatus: input.approvalStatus }
           : {}),

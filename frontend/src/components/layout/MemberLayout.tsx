@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 
+import { Logo } from "../Logo";
 import { RoleSwitcher } from "../member/RoleSwitcher";
 import { logout } from "../../services/auth.service";
 import { useAuthStore } from "../../store/authStore";
@@ -214,9 +215,7 @@ export function MemberLayout() {
               to={homePath}
               className="group flex items-center gap-3 rounded-3xl transition hover:text-primary"
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-lg font-bold text-white">
-                BB
-              </div>
+              <Logo compact />
               <div>
                 <p className="text-lg font-bold text-slate-900 transition group-hover:text-primary">
                   BorrowBox

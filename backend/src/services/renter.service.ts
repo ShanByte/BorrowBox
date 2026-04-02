@@ -1,6 +1,7 @@
 import { Prisma, ReviewType, SubscriptionStatus } from "@prisma/client";
 import { z } from "zod";
 
+import { estimateCoordinatesFromAddress, normalizePincode } from "../utils/location-estimate";
 import { getEffectivePlatformSettings } from "../utils/platform-settings";
 import { prisma } from "../utils/prisma";
 import { ServiceError } from "../utils/service-error";
@@ -22,11 +23,22 @@ const savedAddressSchema = z.object({
   label: z.string().trim().min(1).max(60),
   addressText: z.string().trim().min(5).max(300),
   city: z.string().trim().min(2).max(100).optional(),
-  pincode: z.string().trim().min(4).max(12).optional(),
-  latitude: z.coerce.number().min(-90).max(90),
-  longitude: z.coerce.number().min(-180).max(180),
+  pincode: z.string().trim().min(4).max(12).transform((value) => normalizePincode(value)).optional(),
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
   isDefault: z.coerce.boolean().optional(),
   deliveryNotes: z.string().trim().max(300).optional()
+}).superRefine((value, ctx) => {
+  const hasLatitude = value.latitude !== undefined;
+  const hasLongitude = value.longitude !== undefined;
+
+  if (hasLatitude !== hasLongitude) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["latitude"],
+      message: "latitude and longitude must be provided together."
+    });
+  }
 });
 
 const renterReviewSchema = z.object({
@@ -80,6 +92,27 @@ function serializeSavedAddress(address: {
     createdAt: address.createdAt.toISOString(),
     updatedAt: address.updatedAt.toISOString()
   };
+}
+
+function resolveSavedAddressCoordinates(input: {
+  addressText: string;
+  city?: string | null;
+  pincode?: string | null;
+  latitude?: number;
+  longitude?: number;
+}) {
+  if (input.latitude !== undefined && input.longitude !== undefined) {
+    return {
+      latitude: input.latitude,
+      longitude: input.longitude
+    };
+  }
+
+  return estimateCoordinatesFromAddress({
+    addressText: input.addressText,
+    city: input.city,
+    pincode: input.pincode
+  });
 }
 
 export async function getRenterProfile(actor: Actor) {
@@ -277,6 +310,7 @@ export async function createSavedAddress(
 
   const address = await prisma.$transaction(async (tx) => {
     const shouldBeDefault = input.isDefault ?? existingCount === 0;
+    const coordinates = resolveSavedAddressCoordinates(input);
 
     if (shouldBeDefault) {
       await tx.savedAddress.updateMany({
@@ -292,8 +326,8 @@ export async function createSavedAddress(
         addressText: input.addressText,
         city: input.city?.trim() || null,
         pincode: input.pincode?.trim() || null,
-        latitude: input.latitude,
-        longitude: input.longitude,
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
         isDefault: shouldBeDefault,
         deliveryNotes: input.deliveryNotes?.trim() || null
       }
@@ -347,6 +381,23 @@ export async function updateSavedAddress(
 
   const updatedAddress = await prisma.$transaction(async (tx) => {
     const shouldBeDefault = input.isDefault === true;
+    const nextAddressText = input.addressText ?? existing.addressText;
+    const nextCity = input.city !== undefined ? input.city?.trim() || null : existing.city;
+    const nextPincode =
+      input.pincode !== undefined ? input.pincode?.trim() || null : existing.pincode;
+    const coordinates =
+      input.latitude !== undefined && input.longitude !== undefined
+        ? {
+            latitude: input.latitude,
+            longitude: input.longitude
+          }
+        : input.addressText !== undefined || input.city !== undefined || input.pincode !== undefined
+          ? estimateCoordinatesFromAddress({
+              addressText: nextAddressText,
+              city: nextCity,
+              pincode: nextPincode
+            })
+          : null;
 
     if (shouldBeDefault) {
       await tx.savedAddress.updateMany({
@@ -367,8 +418,7 @@ export async function updateSavedAddress(
         ...(input.addressText !== undefined ? { addressText: input.addressText } : {}),
         ...(input.city !== undefined ? { city: input.city?.trim() || null } : {}),
         ...(input.pincode !== undefined ? { pincode: input.pincode?.trim() || null } : {}),
-        ...(input.latitude !== undefined ? { latitude: input.latitude } : {}),
-        ...(input.longitude !== undefined ? { longitude: input.longitude } : {}),
+        ...(coordinates ? { latitude: coordinates.latitude, longitude: coordinates.longitude } : {}),
         ...(input.deliveryNotes !== undefined
           ? { deliveryNotes: input.deliveryNotes?.trim() || null }
           : {}),

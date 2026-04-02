@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 import { createHash } from "crypto";
-import { Prisma } from "@prisma/client";
+import { NotificationType, Prisma, Role } from "@prisma/client";
 
 import {
   generateAccessToken,
@@ -17,22 +17,21 @@ import {
 } from "../utils/mail";
 import { logError, logger } from "../utils/logger";
 import { generateOtp, storeOtp, verifyOtp, clearOtp, hashOtp } from "../utils/otp";
+import { createAdminNotifications } from "../utils/notifications";
 import { getPrimaryFrontendUrl } from "../utils/frontend-url";
 import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis";
 import { isSmsDeliveryConfigured, sendOtpSms } from "../utils/sms";
-import {
-  buildTotpOtpAuthUrl,
-  generateTotpSecret,
-  verifyTotpCode
-} from "../utils/totp";
 import { touchDeliveryPresenceForRoles } from "../utils/delivery-presence";
 
 const BCRYPT_COST = 12;
 const LOGIN_LOCK_MINUTES = 15;
 const LOGIN_MAX_ATTEMPTS = 5;
-const ALLOWED_SELF_SERVICE_ROLES = new Set(["OWNER", "RENTER", "DELIVERY_AGENT"]);
-const TOTP_SETUP_TTL_SECONDS = 10 * 60;
+const ALLOWED_SELF_SERVICE_ROLES = new Set<Role>([
+  Role.OWNER,
+  Role.RENTER,
+  Role.DELIVERY_AGENT
+]);
 
 const registerSchema = z.object({
   name: z.string().min(1).max(100),
@@ -44,8 +43,7 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(1),
-  totpCode: z.string().trim().length(6).optional()
+  password: z.string().min(1)
 });
 
 const otpSendSchema = z.object({
@@ -68,9 +66,19 @@ const resetPasswordSchema = z.object({
   newPassword: z.string().min(6).max(128)
 });
 
-const totpCodeSchema = z.object({
-  code: z.string().trim().length(6)
+const addRoleSchema = z.object({
+  role: z.enum(["OWNER", "RENTER", "DELIVERY_AGENT"])
 });
+
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(6).max(128),
+    newPassword: z.string().min(6).max(128)
+  })
+  .refine((value) => value.currentPassword !== value.newPassword, {
+    message: "New password must be different from the current password.",
+    path: ["newPassword"]
+  });
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -115,10 +123,6 @@ function isOtpVerificationRequired(): boolean {
   return process.env.AUTH_REQUIRE_OTP === "true";
 }
 
-function isTwoFactorAuthenticationEnabled(): boolean {
-  return process.env.AUTH_ENABLE_2FA === "true";
-}
-
 function logAuthDebug(message: string): void {
   if (shouldLogSensitiveAuthDebug()) {
     logger.info(message);
@@ -153,10 +157,6 @@ function clearAuthCookies(res: Response): void {
   res.clearCookie("refreshToken", baseOptions);
 }
 
-function getTotpSetupKey(userId: string): string {
-  return `totp:setup:${userId}`;
-}
-
 function getVerificationPageUrl(): string {
   const frontendUrl = getPrimaryFrontendUrl();
   return `${frontendUrl}/verify-account`;
@@ -176,6 +176,24 @@ async function runRedisBestEffort<T>(
     });
     return fallback;
   }
+}
+
+function serializeAuthUser(user: {
+  id: string;
+  name: string;
+  email: string;
+  isEmailVerified: boolean;
+  isPhoneVerified: boolean;
+  roles: Array<{ role: Role }>;
+}) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    roles: user.roles.map((role) => role.role),
+    isEmailVerified: user.isEmailVerified,
+    isPhoneVerified: user.isPhoneVerified
+  };
 }
 
 async function createAuthenticatedSession(userId: string, roles: string[], res: Response): Promise<void> {
@@ -355,15 +373,7 @@ export async function register(req: Request, res: Response): Promise<void> {
         sms: false,
         email: false
       },
-      user: {
-        id: currentUser.id,
-        name: currentUser.name,
-        email: currentUser.email,
-        roles: currentUser.roles.map((role) => role.role),
-        isEmailVerified: currentUser.isEmailVerified,
-        isPhoneVerified: currentUser.isPhoneVerified,
-        totpEnabled: isTwoFactorAuthenticationEnabled() && Boolean(currentUser.totpSecret)
-      }
+      user: serializeAuthUser(currentUser)
     });
     return;
   }
@@ -441,7 +451,6 @@ export async function login(req: Request, res: Response): Promise<void> {
   }
   const email = normalizeEmail(parsed.data.email);
   const password = parsed.data.password;
-  const totpCode = parsed.data.totpCode?.trim();
 
   const lockKey = `login:lock:${email}`;
   const locked = await runRedisBestEffort(
@@ -518,29 +527,9 @@ export async function login(req: Request, res: Response): Promise<void> {
 
   await runRedisBestEffort(() => redis.del(`login:fail:${email}`), 0, "login-fail-reset");
 
-  if (isTwoFactorAuthenticationEnabled() && user.totpSecret) {
-    if (!totpCode) {
-      res.status(401).json({ message: "Two-factor code required" });
-      return;
-    }
-
-    if (!verifyTotpCode(user.totpSecret, totpCode)) {
-      res.status(401).json({ message: "Invalid two-factor code" });
-      return;
-    }
-  }
-
   await createAuthenticatedSession(user.id, user.roles.map((r) => r.role), res);
   res.status(200).json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      roles: user.roles.map((r) => r.role),
-      totpEnabled: isTwoFactorAuthenticationEnabled() && Boolean(user.totpSecret),
-      isEmailVerified: user.isEmailVerified,
-      isPhoneVerified: user.isPhoneVerified
-    }
+    user: serializeAuthUser(user)
   });
 }
 
@@ -651,167 +640,176 @@ export async function logout(req: Request, res: Response): Promise<void> {
   res.status(200).json({ message: "Logged out" });
 }
 
-export async function getTotpStatus(req: Request, res: Response): Promise<void> {
+export async function addRole(req: Request, res: Response): Promise<void> {
   if (!req.user) {
     res.status(401).json({ message: "Unauthorized" });
     return;
   }
 
-  if (!isTwoFactorAuthenticationEnabled()) {
+  const parsed = addRoleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
+    return;
+  }
+
+  const role = parsed.data.role;
+  if (!ALLOWED_SELF_SERVICE_ROLES.has(role)) {
+    res.status(403).json({ message: "This role cannot be added here." });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: {
+      id: req.user.id
+    },
+    include: {
+      roles: {
+        where: {
+          isActive: true
+        }
+      }
+    }
+  });
+
+  if (!user || user.deletedAt) {
+    res.status(401).json({ message: "Unauthorized" });
+    return;
+  }
+
+  if (user.roles.some((userRole) => userRole.role === role)) {
+    await createAuthenticatedSession(user.id, user.roles.map((item) => item.role), res);
     res.status(200).json({
-      enabled: false,
-      pendingSetup: false
+      message: `${role.replace(/_/g, " ")} access is already active on this account.`,
+      user: serializeAuthUser(user)
     });
     return;
   }
 
-  const [user, pendingSetup] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: req.user.id },
-      select: {
-        totpSecret: true
+  const updatedUser = await prisma.$transaction(async (tx) => {
+    const existingRole = await tx.userRole.findFirst({
+      where: {
+        userId: req.user!.id,
+        role
       }
-    }),
-    redis.exists(getTotpSetupKey(req.user.id))
-  ]);
+    });
 
-  if (!user) {
-    res.status(401).json({ message: "Unauthorized" });
-    return;
-  }
-
-  res.status(200).json({
-    enabled: Boolean(user.totpSecret),
-    pendingSetup: pendingSetup > 0
-  });
-}
-
-export async function setupTotp(req: Request, res: Response): Promise<void> {
-  if (!req.user) {
-    res.status(401).json({ message: "Unauthorized" });
-    return;
-  }
-
-  if (!isTwoFactorAuthenticationEnabled()) {
-    res.status(403).json({ message: "Two-factor authentication is currently disabled." });
-    return;
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: req.user.id },
-    select: {
-      id: true,
-      email: true,
-      totpSecret: true
+    if (existingRole) {
+      await tx.userRole.update({
+        where: {
+          id: existingRole.id
+        },
+        data: {
+          isActive: true,
+          revokedAt: null,
+          grantedAt: new Date()
+        }
+      });
+    } else {
+      await tx.userRole.create({
+        data: {
+          userId: req.user!.id,
+          role
+        }
+      });
     }
+
+    return tx.user.findUniqueOrThrow({
+      where: {
+        id: req.user!.id
+      },
+      include: {
+        roles: {
+          where: {
+            isActive: true
+          }
+        }
+      }
+    });
   });
 
-  if (!user) {
-    res.status(401).json({ message: "Unauthorized" });
-    return;
-  }
-
-  if (user.totpSecret) {
-    res.status(409).json({ message: "Two-factor authentication is already enabled" });
-    return;
-  }
-
-  const secret = generateTotpSecret();
-  await redis.setex(getTotpSetupKey(user.id), TOTP_SETUP_TTL_SECONDS, secret);
-
-  res.status(200).json({
-    secret,
-    otpauthUrl: buildTotpOtpAuthUrl(secret, user.email),
-    expiresInSeconds: TOTP_SETUP_TTL_SECONDS
-  });
-}
-
-export async function verifyTotpSetup(req: Request, res: Response): Promise<void> {
-  if (!req.user) {
-    res.status(401).json({ message: "Unauthorized" });
-    return;
-  }
-
-  if (!isTwoFactorAuthenticationEnabled()) {
-    res.status(403).json({ message: "Two-factor authentication is currently disabled." });
-    return;
-  }
-
-  const parsed = totpCodeSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
-    return;
-  }
-
-  const setupKey = getTotpSetupKey(req.user.id);
-  const secret = await redis.get(setupKey);
-
-  if (!secret) {
-    res.status(400).json({ message: "Two-factor setup has expired. Generate a new secret." });
-    return;
-  }
-
-  if (!verifyTotpCode(secret, parsed.data.code)) {
-    res.status(400).json({ message: "Invalid two-factor code" });
-    return;
-  }
-
-  await prisma.user.update({
-    where: { id: req.user.id },
+  await prisma.refreshToken.updateMany({
+    where: {
+      userId: updatedUser.id,
+      revokedAt: null
+    },
     data: {
-      totpSecret: secret
+      revokedAt: new Date()
     }
   });
-  await redis.del(setupKey);
 
-  res.status(200).json({ message: "Two-factor authentication enabled" });
+  await createAuthenticatedSession(updatedUser.id, updatedUser.roles.map((item) => item.role), res);
+  res.status(200).json({
+    message: `${role.replace(/_/g, " ")} access is now active on this account.`,
+    user: serializeAuthUser(updatedUser)
+  });
 }
 
-export async function disableTotp(req: Request, res: Response): Promise<void> {
+export async function changePassword(req: Request, res: Response): Promise<void> {
   if (!req.user) {
     res.status(401).json({ message: "Unauthorized" });
     return;
   }
 
-  if (!isTwoFactorAuthenticationEnabled()) {
-    res.status(403).json({ message: "Two-factor authentication is currently disabled." });
-    return;
-  }
-
-  const parsed = totpCodeSchema.safeParse(req.body);
+  const parsed = changePasswordSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
     return;
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: req.user.id },
-    select: {
-      totpSecret: true
+    where: {
+      id: req.user.id
+    },
+    include: {
+      roles: {
+        where: {
+          isActive: true
+        }
+      }
     }
   });
 
-  if (!user?.totpSecret) {
-    res.status(409).json({ message: "Two-factor authentication is not enabled" });
+  if (!user || user.deletedAt) {
+    res.status(401).json({ message: "Unauthorized" });
     return;
   }
 
-  if (!verifyTotpCode(user.totpSecret, parsed.data.code)) {
-    res.status(400).json({ message: "Invalid two-factor code" });
+  const currentPasswordMatches = await bcrypt.compare(
+    parsed.data.currentPassword,
+    user.passwordHash
+  );
+  if (!currentPasswordMatches) {
+    res.status(400).json({ message: "Current password is incorrect." });
     return;
   }
 
-  await Promise.all([
-    prisma.user.update({
-      where: { id: req.user.id },
+  const passwordHash = await bcrypt.hash(parsed.data.newPassword, BCRYPT_COST);
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: {
+        id: user.id
+      },
       data: {
-        totpSecret: null
+        passwordHash
       }
-    }),
-    redis.del(getTotpSetupKey(req.user.id))
-  ]);
+    });
 
-  res.status(200).json({ message: "Two-factor authentication disabled" });
+    await tx.refreshToken.updateMany({
+      where: {
+        userId: user.id,
+        revokedAt: null
+      },
+      data: {
+        revokedAt: new Date()
+      }
+    });
+  });
+
+  await createAuthenticatedSession(user.id, user.roles.map((item) => item.role), res);
+  res.status(200).json({
+    message: "Password changed successfully.",
+    user: serializeAuthUser(user)
+  });
 }
 
 export async function sendOtp(req: Request, res: Response): Promise<void> {
@@ -953,20 +951,61 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
     await redis.setex(`reset:${tokenHash}`, 900, "1");
     const frontendUrl = getPrimaryFrontendUrl();
     const link = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
+    let emailDispatched = false;
+    let adminFallbackCreated = false;
 
-    try {
-      await sendPasswordResetEmail({
-        email,
-        resetLink: link
-      });
-    } catch (error) {
-      logError("Failed to send password reset email", error, {
-        requestId: req.requestId
-      });
+    if (isEmailDeliveryConfigured()) {
+      try {
+        await sendPasswordResetEmail({
+          email,
+          resetLink: link
+        });
+        emailDispatched = true;
+      } catch (error) {
+        logError("Failed to send password reset email", error, {
+          requestId: req.requestId,
+          userId: user.id
+        });
+      }
     }
+
+    if (!emailDispatched) {
+      await createAdminNotifications({
+        type: NotificationType.SYSTEM,
+        title: "Password reset support needed",
+        body: `${user.name} requested a password reset, but email delivery is unavailable right now.`,
+        metadata: {
+          path: "/notifications",
+          requestType: "PASSWORD_RESET_SUPPORT",
+          userId: user.id,
+          email: user.email,
+          requestedAt: new Date().toISOString()
+        },
+        sentVia: ["IN_APP"]
+      });
+      adminFallbackCreated = true;
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "PASSWORD_RESET_REQUESTED",
+        resourceType: "USER",
+        resourceId: user.id,
+        newValue: {
+          emailDispatched,
+          adminFallbackCreated
+        },
+        ipAddress: req.ip,
+        userAgent: req.get("user-agent") ?? undefined
+      }
+    });
   }
 
-  res.status(200).json({ message: "If that email exists, a reset link was sent" });
+  res.status(200).json({
+    message:
+      "If that email exists, a reset link was sent. If it does not arrive, contact BorrowBox support from that same email address."
+  });
 }
 
 export async function resetPassword(req: Request, res: Response): Promise<void> {
@@ -1028,14 +1067,6 @@ export async function me(req: Request, res: Response): Promise<void> {
   }
   await touchDeliveryPresenceForRoles(user.id, user.roles.map((role) => role.role));
   res.status(200).json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      roles: user.roles.map((r) => r.role),
-      totpEnabled: isTwoFactorAuthenticationEnabled() && Boolean(user.totpSecret),
-      isEmailVerified: user.isEmailVerified,
-      isPhoneVerified: user.isPhoneVerified
-    }
+    user: serializeAuthUser(user)
   });
 }

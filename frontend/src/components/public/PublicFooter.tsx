@@ -47,9 +47,13 @@ export function PublicFooter() {
         <div>
           <h3 className="text-sm font-bold uppercase tracking-[0.24em] text-slate-500">Trust</h3>
           <div className="mt-4 space-y-3 text-sm text-slate-600">
-            <p>Verified owners and renters</p>
+            <Link to="/terms" className="block transition hover:text-primary">
+              Terms and Conditions
+            </Link>
+            <Link to="/privacy" className="block transition hover:text-primary">
+              Privacy Policy
+            </Link>
             <p>Transparent deposits and delivery fees</p>
-            <p>Admin-reviewed listings and activity</p>
           </div>
         </div>
       </div>

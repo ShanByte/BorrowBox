@@ -1,6 +1,11 @@
 import { DeliveryStatus, NotificationType, OrderStatus, Prisma, SubscriptionStatus } from "@prisma/client";
 import { z } from "zod";
 
+import {
+  buildStructuredAddress,
+  estimateCoordinatesFromAddress,
+  normalizePincode
+} from "../utils/location-estimate";
 import { createUserNotifications } from "../utils/notifications";
 import { getEffectivePlatformSettings } from "../utils/platform-settings";
 import { prisma } from "../utils/prisma";
@@ -58,8 +63,11 @@ const createOrderSchema = z
     endDatetime: z.coerce.date(),
     quantity: z.coerce.number().int().positive().max(20).default(1),
     deliveryAddress: z.string().trim().min(5).max(300),
-    deliveryLat: z.coerce.number().min(-90).max(90),
-    deliveryLng: z.coerce.number().min(-180).max(180)
+    deliveryCity: z.string().trim().min(2).max(100),
+    deliveryPincode: z.string().trim().min(4).max(12).transform((value) => normalizePincode(value)),
+    deliveryNotes: z.string().trim().max(300).optional(),
+    deliveryLat: z.coerce.number().min(-90).max(90).optional(),
+    deliveryLng: z.coerce.number().min(-180).max(180).optional()
   })
   .superRefine((value, ctx) => {
     if (value.endDatetime <= value.startDatetime) {
@@ -67,6 +75,16 @@ const createOrderSchema = z
         code: z.ZodIssueCode.custom,
         path: ["endDatetime"],
         message: "endDatetime must be after startDatetime."
+      });
+    }
+
+    const hasLatitude = value.deliveryLat !== undefined;
+    const hasLongitude = value.deliveryLng !== undefined;
+    if (hasLatitude !== hasLongitude) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["deliveryLat"],
+        message: "deliveryLat and deliveryLng must be provided together."
       });
     }
   });
@@ -254,6 +272,30 @@ function getOrderBlockReason(orderId: string): string {
   return `${ORDER_BLOCK_REASON_PREFIX}${orderId}`;
 }
 
+function resolveDeliveryCoordinates(input: z.infer<typeof createOrderSchema>) {
+  if (input.deliveryLat !== undefined && input.deliveryLng !== undefined) {
+    return {
+      latitude: input.deliveryLat,
+      longitude: input.deliveryLng
+    };
+  }
+
+  return estimateCoordinatesFromAddress({
+    addressText: input.deliveryAddress,
+    city: input.deliveryCity,
+    pincode: input.deliveryPincode
+  });
+}
+
+function getStructuredDeliveryAddress(input: z.infer<typeof createOrderSchema>): string {
+  return buildStructuredAddress({
+    addressText: input.deliveryAddress,
+    city: input.deliveryCity,
+    pincode: input.deliveryPincode,
+    note: input.deliveryNotes
+  });
+}
+
 async function prepareOrderQuote(
   tx: Prisma.TransactionClient,
   actor: Actor,
@@ -264,6 +306,7 @@ async function prepareOrderQuote(
   }
 ): Promise<PreparedOrderQuote> {
   const settings = await getEffectivePlatformSettings();
+  const deliveryCoordinates = resolveDeliveryCoordinates(input);
 
   const tool = await tx.tool.findFirst({
     where: {
@@ -370,8 +413,8 @@ async function prepareOrderQuote(
     haversineKm(
       toNumber(tool.latitude),
       toNumber(tool.longitude),
-      input.deliveryLat,
-      input.deliveryLng
+      deliveryCoordinates.latitude,
+      deliveryCoordinates.longitude
     )
   );
   const deliveryCharge = getDeliveryCharge(distanceKm, settings);
@@ -579,9 +622,9 @@ export async function createOrder(actor: Actor, payload: unknown) {
           quantity: input.quantity,
           startDatetime: input.startDatetime,
           endDatetime: input.endDatetime,
-          deliveryAddress: input.deliveryAddress,
-          deliveryLat: input.deliveryLat,
-          deliveryLng: input.deliveryLng,
+          deliveryAddress: getStructuredDeliveryAddress(input),
+          deliveryLat: resolveDeliveryCoordinates(input).latitude,
+          deliveryLng: resolveDeliveryCoordinates(input).longitude,
           toolPrice: quote.priceBreakdown.toolPrice,
           deliveryCharge: quote.priceBreakdown.deliveryCharge,
           platformFeeRenter: quote.priceBreakdown.platformFeeRenter,

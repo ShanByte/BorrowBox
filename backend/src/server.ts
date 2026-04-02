@@ -4,6 +4,7 @@ import path from "path";
 
 import { initPaymentWebhookWorker, shutdownPaymentWebhookWorker } from "./jobs/payment-webhook.queue";
 import { getFrontendUrls } from "./utils/frontend-url";
+import { startKeepAlive } from "./utils/keep-alive";
 import { logError, logger } from "./utils/logger";
 import { initSocketServer } from "./utils/socket";
 
@@ -75,10 +76,12 @@ async function bootstrap(): Promise<void> {
 
   initSocketServer(server);
   await initPaymentWebhookWorker();
+  const stopKeepAlive = startKeepAlive();
 
   const shutdown = () => {
     server.close(async () => {
       try {
+        stopKeepAlive();
         await shutdownPaymentWebhookWorker();
       } catch (error) {
         logError("Failed to stop background workers cleanly", error);

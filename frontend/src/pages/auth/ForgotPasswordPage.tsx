@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { forgotPassword } from "../../services/auth.service";
+import { Logo } from "../../components/Logo";
 
 const forgotSchema = z.object({
   email: z.string().email("Invalid email address")
@@ -48,31 +49,30 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-md">
-        <div className="rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
-          <div className="mb-6 flex items-center gap-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-lg font-bold text-white">
-              BB
-            </div>
-            <span className="text-xl font-bold text-gray-900">BorrowBox</span>
+    <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top_left,#dbeafe_0%,#f8fafc_36%,#eff6ff_68%,#f8fafc_100%)] px-4 py-8">
+      <div className="w-full max-w-lg">
+        <div className="rounded-[32px] border border-white/80 bg-white/90 p-8 shadow-[0_24px_80px_rgba(15,23,42,0.08)] backdrop-blur">
+          <div className="mb-6">
+            <Logo />
           </div>
 
-          <h1 className="text-2xl font-bold text-gray-900">Forgot password</h1>
-          <p className="mt-2 text-gray-600">
-            Enter your email and we&apos;ll send you a link to reset your password.
+          <h1 className="text-3xl font-black text-slate-950">Forgot password</h1>
+          <p className="mt-3 text-sm leading-7 text-slate-600">
+            Enter your account email and BorrowBox will try to send a reset link. If email
+            delivery is unavailable, the request is still recorded so support can help you.
           </p>
 
           {submitted ? (
             <div className="mt-6">
-              <p className="rounded-lg bg-green-50 p-4 text-sm text-green-800">
-                If that email exists, a reset link was sent. Check your inbox.
+              <p className="rounded-2xl bg-emerald-50 p-4 text-sm leading-7 text-emerald-800">
+                If that email exists, a reset link was sent. If you do not receive it shortly,
+                contact BorrowBox support from the same email address.
               </p>
               <Link
                 to="/login"
                 className="mt-4 inline-block text-sm font-medium text-primary hover:underline"
               >
-                Back to login
+                Back to sign in
               </Link>
             </div>
           ) : (
@@ -88,7 +88,7 @@ export function ForgotPasswordPage() {
                   id="email"
                   type="email"
                   autoComplete="email"
-                  className={`mt-1 block w-full rounded-lg border px-4 py-2.5 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary ${
+                  className={`mt-1 block w-full rounded-2xl border px-4 py-3 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary ${
                     errors.email ? "border-red-500" : "border-gray-300"
                   }`}
                   aria-invalid={!!errors.email}
@@ -105,7 +105,7 @@ export function ForgotPasswordPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="flex w-full items-center justify-center rounded-lg bg-primary px-4 py-2.5 font-medium text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-70"
+                className="flex w-full items-center justify-center rounded-2xl bg-primary px-4 py-3 font-medium text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {isLoading ? (
                   <span className="flex items-center gap-2">
@@ -113,7 +113,7 @@ export function ForgotPasswordPage() {
                     Sending...
                   </span>
                 ) : (
-                  "Send reset link"
+                  "Send reset help"
                 )}
               </button>
             </form>
@@ -121,9 +121,9 @@ export function ForgotPasswordPage() {
 
           <Link
             to="/login"
-            className="mt-6 block text-center text-sm text-gray-600 hover:text-primary"
+            className="mt-6 block text-center text-sm text-slate-600 hover:text-primary"
           >
-            Back to login
+            Back to sign in
           </Link>
         </div>
       </div>

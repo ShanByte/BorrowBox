@@ -8,7 +8,7 @@ import {
   Wallet
 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { PublicToolCard } from "../../components/public/PublicToolCard";
 import { Button } from "../../components/ui/Button";
@@ -129,6 +129,15 @@ export function LandingPage() {
               <span className="rounded-full bg-white/85 px-4 py-2 shadow-sm">
                 Transparent deposit and pricing
               </span>
+            </div>
+
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link to="/login">
+                <Button variant="outline">Log In</Button>
+              </Link>
+              <Link to="/register">
+                <Button>Sign Up</Button>
+              </Link>
             </div>
           </div>
 

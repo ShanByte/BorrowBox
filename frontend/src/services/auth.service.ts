@@ -7,7 +7,6 @@ export interface AuthUser {
   name: string;
   email: string;
   roles: BorrowBoxRole[];
-  totpEnabled?: boolean;
   isEmailVerified?: boolean;
   isPhoneVerified?: boolean;
 }
@@ -20,15 +19,10 @@ export interface RegisterData {
   roles: BorrowBoxRole[];
 }
 
-export async function login(
-  email: string,
-  password: string,
-  totpCode?: string
-): Promise<{ user: AuthUser }> {
+export async function login(email: string, password: string): Promise<{ user: AuthUser }> {
   const { data } = await api.post<{ user: AuthUser }>("/api/auth/login", {
     email,
-    password,
-    ...(totpCode ? { totpCode } : {})
+    password
   });
   return data;
 }
@@ -86,6 +80,21 @@ export async function resetPassword(token: string, newPassword: string): Promise
   const { data } = await api.post<{ message: string }>("/api/auth/reset-password", {
     token,
     newPassword
+  });
+  return data;
+}
+
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const { data } = await api.post<{ message: string; user: AuthUser }>("/api/auth/change-password", {
+    currentPassword,
+    newPassword
+  });
+  return data;
+}
+
+export async function addRole(role: Exclude<BorrowBoxRole, "ADMIN">) {
+  const { data } = await api.post<{ message: string; user: AuthUser }>("/api/auth/add-role", {
+    role
   });
   return data;
 }

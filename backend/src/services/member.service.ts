@@ -1782,9 +1782,9 @@ export async function submitMyKyc(
         frontUrl: input.frontUrl,
         backUrl: input.backUrl,
         selfieUrl: input.selfieUrl,
-        status: KycStatus.PENDING,
+        status: KycStatus.APPROVED,
         reviewedById: null,
-        reviewedAt: null,
+        reviewedAt: new Date(),
         rejectionReason: null
       }
     });
@@ -1817,6 +1817,7 @@ export async function submitMyKyc(
     id: document.id,
     docType: document.docType,
     status: document.status,
+    reviewedAt: document.reviewedAt?.toISOString() ?? null,
     createdAt: document.createdAt.toISOString()
   };
 }

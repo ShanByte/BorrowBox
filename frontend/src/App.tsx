@@ -17,6 +17,12 @@ const queryClient = new QueryClient();
 const LandingPage = lazy(() =>
   import("./pages/public/LandingPage").then((module) => ({ default: module.LandingPage }))
 );
+const TermsPage = lazy(() =>
+  import("./pages/public/TermsPage").then((module) => ({ default: module.TermsPage }))
+);
+const PrivacyPage = lazy(() =>
+  import("./pages/public/PrivacyPage").then((module) => ({ default: module.PrivacyPage }))
+);
 const BrowseToolsPage = lazy(() =>
   import("./pages/public/BrowseToolsPage").then((module) => ({
     default: module.BrowseToolsPage
@@ -47,6 +53,9 @@ const ResetPasswordPage = lazy(() =>
   import("./pages/auth/ResetPasswordPage").then((module) => ({
     default: module.ResetPasswordPage
   }))
+);
+const WelcomePage = lazy(() =>
+  import("./pages/auth/WelcomePage").then((module) => ({ default: module.WelcomePage }))
 );
 const MemberDashboardPage = lazy(() =>
   import("./pages/member/MemberDashboardPage").then((module) => ({
@@ -278,6 +287,8 @@ function App() {
           <Routes>
             <Route element={<PublicLayout />}>
               <Route path="/" element={<LandingPage />} />
+              <Route path="/terms" element={<TermsPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
               <Route path="/tools" element={<BrowseToolsPage />} />
               <Route path="/tools/:id" element={<ToolDetailPage />} />
             </Route>
@@ -286,6 +297,14 @@ function App() {
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/verify-account" element={<VerifyAccountPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route
+              path="/welcome"
+              element={
+                <ProtectedRoute requiredRoles={["ADMIN", ...MEMBER_ROLES]}>
+                  <WelcomePage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               element={
                 <ProtectedRoute requiredRoles={MEMBER_ROLES}>

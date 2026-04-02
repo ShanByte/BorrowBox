@@ -9,7 +9,7 @@ import { webhookHandler } from "./controllers/payment.controller";
 import { globalLimiter } from "./middleware/rateLimit";
 import { sanitizeInput } from "./middleware/sanitize";
 import { securityMiddleware } from "./middleware/security";
-import healthRoutes from "./routes/health.routes";
+import healthRoutes, { pingHandler } from "./routes/health.routes";
 import routes from "./routes";
 import { getFrontendUrls } from "./utils/frontend-url";
 import { attachRequestId, winstonStream } from "./utils/logger";
@@ -56,6 +56,7 @@ app.use(
 );
 app.use(cookieParser());
 app.use(securityMiddleware());
+app.get("/ping", pingHandler);
 app.use("/health", healthRoutes);
 app.post(
   "/api/payments/webhook",

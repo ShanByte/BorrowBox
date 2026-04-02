@@ -15,7 +15,7 @@ jest.mock("../src/utils/redis", () => ({
 import express from "express";
 import request from "supertest";
 
-import healthRoutes from "../src/routes/health.routes";
+import healthRoutes, { pingHandler } from "../src/routes/health.routes";
 import { prisma } from "../src/utils/prisma";
 import { redis } from "../src/utils/redis";
 
@@ -23,7 +23,16 @@ describe("health route", () => {
   const app = express();
 
   beforeAll(() => {
+    app.get("/ping", pingHandler);
     app.use("/health", healthRoutes);
+  });
+
+  it("returns pong for the lightweight ping route", async () => {
+    const response = await request(app).get("/ping");
+
+    expect(response.status).toBe(200);
+    expect(response.body.status).toBe("ok");
+    expect(response.body.message).toBe("pong");
   });
 
   it("returns healthy status when db and redis respond", async () => {
