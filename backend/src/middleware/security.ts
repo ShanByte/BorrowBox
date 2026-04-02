@@ -89,7 +89,8 @@ export function securityMiddleware(): RequestHandler[] {
           connectSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com", "ws:", "wss:"],
           scriptSrc: ["'self'", "https://checkout.razorpay.com"],
           frameSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],
-          styleSrc: ["'self'", "'unsafe-inline'"],
+          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
           frameAncestors: ["'none'"]
         }
       },

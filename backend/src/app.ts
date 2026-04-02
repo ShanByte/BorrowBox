@@ -19,6 +19,24 @@ const app = express();
 const allowedFrontendOrigins = getFrontendUrls();
 const frontendDistPath = path.resolve(__dirname, "../../frontend/dist");
 const uploadsPath = path.resolve(__dirname, "../uploads");
+const frontendIndexPath = path.join(frontendDistPath, "index.html");
+
+function setFrontendAssetCacheHeaders(res: express.Response, filePath: string) {
+  const segments = path.normalize(filePath).split(path.sep);
+  const fileName = segments[segments.length - 1];
+
+  if (fileName === "index.html") {
+    res.setHeader("Cache-Control", "no-store");
+    return;
+  }
+
+  if (segments.includes("assets")) {
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    return;
+  }
+
+  res.setHeader("Cache-Control", "public, max-age=3600");
+}
 
 app.disable("x-powered-by");
 
@@ -70,7 +88,12 @@ app.use("/api", routes);
 app.use("/uploads", express.static(uploadsPath));
 
 if (existsSync(frontendDistPath)) {
-  app.use(express.static(frontendDistPath, { index: false }));
+  app.use(
+    express.static(frontendDistPath, {
+      index: false,
+      setHeaders: setFrontendAssetCacheHeaders
+    })
+  );
   app.use((req, res, next) => {
     if (!["GET", "HEAD"].includes(req.method)) {
       next();
@@ -87,7 +110,8 @@ if (existsSync(frontendDistPath)) {
       return;
     }
 
-    res.sendFile(path.join(frontendDistPath, "index.html"));
+    res.setHeader("Cache-Control", "no-store");
+    res.sendFile(frontendIndexPath);
   });
 }
 

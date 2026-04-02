@@ -118,7 +118,12 @@ describe("security middleware", () => {
       "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com"
     );
     expect(response.headers["content-security-policy"]).toContain("https://*.tile.openstreetmap.org");
-    expect(response.headers["content-security-policy"]).toContain("style-src 'self' 'unsafe-inline'");
+    expect(response.headers["content-security-policy"]).toContain(
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"
+    );
+    expect(response.headers["content-security-policy"]).toContain(
+      "font-src 'self' https://fonts.gstatic.com data:"
+    );
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
     expect(response.headers["x-frame-options"]).toBe("DENY");
     expect(response.headers["referrer-policy"]).toBe("no-referrer");
