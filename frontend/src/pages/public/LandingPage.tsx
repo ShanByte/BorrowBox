@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { PublicToolCard } from "../../components/public/PublicToolCard";
+import { ToolImage } from "../../components/media/ToolImage";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { usePageMeta } from "../../hooks/usePageMeta";
@@ -245,17 +246,12 @@ export function LandingPage() {
                       <div key={tool.id} className="h-full min-h-[520px] shrink-0">
                         <div className="product-card product-card--interactive h-full overflow-hidden border border-[rgba(15,42,71,0.08)] bg-white">
                           <div className="relative aspect-[16/9] overflow-hidden bg-[#dfe8f2]">
-                            {tool.primaryImage ? (
-                              <img
-                                src={tool.primaryImage}
-                                alt={tool.name}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full items-center justify-center text-sm font-semibold text-muted">
-                                Listing image coming soon
-                              </div>
-                            )}
+                            <ToolImage
+                              src={tool.primaryImage}
+                              alt={tool.name}
+                              categoryName={tool.category.name}
+                              containerClassName="h-full w-full"
+                            />
                             <div className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(180deg,rgba(13,27,42,0)_0%,rgba(13,27,42,0.84)_100%)]" />
                             <div className="absolute left-5 top-5 rounded-full bg-accent px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-white">
                               {tool.category.name}

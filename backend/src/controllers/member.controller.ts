@@ -13,6 +13,7 @@ import {
   getMyDeliveryJobs,
   getMyKyc,
   getOwnedTool,
+  getToolImageSuggestion,
   listOwnedTools,
   submitMyKyc,
   updateDeliveryProfile,
@@ -43,6 +44,18 @@ export async function listOwnedToolsHandler(req: Request, res: Response): Promis
 export async function getOwnedToolHandler(req: Request, res: Response): Promise<void> {
   try {
     const result = await getOwnedTool(getActor(req), req.params.id);
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getToolImageSuggestionHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  try {
+    const result = await getToolImageSuggestion(getActor(req), req.query);
     res.status(200).json(result);
   } catch (error) {
     handleControllerError(res, error);

@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import type { ToolMutationPayload } from "../../services/member.service";
+import { ToolImage } from "../media/ToolImage";
+import type {
+  ToolImageSuggestion,
+  ToolMutationPayload
+} from "../../services/member.service";
 import type { ToolCategoryOption } from "../../services/toolAdmin.service";
 import { formatCurrency, formatStatusLabel } from "../../utils/memberUi";
 import type { OwnerToolDraft } from "../../utils/ownerToolDraft";
@@ -51,8 +55,30 @@ function parseImages(value: string) {
     .filter(Boolean);
 }
 
-function getDraftValidation(draft: OwnerToolDraft) {
-  const images = parseImages(draft.images);
+function getDraftMedia(
+  draft: OwnerToolDraft,
+  suggestedImage: ToolImageSuggestion | null | undefined
+) {
+  const uploadedImages = parseImages(draft.images);
+  const effectiveImages =
+    uploadedImages.length > 0
+      ? uploadedImages
+      : suggestedImage
+        ? [suggestedImage.imageUrl]
+        : [];
+
+  return {
+    uploadedImages,
+    effectiveImages,
+    usingSuggestedImage: uploadedImages.length === 0 && Boolean(suggestedImage)
+  };
+}
+
+function getDraftValidation(
+  draft: OwnerToolDraft,
+  suggestedImage: ToolImageSuggestion | null | undefined
+) {
+  const media = getDraftMedia(draft, suggestedImage);
   const stepErrors = {
     details:
       !draft.name.trim() ||
@@ -70,19 +96,22 @@ function getDraftValidation(draft: OwnerToolDraft) {
       !draft.pincode.trim() ||
       !draft.latitude.trim() ||
       !draft.longitude.trim(),
-    gallery: images.length < 1 || !draft.videoUrl.trim()
+    gallery: media.effectiveImages.length < 1 || !draft.videoUrl.trim()
   };
 
   return {
-    images,
+    ...media,
     stepErrors,
     isValid:
       !stepErrors.details && !stepErrors.pricing && !stepErrors.pickup && !stepErrors.gallery
   };
 }
 
-function buildPayload(draft: OwnerToolDraft): ToolMutationPayload {
-  const images = parseImages(draft.images);
+function buildPayload(
+  draft: OwnerToolDraft,
+  suggestedImage: ToolImageSuggestion | null | undefined
+): ToolMutationPayload {
+  const { effectiveImages } = getDraftMedia(draft, suggestedImage);
 
   return {
     categoryId: draft.categoryId,
@@ -104,7 +133,7 @@ function buildPayload(draft: OwnerToolDraft): ToolMutationPayload {
     latitude: Number(draft.latitude),
     longitude: Number(draft.longitude),
     isAvailable: draft.isAvailable,
-    images
+    images: effectiveImages
   };
 }
 
@@ -133,6 +162,8 @@ export function OwnerToolWizard({
   onUploadVideo,
   onRemoveImage,
   onRemoveVideo,
+  suggestedImage,
+  suggestionLoading,
   categories,
   submitting,
   uploadingImages,
@@ -149,6 +180,8 @@ export function OwnerToolWizard({
   onUploadVideo: (file: File | null) => void;
   onRemoveImage: (index: number) => void;
   onRemoveVideo: () => void;
+  suggestedImage?: ToolImageSuggestion | null;
+  suggestionLoading?: boolean;
   categories: ToolCategoryOption[];
   submitting: boolean;
   uploadingImages: boolean;
@@ -162,13 +195,7 @@ export function OwnerToolWizard({
   rejectionReason?: string | null;
 }) {
   const [step, setStep] = useState(0);
-  const validation = useMemo(() => getDraftValidation(draft), [draft]);
-  const unsplashQuery = encodeURIComponent(
-    [draft.name, categories.find((item) => item.id === draft.categoryId)?.name]
-      .filter(Boolean)
-      .join(" ")
-      .trim() || "tool rental"
-  );
+  const validation = useMemo(() => getDraftValidation(draft, suggestedImage), [draft, suggestedImage]);
 
   const summaryRate = getPrimaryRateCopy({
     approvalStatus: "APPROVED",
@@ -547,29 +574,71 @@ export function OwnerToolWizard({
 
           {step === 3 && (
             <div className="mt-6 space-y-4">
-              <div className="rounded-card border border-[#cde6ff] bg-[#eef6ff] p-4">
-                <p className="text-sm font-semibold text-ink">Need reference photos first?</p>
-                <p className="mt-2 text-sm leading-6 text-muted">
-                  Use a royalty-friendly search as a starting point, then replace placeholders with
-                  your real product shots before going live.
-                </p>
-                <a
-                  href={`https://unsplash.com/s/photos/${unsplashQuery}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-4 inline-flex rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-primary ring-1 ring-inset ring-blue-100 transition hover:bg-blue-100"
-                >
-                  Search Unsplash
-                </a>
-              </div>
+              {suggestionLoading && validation.uploadedImages.length === 0 ? (
+                <div className="rounded-card border border-[#d6eee7] bg-[#f3fbf8] p-4">
+                  <p className="text-sm font-semibold text-ink">Finding a suggested image for this listing</p>
+                  <p className="mt-2 text-sm leading-6 text-muted">
+                    BorrowBox is checking Unsplash for a relevant tool photo based on the listing
+                    name.
+                  </p>
+                  <div className="mt-4 h-48 animate-pulse rounded-3xl bg-white/80" />
+                </div>
+              ) : null}
+
+              {suggestedImage && validation.uploadedImages.length === 0 ? (
+                <div className="rounded-card border border-[#b9eadc] bg-[#eefaf5] p-4 shadow-sm">
+                  <div className="flex flex-col gap-4 xl:flex-row">
+                    <div className="overflow-hidden rounded-3xl border border-[rgba(15,42,71,0.08)] bg-white xl:w-[320px]">
+                      <ToolImage
+                        src={suggestedImage.previewUrl || suggestedImage.imageUrl}
+                        alt={suggestedImage.alt ?? "Suggested tool listing image"}
+                        containerClassName="aspect-[16/10] w-full"
+                        imageClassName="h-full w-full"
+                      />
+                    </div>
+
+                    <div className="flex-1">
+                      <p className="text-sm font-semibold text-ink">
+                        We found this image for your listing. You can keep it or upload your own.
+                      </p>
+                      <p className="mt-2 text-sm leading-6 text-muted">
+                        BorrowBox will use this image automatically if you submit without uploading
+                        another listing photo.
+                      </p>
+                      {suggestedImage.description ? (
+                        <p className="mt-3 text-sm italic text-muted">
+                          {suggestedImage.description}
+                        </p>
+                      ) : null}
+                      <p className="mt-3 text-xs uppercase tracking-[0.12em] text-muted">
+                        Unsplash suggestion by {suggestedImage.photographerName}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap gap-3">
+                        <span className="inline-flex items-center rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white">
+                          Keeping this image
+                        </span>
+                        <a
+                          href={suggestedImage.photoPageUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center rounded-xl text-sm font-semibold text-primary transition hover:text-accent"
+                        >
+                          View source photo
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
 
               <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-ink">Upload listing photos</p>
                     <p className="mt-1 text-sm leading-6 text-muted">
-                      Add clear listing images. BorrowBox uploads them first, then saves
-                      the returned file URLs into the tool record in the backend.
+                      Add clear listing images. If you skip this step, BorrowBox will use the
+                      suggested image when one is available.
                     </p>
                   </div>
                   <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-700">
@@ -589,17 +658,17 @@ export function OwnerToolWizard({
                   </label>
                 </div>
 
-                {validation.images.length > 0 ? (
+                {validation.uploadedImages.length > 0 ? (
                   <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {validation.images.map((imageUrl, index) => (
+                    {validation.uploadedImages.map((imageUrl, index) => (
                       <div
                         key={`${imageUrl}-${index}`}
                         className="overflow-hidden rounded-3xl border border-slate-200 bg-slate-50 shadow-sm"
                       >
-                        <img
+                        <ToolImage
                           src={imageUrl}
                           alt={`Listing image ${index + 1}`}
-                          className="h-40 w-full object-cover"
+                          containerClassName="h-40 w-full"
                         />
                         <div className="flex items-center justify-between gap-3 px-4 py-3">
                           <p className="min-w-0 truncate text-xs text-slate-500">
@@ -615,6 +684,11 @@ export function OwnerToolWizard({
                         </div>
                       </div>
                     ))}
+                  </div>
+                ) : suggestedImage ? (
+                  <div className="mt-4 rounded-3xl border border-dashed border-[#8ad9c4] bg-[#f4fcf9] p-5 text-sm text-muted">
+                    No custom listing image uploaded yet. BorrowBox will keep the suggested image
+                    above unless you replace it.
                   </div>
                 ) : (
                   <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-muted">
@@ -666,7 +740,7 @@ export function OwnerToolWizard({
                       <video
                         src={draft.videoUrl}
                         controls
-                        poster={validation.images[0] ?? undefined}
+                        poster={validation.effectiveImages[0] ?? undefined}
                         preload="metadata"
                         className="aspect-[16/9] w-full bg-slate-950 object-cover"
                       />
@@ -707,7 +781,7 @@ export function OwnerToolWizard({
               <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
                 <p className="text-sm font-semibold text-ink">Submission checklist</p>
                 <ul className="mt-3 space-y-2 text-sm text-muted">
-                  <li>{validation.images.length >= 1 ? "Done" : "Pending"} - at least one image</li>
+                  <li>{validation.effectiveImages.length >= 1 ? "Done" : "Pending"} - at least one image ready</li>
                   <li>{draft.videoUrl.trim() ? "Done" : "Pending"} - demo video uploaded</li>
                   <li>{draft.description.trim() ? "Done" : "Pending"} - description ready for admin review</li>
                   <li>{draft.addressText.trim() ? "Done" : "Pending"} - pickup details included</li>
@@ -741,7 +815,7 @@ export function OwnerToolWizard({
               <button
                 type="button"
                 disabled={isSubmitDisabled}
-                onClick={() => onSubmit(buildPayload(draft))}
+                onClick={() => onSubmit(buildPayload(draft, suggestedImage))}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {mode === "create" ? "Submit listing" : "Save listing"}
@@ -791,10 +865,10 @@ export function OwnerToolWizard({
                 Images
               </p>
               <p className="mt-2 text-sm font-semibold text-ink">
-                {validation.images.length} uploaded images
+                {validation.effectiveImages.length} image{validation.effectiveImages.length === 1 ? "" : "s"} ready
               </p>
               <p className="mt-1 text-sm text-muted">
-                Minimum required: 1
+                {validation.usingSuggestedImage ? "Using suggested marketplace image" : "Minimum required: 1"}
               </p>
             </div>
 

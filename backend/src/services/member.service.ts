@@ -8,6 +8,7 @@ import { prisma } from "../utils/prisma";
 import { generateOtp, hashOtp } from "../utils/otp";
 import { emitDeliveryUpdate } from "../utils/socket";
 import { ServiceError } from "../utils/service-error";
+import { fetchToolImageSuggestion } from "../utils/unsplash";
 
 type Actor = {
   id: string;
@@ -76,6 +77,11 @@ const submitKycSchema = z.object({
   frontUrl: z.string().url(),
   backUrl: z.string().url().optional(),
   selfieUrl: z.string().url().optional()
+});
+
+const toolImageSuggestionQuerySchema = z.object({
+  q: z.string().trim().min(2).max(120),
+  categoryName: z.string().trim().max(100).optional()
 });
 
 const DELIVERY_TRANSITIONS: Partial<Record<DeliveryStatus, DeliveryStatus[]>> = {
@@ -428,6 +434,17 @@ export async function getOwnedTool(actor: Actor, toolId: string) {
     })),
     createdAt: tool.createdAt.toISOString(),
     updatedAt: tool.updatedAt.toISOString()
+  };
+}
+
+export async function getToolImageSuggestion(actor: Actor, query: unknown) {
+  ensureRole(actor, "OWNER");
+
+  const input = toolImageSuggestionQuerySchema.parse(query);
+  const suggestion = await fetchToolImageSuggestion(input.q, input.categoryName);
+
+  return {
+    suggestion
   };
 }
 

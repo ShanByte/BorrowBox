@@ -11,6 +11,7 @@ import {
   WorkspaceMetricCard,
   WorkspacePanel
 } from "../../components/member/WorkspacePrimitives";
+import { ToolImage } from "../../components/media/ToolImage";
 import { deleteOwnedTool, getOwnedTools, updateOwnedTool } from "../../services/member.service";
 import { formatDateTime } from "../../utils/memberUi";
 import {
@@ -188,13 +189,13 @@ export function OwnerListingsPage() {
                 >
                   <div className="flex flex-col gap-4 xl:flex-row">
                     <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-slate-100 xl:w-72">
-                      {tool.primaryImage ? (
-                        <img src={tool.primaryImage} alt={tool.name} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full items-center justify-center bg-[linear-gradient(135deg,#e8eef8_0%,#d6fff5_100%)] text-primary">
-                          <Plus className="h-8 w-8" />
-                        </div>
-                      )}
+                      <ToolImage
+                        src={tool.primaryImage}
+                        alt={tool.name}
+                        categoryName={tool.category.name}
+                        containerClassName="h-full w-full"
+                        iconClassName="h-8 w-8"
+                      />
                       <div className="absolute left-4 top-4">
                         <span
                           className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${getOwnerListingStatusClasses(
@@ -213,9 +214,7 @@ export function OwnerListingsPage() {
                       <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                         <div className="flex-1">
                           <h3 className="text-2xl font-extrabold tracking-tight text-ink">{tool.name}</h3>
-                          <p className="mt-2 text-sm text-muted">
-                            {tool.city} · {getPrimaryRateCopy(tool)}
-                          </p>
+                          <p className="mt-2 text-sm text-muted">{`${tool.city} \u00b7 ${getPrimaryRateCopy(tool)}`}</p>
                           <p className="mt-3 text-sm leading-7 text-muted">
                             {tool.description || "No description has been added yet."}
                           </p>

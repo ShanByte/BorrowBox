@@ -27,6 +27,7 @@ import {
   type AdminOrderDetail
 } from "../../services/orderAdmin.service";
 import { cn, currencyFormatter, deliveryStatusClasses, orderStatusClasses } from "../../utils/adminUi";
+import { ToolImage } from "../../components/media/ToolImage";
 
 const disputeSchema = z.object({
   resolution: z.enum(["RENTER", "OWNER"]),
@@ -324,13 +325,11 @@ export function OrderDetailPage() {
 
           <div className="space-y-6">
             <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-              {order.tool.images[0]?.url ? (
-                <img src={order.tool.images[0].url} alt={order.tool.name} className="h-64 w-full object-cover" />
-              ) : (
-                <div className="flex h-64 items-center justify-center bg-gray-100 text-sm text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                  No tool image available
-                </div>
-              )}
+              <ToolImage
+                src={order.tool.images[0]?.url}
+                alt={order.tool.name}
+                containerClassName="h-64 w-full"
+              />
               <div className="p-5">
                 <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Tool Snapshot</p>
                 <h2 className="mt-2 text-xl font-semibold text-gray-900 dark:text-white">{order.tool.name}</h2>

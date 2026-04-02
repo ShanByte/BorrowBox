@@ -13,6 +13,7 @@ import {
   getOwnerOverviewHandler,
   getMyKycHandler,
   getOwnedToolHandler,
+  getToolImageSuggestionHandler,
   listOwnedToolsHandler,
   submitMyKycHandler,
   updateDeliveryProfileHandler,
@@ -30,6 +31,12 @@ const router = Router();
 
 router.get("/member/tools", authenticate, requireRole("OWNER"), listOwnedToolsHandler);
 router.get("/member/tools/:id", authenticate, requireRole("OWNER"), getOwnedToolHandler);
+router.get(
+  "/member/tool-image-suggestion",
+  authenticate,
+  requireRole("OWNER"),
+  getToolImageSuggestionHandler
+);
 router.get(
   "/member/owner/overview",
   authenticate,

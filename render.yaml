@@ -87,6 +87,8 @@ services:
         value: tool-images
       - key: SUPABASE_STORAGE_BUCKET_TOOL_VIDEOS
         value: tool-videos
+      - key: UNSPLASH_ACCESS_KEY
+        sync: false
 
 databases:
   - name: borrowbox-db

@@ -13,6 +13,7 @@ import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis";
 import { logger } from "../utils/logger";
 import { ServiceError } from "../utils/service-error";
+import { fetchToolImageSuggestion } from "../utils/unsplash";
 
 const SEARCH_CACHE_PREFIX = "tool-search:";
 const SEARCH_CACHE_TTL_SECONDS = 120;
@@ -188,14 +189,6 @@ const toolWriteSchemaBase = z.object({
 });
 
 const createToolSchema = toolWriteSchemaBase.superRefine((value, ctx) => {
-  if (value.images === undefined || value.images.length < MIN_OWNER_TOOL_IMAGES) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["images"],
-      message: `At least ${MIN_OWNER_TOOL_IMAGES} images are required before submitting a listing.`
-    });
-  }
-
   if (!value.videoUrl) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -393,6 +386,23 @@ function getPrimaryImageUrl(
   });
 
   return primary?.url ?? null;
+}
+
+function getImageRequirementMessage() {
+  return `At least ${MIN_OWNER_TOOL_IMAGES} image is required before submitting a listing.`;
+}
+
+async function resolveListingImageUrls(input: {
+  toolName: string;
+  categoryName?: string | null;
+  providedImages?: string[];
+}): Promise<string[]> {
+  if (input.providedImages && input.providedImages.length > 0) {
+    return input.providedImages;
+  }
+
+  const suggestion = await fetchToolImageSuggestion(input.toolName, input.categoryName ?? undefined);
+  return suggestion ? [suggestion.imageUrl] : [];
 }
 
 async function buildOwnerStats(
@@ -921,7 +931,23 @@ export async function createTool(actor: Actor, payload: unknown) {
 
   const input = createToolSchema.parse(payload);
   await ensureToolCategoryExists(input.categoryId);
+  const category = await prisma.toolCategory.findUniqueOrThrow({
+    where: { id: input.categoryId },
+    select: {
+      id: true,
+      name: true
+    }
+  });
+  const resolvedImages = await resolveListingImageUrls({
+    toolName: input.name,
+    categoryName: category.name,
+    providedImages: input.images
+  });
   const coordinates = resolveToolCoordinates(input);
+
+  if (resolvedImages.length < MIN_OWNER_TOOL_IMAGES) {
+    throw new ServiceError(400, getImageRequirementMessage());
+  }
 
   const tool = await prisma.tool.create({
     data: {
@@ -948,10 +974,10 @@ export async function createTool(actor: Actor, payload: unknown) {
       isAvailable: input.isAvailable ?? true,
       approvalStatus: ApprovalStatus.APPROVED,
       rejectionReason: null,
-      ...(input.images?.length
+      ...(resolvedImages.length
         ? {
             images: {
-              create: input.images.map((url: string, index: number) => ({
+              create: resolvedImages.map((url: string, index: number) => ({
                 url,
                 isPrimary: index === 0,
                 orderIndex: index
@@ -1011,18 +1037,46 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
     throw new ServiceError(403, "Owners cannot change approval status.");
   }
 
+  if (input.categoryId) {
+    await ensureToolCategoryExists(input.categoryId);
+  }
+
+  const nextCategoryName =
+    input.categoryId !== undefined
+      ? (
+          await prisma.toolCategory.findUniqueOrThrow({
+            where: { id: input.categoryId },
+            select: {
+              name: true
+            }
+          })
+        ).name
+      : tool.category.name;
+  const nextToolName = input.name ?? tool.name;
+  const nextImageUrls =
+    input.images !== undefined
+      ? await resolveListingImageUrls({
+          toolName: nextToolName,
+          categoryName: nextCategoryName,
+          providedImages: input.images
+        })
+      : tool.images.length > 0
+        ? tool.images.map((image) => image.url)
+        : await resolveListingImageUrls({
+            toolName: nextToolName,
+            categoryName: nextCategoryName
+          });
+
   if (!isAdmin) {
     const nextPricingMode = input.pricingMode ?? tool.pricingMode;
-    const nextPriceHourly = input.priceHourly !== undefined ? input.priceHourly : toNumber(tool.priceHourly);
+    const nextPriceHourly =
+      input.priceHourly !== undefined ? input.priceHourly : toNumber(tool.priceHourly);
     const nextSlotLabel = input.slotLabel !== undefined ? input.slotLabel : tool.slotLabel ?? undefined;
-    const nextImageCount = input.images !== undefined ? input.images.length : tool.images.length;
+    const nextImageCount = nextImageUrls.length;
     const nextVideoUrl = input.videoUrl !== undefined ? input.videoUrl : tool.videoUrl;
 
     if (nextImageCount < MIN_OWNER_TOOL_IMAGES) {
-      throw new ServiceError(
-        400,
-        `At least ${MIN_OWNER_TOOL_IMAGES} images are required before submitting a listing.`
-      );
+      throw new ServiceError(400, getImageRequirementMessage());
     }
 
     if (!nextVideoUrl) {
@@ -1039,10 +1093,6 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
     if (nextPricingMode === PricingMode.SLOT_BASED && !nextSlotLabel?.trim()) {
       throw new ServiceError(400, "A slot label is required when using slot-based pricing.");
     }
-  }
-
-  if (input.categoryId) {
-    await ensureToolCategoryExists(input.categoryId);
   }
 
   const nextAddressText = input.addressText ?? tool.addressText;
@@ -1063,14 +1113,14 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
         : null;
 
   const updatedTool = await prisma.$transaction(async (tx) => {
-    if (input.images) {
+    if (input.images !== undefined || (input.images === undefined && tool.images.length === 0)) {
       await tx.toolImage.deleteMany({
         where: { toolId: id }
       });
 
-      if (input.images.length > 0) {
+      if (nextImageUrls.length > 0) {
         await tx.toolImage.createMany({
-          data: input.images.map((url: string, index: number) => ({
+          data: nextImageUrls.map((url: string, index: number) => ({
             toolId: id,
             url,
             isPrimary: index === 0,

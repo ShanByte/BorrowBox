@@ -18,6 +18,7 @@ import {
   WorkspaceMetricCard,
   WorkspacePanel
 } from "../../components/member/WorkspacePrimitives";
+import { ToolImage } from "../../components/media/ToolImage";
 import { getMemberOrders, getMyKyc, getPublicTools } from "../../services/member.service";
 import { getRenterProfile, getRenterSubscriptionSummary } from "../../services/renter.service";
 import {
@@ -340,13 +341,13 @@ export function RenterHomePage() {
               className="product-card--interactive overflow-hidden rounded-card border border-slate-200 bg-white shadow-card"
             >
               <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-                {tool.primaryImage ? (
-                  <img src={tool.primaryImage} alt={tool.name} className="h-full w-full object-cover" />
-                ) : (
-                  <div className="flex h-full items-center justify-center bg-[linear-gradient(135deg,#e8eef8_0%,#d6fff5_100%)] text-primary">
-                    <BadgeCheck className="h-8 w-8" />
-                  </div>
-                )}
+                <ToolImage
+                  src={tool.primaryImage}
+                  alt={tool.name}
+                  categoryName={tool.category.name}
+                  containerClassName="h-full w-full"
+                  iconClassName="h-8 w-8"
+                />
                 <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0d1b2acc] to-transparent" />
                 <div className="absolute left-4 bottom-4">
                   <WorkspaceChip tone="accent">{tool.category.name}</WorkspaceChip>
@@ -358,9 +359,7 @@ export function RenterHomePage() {
 
               <div className="p-5">
                 <h3 className="text-lg font-extrabold tracking-tight text-ink">{tool.name}</h3>
-                <p className="mt-2 text-sm text-muted">
-                  {tool.city} · {tool.owner.name}
-                </p>
+                <p className="mt-2 text-sm text-muted">{`${tool.city} \u00b7 ${tool.owner.name}`}</p>
                 <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted">
                   {tool.description || "Open the booking page to see live pricing and delivery detail."}
                 </p>

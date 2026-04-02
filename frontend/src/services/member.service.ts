@@ -700,6 +700,20 @@ export interface UploadedMemberImage {
   size: number;
 }
 
+export interface ToolImageSuggestion {
+  id: string;
+  imageUrl: string;
+  previewUrl: string;
+  alt: string | null;
+  description: string | null;
+  source: "UNSPLASH";
+  photographerName: string;
+  photographerUsername: string;
+  photographerProfileUrl: string;
+  photoPageUrl: string;
+  downloadLocation: string;
+}
+
 export async function getOwnedTools(params: OwnedToolsParams) {
   const { data } = await api.get<OwnedToolsResponse>("/api/member/tools", { params });
   return data;
@@ -895,5 +909,18 @@ export async function uploadToolVideo(file: File) {
   const formData = new FormData();
   formData.append("file", file);
   const { data } = await api.post<UploadedMemberImage>("/api/member/tool-videos/upload", formData);
+  return data;
+}
+
+export async function getToolImageSuggestion(query: string, categoryName?: string) {
+  const { data } = await api.get<{ suggestion: ToolImageSuggestion | null }>(
+    "/api/member/tool-image-suggestion",
+    {
+      params: {
+        q: query,
+        categoryName: categoryName || undefined
+      }
+    }
+  );
   return data;
 }

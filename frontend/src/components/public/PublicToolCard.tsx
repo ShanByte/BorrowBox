@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { PublicToolListItem } from "../../services/publicTool.service";
 import { cn } from "../../utils/adminUi";
 import { formatCompactCurrency, formatDistance, formatRating } from "../../utils/publicSite";
+import { ToolImage } from "../media/ToolImage";
 import { Badge } from "../ui/Badge";
 
 interface PublicToolCardProps {
@@ -16,19 +17,14 @@ export function PublicToolCard({ tool, featured = false }: PublicToolCardProps) 
     <article className="group product-card product-card--interactive overflow-hidden border border-[rgba(15,42,71,0.08)] bg-white">
       <Link to={`/tools/${tool.id}`} className="block">
         <div className={cn("relative overflow-hidden bg-[#dfe8f2]", featured ? "aspect-[16/9]" : "aspect-[16/9]")}>
-          {tool.primaryImage ? (
-            <img
-              src={tool.primaryImage}
-              alt={tool.name}
-              loading="lazy"
-              decoding="async"
-              className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center bg-[linear-gradient(145deg,#dce8f5_0%,#e8f4ef_100%)] text-sm font-semibold text-muted">
-              Listing image coming soon
-            </div>
-          )}
+          <ToolImage
+            src={tool.primaryImage}
+            alt={tool.name}
+            categoryName={tool.category.name}
+            containerClassName="h-full w-full"
+            imageClassName="transition duration-500 group-hover:scale-[1.03]"
+            iconClassName="h-9 w-9"
+          />
 
           <div className="absolute inset-x-0 bottom-0 h-1/3 bg-[linear-gradient(180deg,rgba(13,27,42,0)_0%,rgba(13,27,42,0.86)_100%)]" />
 
@@ -68,9 +64,7 @@ export function PublicToolCard({ tool, featured = false }: PublicToolCardProps) 
           </Link>
           <div className="mt-2 flex items-center gap-2 text-sm text-muted">
             <MapPin className="h-4 w-4 text-accent" />
-            <span>
-              {tool.owner.name} · {tool.city}
-            </span>
+            <span>{`${tool.owner.name} \u00b7 ${tool.city}`}</span>
           </div>
         </div>
 

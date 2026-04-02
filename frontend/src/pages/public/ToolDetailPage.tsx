@@ -15,6 +15,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { AvailabilityCalendar } from "../../components/public/AvailabilityCalendar";
 import { PublicToolCard } from "../../components/public/PublicToolCard";
+import { ToolImage } from "../../components/media/ToolImage";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -199,20 +200,13 @@ export function ToolDetailPage() {
             </div>
 
             <div className="mt-6 overflow-hidden rounded-[28px] bg-slate-100">
-              {activeImage ? (
-                <img
-                  src={activeImage.url}
-                  alt={tool.name}
-                  fetchPriority="high"
-                  loading="eager"
-                  decoding="async"
-                  className="aspect-[16/10] w-full object-cover"
-                />
-              ) : (
-                <div className="flex aspect-[16/10] items-center justify-center text-sm text-slate-500">
-                  Listing image coming soon
-                </div>
-              )}
+              <ToolImage
+                src={activeImage?.url}
+                alt={tool.name}
+                categoryName={tool.category.name}
+                containerClassName="aspect-[16/10] w-full"
+                loading="eager"
+              />
             </div>
 
             {tool.images.length > 1 && (
@@ -221,17 +215,16 @@ export function ToolDetailPage() {
                   <button
                     key={image.id}
                     type="button"
-                    onClick={() => setActiveImageIndex(index)}
-                    className={`overflow-hidden rounded-2xl border-2 transition ${
-                      index === activeImageIndex ? "border-primary" : "border-transparent"
-                    }`}
-                  >
-                    <img
+                        onClick={() => setActiveImageIndex(index)}
+                        className={`overflow-hidden rounded-2xl border-2 transition ${
+                          index === activeImageIndex ? "border-primary" : "border-transparent"
+                        }`}
+                      >
+                    <ToolImage
                       src={image.url}
                       alt={`${tool.name} ${index + 1}`}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-20 w-24 object-cover"
+                      categoryName={tool.category.name}
+                      containerClassName="h-20 w-24"
                     />
                   </button>
                 ))}

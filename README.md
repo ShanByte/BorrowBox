@@ -30,6 +30,9 @@ BorrowBox keeps demo data seeding as an explicit local/dev step.
 - Backfill older KYC rows that were stored before protection was added:
   - `cd backend`
   - `npm run db:backfill:kyc`
+- Backfill seeded marketplace tool images with the live Unsplash URLs:
+  - `cd backend`
+  - `npm run db:backfill:tool-images`
 - The Render production blueprint does not seed demo accounts by default.
 
 ## Deploy On Render
@@ -65,6 +68,7 @@ Set these backend environment variables locally and on Render:
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `SUPABASE_STORAGE_BUCKET_TOOL_IMAGES`
 - `SUPABASE_STORAGE_BUCKET_TOOL_VIDEOS`
+- `UNSPLASH_ACCESS_KEY`
 
 Current demo-video requirements:
 - accepted formats: `MP4`, `MOV`
@@ -74,3 +78,4 @@ Current demo-video requirements:
 Important:
 - owner listings now require a demo video before submission or update
 - renter/public tool pages show the video before the image gallery when available
+- owner listings without uploaded images can use an automatic Unsplash suggestion

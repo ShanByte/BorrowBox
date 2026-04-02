@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { WorkspaceHero, WorkspacePanel } from "../../components/member/WorkspacePrimitives";
 import {
   createOwnedTool,
+  getToolImageSuggestion,
   getMyKyc,
   getOwnedTool,
   getToolCategories,
@@ -67,6 +68,8 @@ export function OwnerAddToolPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<OwnerToolDraft>(buildEmptyOwnerToolDraft());
+  const uploadedImageUrls = useMemo(() => parseImageList(draft.images), [draft.images]);
+  const deferredToolName = useDeferredValue(draft.name.trim());
 
   const categoriesQuery = useQuery({
     queryKey: ["member", "tool-categories", "owner-wizard"],
@@ -83,6 +86,28 @@ export function OwnerAddToolPage() {
     queryFn: () => getOwnedTool(editToolId!),
     enabled: Boolean(editToolId)
   });
+
+  const selectedCategoryName = useMemo(
+    () => categoriesQuery.data?.find((item) => item.id === draft.categoryId)?.name ?? undefined,
+    [categoriesQuery.data, draft.categoryId]
+  );
+
+  const suggestionQuery = useQuery({
+    queryKey: [
+      "member",
+      "tool-image-suggestion",
+      deferredToolName,
+      selectedCategoryName ?? "",
+      uploadedImageUrls.length
+    ],
+    queryFn: () => getToolImageSuggestion(deferredToolName, selectedCategoryName),
+    enabled: deferredToolName.length >= 3 && uploadedImageUrls.length === 0
+  });
+
+  const suggestedImage =
+    suggestionQuery.data?.suggestion && uploadedImageUrls.length === 0
+      ? suggestionQuery.data.suggestion
+      : null;
 
   useEffect(() => {
     if (toolQuery.data) {
@@ -300,6 +325,8 @@ export function OwnerAddToolPage() {
             videoUrl: ""
           }));
         }}
+        suggestedImage={suggestedImage}
+        suggestionLoading={suggestionQuery.isFetching}
         categories={categoriesQuery.data ?? []}
         submitting={saveMutation.isPending}
         uploadingImages={imageUploadMutation.isPending}

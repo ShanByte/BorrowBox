@@ -27,6 +27,7 @@ import {
   type AdminToolListItem
 } from "../../services/toolAdmin.service";
 import { approvalStatusClasses, cn, currencyFormatter } from "../../utils/adminUi";
+import { ToolImage } from "../../components/media/ToolImage";
 import { EditToolModal } from "./EditToolModal";
 
 const VIEW_STORAGE_KEY = "admin-tools-view";
@@ -88,17 +89,12 @@ function ToolDetailModal({
             <div className="grid gap-6 xl:grid-cols-[1.2fr_minmax(0,1fr)]">
               <div>
                 <div className="overflow-hidden rounded-3xl bg-gray-100 dark:bg-gray-800">
-                  {activeImage ? (
-                    <img
-                      src={activeImage.url}
-                      alt={tool.name}
-                      className="h-80 w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-80 items-center justify-center text-sm text-gray-500 dark:text-gray-400">
-                      No image available
-                    </div>
-                  )}
+                  <ToolImage
+                    src={activeImage?.url}
+                    alt={tool.name}
+                    categoryName={tool.category.name}
+                    containerClassName="h-80 w-full"
+                  />
                 </div>
                 {tool.images.length > 1 && (
                   <div className="mt-3 flex gap-3 overflow-x-auto">
@@ -114,7 +110,13 @@ function ToolDetailModal({
                             : "border-transparent hover:border-gray-300 dark:hover:border-gray-700"
                         )}
                       >
-                        <img src={image.url} alt={`${tool.name} ${index + 1}`} className="h-16 w-20 object-cover" />
+                        <ToolImage
+                          src={image.url}
+                          alt={`${tool.name} ${index + 1}`}
+                          categoryName={tool.category.name}
+                          containerClassName="h-16 w-20"
+                          iconClassName="h-4 w-4"
+                        />
                       </button>
                     ))}
                   </div>
@@ -334,13 +336,13 @@ export function ToolsPage() {
       id: "image",
       header: "Image",
       cell: ({ row }) => (
-        row.original.primaryImage ? (
-          <img src={row.original.primaryImage} alt={row.original.name} className="h-12 w-16 rounded-xl object-cover" />
-        ) : (
-          <div className="flex h-12 w-16 items-center justify-center rounded-xl bg-gray-100 text-xs text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-            No image
-          </div>
-        )
+        <ToolImage
+          src={row.original.primaryImage}
+          alt={row.original.name}
+          categoryName={row.original.category.name}
+          containerClassName="h-12 w-16 rounded-xl"
+          iconClassName="h-4 w-4"
+        />
       )
     }),
     columnHelper.display({
@@ -550,13 +552,12 @@ export function ToolsPage() {
                   key={tool.id}
                   className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950"
                 >
-                  {tool.primaryImage ? (
-                    <img src={tool.primaryImage} alt={tool.name} className="h-44 w-full object-cover" />
-                  ) : (
-                    <div className="flex h-44 items-center justify-center bg-gray-100 text-sm text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                      No image available
-                    </div>
-                  )}
+                  <ToolImage
+                    src={tool.primaryImage}
+                    alt={tool.name}
+                    categoryName={tool.category.name}
+                    containerClassName="h-44 w-full"
+                  />
                   <div className="p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div>

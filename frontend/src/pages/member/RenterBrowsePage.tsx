@@ -9,6 +9,7 @@ import {
   WorkspaceHero,
   WorkspacePanel
 } from "../../components/member/WorkspacePrimitives";
+import { ToolImage } from "../../components/media/ToolImage";
 import { getMyKyc, getPublicTool, getPublicTools, getToolCategories } from "../../services/member.service";
 import { formatCurrency, formatDateTime, formatStatusLabel } from "../../utils/memberUi";
 
@@ -192,22 +193,20 @@ export function RenterBrowsePage() {
                 >
                   <div className="flex gap-4 p-4">
                     <div className="h-24 w-28 shrink-0 overflow-hidden rounded-3xl bg-slate-100">
-                      {tool.primaryImage ? (
-                        <img src={tool.primaryImage} alt={tool.name} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full items-center justify-center bg-[linear-gradient(135deg,#e8eef8_0%,#d6fff5_100%)] text-primary">
-                          <MapPin className="h-5 w-5" />
-                        </div>
-                      )}
+                      <ToolImage
+                        src={tool.primaryImage}
+                        alt={tool.name}
+                        categoryName={tool.category.name}
+                        containerClassName="h-full w-full"
+                        iconClassName="h-5 w-5"
+                      />
                     </div>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <h3 className="text-lg font-extrabold tracking-tight text-ink">{tool.name}</h3>
-                          <p className="mt-1 text-sm text-muted">
-                            {tool.city} · {tool.owner.name}
-                          </p>
+                          <p className="mt-1 text-sm text-muted">{`${tool.city} \u00b7 ${tool.owner.name}`}</p>
                         </div>
                         <WorkspaceChip tone="navy">{formatCurrency(tool.priceDaily)}/day</WorkspaceChip>
                       </div>
@@ -250,17 +249,12 @@ export function RenterBrowsePage() {
             <>
               <div className="overflow-hidden rounded-card border border-slate-200 bg-white shadow-card">
                 <div className="relative aspect-[16/8.5] overflow-hidden bg-slate-100">
-                  {selectedToolQuery.data.images[0]?.url ? (
-                    <img
-                      src={selectedToolQuery.data.images[0].url}
-                      alt={selectedToolQuery.data.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center bg-[linear-gradient(135deg,#e8eef8_0%,#d6fff5_100%)] text-primary">
-                      <MapPin className="h-10 w-10" />
-                    </div>
-                  )}
+                  <ToolImage
+                    src={selectedToolQuery.data.images[0]?.url}
+                    alt={selectedToolQuery.data.name}
+                    categoryName={selectedToolQuery.data.category.name}
+                    containerClassName="h-full w-full"
+                  />
                   <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0d1b2acc] to-transparent" />
                   <div className="absolute left-5 bottom-5 flex flex-wrap gap-2">
                     <WorkspaceChip tone="accent">{selectedToolQuery.data.category.name}</WorkspaceChip>

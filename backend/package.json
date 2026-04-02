@@ -10,6 +10,7 @@
     "lint": "eslint \"src/**/*.ts\"",
     "db:seed": "prisma db seed",
     "db:backfill:kyc": "ts-node scripts/backfill-kyc-documents.ts",
+    "db:backfill:tool-images": "ts-node scripts/backfill-tool-images.ts",
     "prisma:generate": "prisma generate",
     "typecheck": "tsc --noEmit",
     "test": "jest --coverage --runInBand"

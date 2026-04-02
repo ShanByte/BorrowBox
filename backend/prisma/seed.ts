@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import { createHash } from "crypto";
 
 import { protectKycDocumentNumber } from "../src/utils/kyc-document";
+import { SEEDED_TOOL_PRIMARY_IMAGE_URLS } from "../src/utils/seed-tool-images";
 
 const prisma = new PrismaClient();
 
@@ -947,56 +948,19 @@ async function main() {
 
   const tools = [tool1, tool2, tool3, tool4, tool5, tool6, tool7, tool8, tool9, tool10];
 
-  const toolImageSets = [
-    [
-      "https://placehold.co/600x400?text=Cordless+Drill+Primary",
-      "https://placehold.co/600x400?text=Cordless+Drill+Accessories"
-    ],
-    [
-      "https://placehold.co/600x400?text=Hammer+Set+Primary",
-      "https://placehold.co/600x400?text=Hammer+Set+Case"
-    ],
-    [
-      "https://placehold.co/600x400?text=Lawn+Mower+Primary",
-      "https://placehold.co/600x400?text=Lawn+Mower+Handle"
-    ],
-    [
-      "https://placehold.co/600x400?text=Angle+Grinder+Primary",
-      "https://placehold.co/600x400?text=Angle+Grinder+Disc"
-    ],
-    [
-      "https://placehold.co/600x400?text=Car+Jack+Primary",
-      "https://placehold.co/600x400?text=Car+Jack+Stands"
-    ],
-    [
-      "https://placehold.co/600x400?text=Tile+Cutter+Primary",
-      "https://placehold.co/600x400?text=Tile+Cutter+Guide"
-    ],
-    [
-      "https://placehold.co/600x400?text=Rotary+Hammer+Primary",
-      "https://placehold.co/600x400?text=Rotary+Hammer+Bits"
-    ],
-    [
-      "https://placehold.co/600x400?text=Hedge+Trimmer+Primary",
-      "https://placehold.co/600x400?text=Hedge+Trimmer+Blade"
-    ],
-    [
-      "https://placehold.co/600x400?text=Concrete+Mixer+Primary",
-      "https://placehold.co/600x400?text=Concrete+Mixer+Drum"
-    ],
-    [
-      "https://placehold.co/600x400?text=Impact+Wrench+Primary",
-      "https://placehold.co/600x400?text=Impact+Wrench+Sockets"
-    ]
-  ];
+  for (const tool of tools) {
+    const primaryImageUrl = SEEDED_TOOL_PRIMARY_IMAGE_URLS[tool.name];
 
-  for (let i = 0; i < tools.length; i += 1) {
-    await ensurePrimaryImage(tools[i].id, toolImageSets[i][0]);
-    await ensureToolImage({
-      toolId: tools[i].id,
-      url: toolImageSets[i][1],
-      isPrimary: false,
-      orderIndex: 1
+    if (!primaryImageUrl) {
+      continue;
+    }
+
+    await ensurePrimaryImage(tool.id, primaryImageUrl);
+    await prisma.toolImage.deleteMany({
+      where: {
+        toolId: tool.id,
+        isPrimary: false
+      }
     });
   }
 

@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-table";
 import { differenceInHours, format } from "date-fns";
 import {
+  ChevronDown,
   Copy,
   ExternalLink,
   RotateCcw,
@@ -28,6 +29,7 @@ import {
   orderStatusClasses,
   truncateId
 } from "../../utils/adminUi";
+import { ToolImage } from "../../components/media/ToolImage";
 
 const STATUS_OPTIONS = [
   "PENDING",
@@ -131,17 +133,12 @@ export function OrdersPage() {
         header: "Tool",
         cell: ({ row }) => (
           <div className="flex items-center gap-3">
-            {row.original.tool.image ? (
-              <img
-                src={row.original.tool.image}
-                alt={row.original.tool.name}
-                className="h-12 w-16 rounded-xl object-cover"
-              />
-            ) : (
-              <div className="flex h-12 w-16 items-center justify-center rounded-xl bg-gray-100 text-xs text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                No image
-              </div>
-            )}
+            <ToolImage
+              src={row.original.tool.image}
+              alt={row.original.tool.name}
+              containerClassName="h-12 w-16 rounded-xl"
+              iconClassName="h-4 w-4"
+            />
             <div>
               <p className="font-medium text-gray-900 dark:text-white">{row.original.tool.name}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">Qty {row.original.quantity}</p>
