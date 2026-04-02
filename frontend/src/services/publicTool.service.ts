@@ -36,6 +36,7 @@ export interface PublicToolListItem {
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
+  videoUrl: string | null;
   primaryImage: string | null;
   category: {
     id: string;
@@ -92,6 +93,7 @@ export interface PublicToolDetail {
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
+  videoUrl: string | null;
   addressText: string;
   city: string;
   pincode: string;

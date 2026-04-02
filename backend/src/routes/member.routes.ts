@@ -18,9 +18,13 @@ import {
   updateDeliveryProfileHandler,
   updateMyDeliveryJobStatusHandler
 } from "../controllers/member.controller";
-import { uploadKycImageHandler, uploadToolImageHandler } from "../controllers/upload.controller";
+import {
+  uploadKycImageHandler,
+  uploadToolImageHandler,
+  uploadToolVideoHandler
+} from "../controllers/upload.controller";
 import { authenticate, requireRole } from "../middleware/auth";
-import { uploadKycImage, uploadToolImage } from "../utils/uploads";
+import { uploadKycImage, uploadToolImage, uploadToolVideo } from "../utils/uploads";
 
 const router = Router();
 
@@ -109,6 +113,13 @@ router.post(
   requireRole("OWNER"),
   uploadToolImage,
   uploadToolImageHandler
+);
+router.post(
+  "/member/tool-videos/upload",
+  authenticate,
+  requireRole("OWNER"),
+  uploadToolVideo,
+  uploadToolVideoHandler
 );
 
 export default router;

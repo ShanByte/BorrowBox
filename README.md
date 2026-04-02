@@ -47,3 +47,30 @@ The Blueprint creates:
 - one free Key Value instance for Redis-compatible storage
 
 Future pushes to GitHub automatically redeploy the web service.
+
+## Supabase Media Storage
+
+BorrowBox stores owner listing images and demo videos in Supabase Storage.
+
+Create these buckets in your Supabase project:
+- `tool-images`
+- `tool-videos`
+
+Recommended bucket visibility:
+- `tool-images`: public
+- `tool-videos`: public
+
+Set these backend environment variables locally and on Render:
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_STORAGE_BUCKET_TOOL_IMAGES`
+- `SUPABASE_STORAGE_BUCKET_TOOL_VIDEOS`
+
+Current demo-video requirements:
+- accepted formats: `MP4`, `MOV`
+- max file size: `50 MB`
+- max duration: `60 seconds`
+
+Important:
+- owner listings now require a demo video before submission or update
+- renter/public tool pages show the video before the image gallery when available

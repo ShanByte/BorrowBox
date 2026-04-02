@@ -26,6 +26,7 @@ export interface OwnedToolListItem {
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
+  videoUrl: string | null;
   primaryImage: string | null;
   activeOrdersCount: number;
   completedOrdersCount: number;
@@ -60,6 +61,7 @@ export interface OwnedToolDetail {
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
+  videoUrl: string | null;
   addressText: string;
   city: string;
   pincode: string;
@@ -108,6 +110,7 @@ export interface ToolMutationPayload {
   priceHourly?: number;
   priceDaily: number;
   securityDeposit: number;
+  videoUrl?: string;
   addressText: string;
   city: string;
   pincode: string;
@@ -135,6 +138,7 @@ export interface PublicToolListItem {
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
+  videoUrl: string | null;
   primaryImage: string | null;
   category: {
     id: string;
@@ -169,6 +173,7 @@ export interface PublicToolDetail {
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
+  videoUrl: string | null;
   addressText: string;
   city: string;
   pincode: string;
@@ -592,6 +597,7 @@ export interface OwnerOverviewResponse {
     slotLabel?: string | null;
     priceHourly: number | null;
     priceDaily: number;
+    videoUrl: string | null;
     primaryImage: string | null;
     activeOrdersCount: number;
     updatedAt: string;
@@ -882,5 +888,12 @@ export async function uploadToolImage(file: File) {
   const formData = new FormData();
   formData.append("file", file);
   const { data } = await api.post<UploadedMemberImage>("/api/member/tool-images/upload", formData);
+  return data;
+}
+
+export async function uploadToolVideo(file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post<UploadedMemberImage>("/api/member/tool-videos/upload", formData);
   return data;
 }

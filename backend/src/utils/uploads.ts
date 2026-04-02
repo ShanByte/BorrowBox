@@ -6,7 +6,8 @@ import multer from "multer";
 
 import { ServiceError } from "./service-error";
 
-type UploadScope = "kyc" | "tools";
+type LocalUploadScope = "kyc";
+type MemoryUploadScope = "tool-images" | "tool-videos";
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/jpeg",
@@ -14,6 +15,9 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/webp",
   "image/jpg"
 ]);
+
+const ALLOWED_VIDEO_MIME_TYPES = new Set(["video/mp4", "video/quicktime"]);
+const TOOL_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 
 export const uploadsRootPath = path.resolve(__dirname, "../uploads");
 
@@ -32,7 +36,7 @@ function sanitizeFileBaseName(originalName: string) {
   };
 }
 
-function createScopedUploader(scope: UploadScope) {
+function createLocalImageUploader(scope: LocalUploadScope) {
   return multer({
     storage: multer.diskStorage({
       destination: (req, _file, callback) => {
@@ -61,11 +65,46 @@ function createScopedUploader(scope: UploadScope) {
   });
 }
 
-function runSingleUpload(scope: UploadScope): RequestHandler {
-  const uploader = createScopedUploader(scope).single("file");
+function createMemoryUploader(scope: MemoryUploadScope) {
+  const isVideoScope = scope === "tool-videos";
+
+  return multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: isVideoScope ? TOOL_VIDEO_MAX_BYTES : 5 * 1024 * 1024
+    },
+    fileFilter: (_req, file, callback) => {
+      if (isVideoScope) {
+        if (!ALLOWED_VIDEO_MIME_TYPES.has(file.mimetype)) {
+          callback(new ServiceError(400, "Only MP4 or MOV videos are allowed."));
+          return;
+        }
+
+        callback(null, true);
+        return;
+      }
+
+      if (!ALLOWED_IMAGE_MIME_TYPES.has(file.mimetype)) {
+        callback(new ServiceError(400, "Only JPG, PNG, or WEBP images are allowed."));
+        return;
+      }
+
+      callback(null, true);
+    }
+  });
+}
+
+function runSingleUpload(
+  uploader: multer.Multer,
+  options: {
+    fileTypeLabel: string;
+    fileSizeLabel: string;
+  }
+): RequestHandler {
+  const upload = uploader.single("file");
 
   return (req, res, next) => {
-    uploader(req, res, (error) => {
+    upload(req, res, (error) => {
       if (!error) {
         next();
         return;
@@ -73,7 +112,7 @@ function runSingleUpload(scope: UploadScope): RequestHandler {
 
       if (error instanceof multer.MulterError) {
         if (error.code === "LIMIT_FILE_SIZE") {
-          next(new ServiceError(413, "Image upload must be 5 MB or smaller."));
+          next(new ServiceError(413, `${options.fileTypeLabel} upload must be ${options.fileSizeLabel} or smaller.`));
           return;
         }
 
@@ -86,8 +125,20 @@ function runSingleUpload(scope: UploadScope): RequestHandler {
   };
 }
 
-export const uploadKycImage = runSingleUpload("kyc");
-export const uploadToolImage = runSingleUpload("tools");
+export const uploadKycImage = runSingleUpload(createLocalImageUploader("kyc"), {
+  fileTypeLabel: "Image",
+  fileSizeLabel: "5 MB"
+});
+
+export const uploadToolImage = runSingleUpload(createMemoryUploader("tool-images"), {
+  fileTypeLabel: "Image",
+  fileSizeLabel: "5 MB"
+});
+
+export const uploadToolVideo = runSingleUpload(createMemoryUploader("tool-videos"), {
+  fileTypeLabel: "Video",
+  fileSizeLabel: "50 MB"
+});
 
 export function buildUploadedFileUrl(req: Request, absoluteFilePath: string): string {
   const relativePath = path.relative(uploadsRootPath, absoluteFilePath).replace(/\\/g, "/");

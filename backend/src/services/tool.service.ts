@@ -19,6 +19,8 @@ const SEARCH_CACHE_TTL_SECONDS = 120;
 const TOOL_BLOCK_REASON_PREFIX = "ORDER:";
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 const MIN_OWNER_TOOL_IMAGES = 1;
+const REQUIRED_TOOL_VIDEO_MESSAGE =
+  "Please upload a demo video to help renters understand how this tool works.";
 
 type Actor = {
   id: string;
@@ -181,7 +183,8 @@ const toolWriteSchemaBase = z.object({
   latitude: z.coerce.number().min(-90).max(90).optional(),
   longitude: z.coerce.number().min(-180).max(180).optional(),
   isAvailable: z.coerce.boolean().optional(),
-  images: z.array(z.string().url()).max(10).optional()
+  images: z.array(z.string().url()).max(10).optional(),
+  videoUrl: z.string().url().optional()
 });
 
 const createToolSchema = toolWriteSchemaBase.superRefine((value, ctx) => {
@@ -190,6 +193,14 @@ const createToolSchema = toolWriteSchemaBase.superRefine((value, ctx) => {
       code: z.ZodIssueCode.custom,
       path: ["images"],
       message: `At least ${MIN_OWNER_TOOL_IMAGES} images are required before submitting a listing.`
+    });
+  }
+
+  if (!value.videoUrl) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["videoUrl"],
+      message: REQUIRED_TOOL_VIDEO_MESSAGE
     });
   }
 
@@ -240,6 +251,14 @@ const updateToolSchema = updateToolSchemaBase
         code: z.ZodIssueCode.custom,
         path: ["images"],
         message: `At least ${MIN_OWNER_TOOL_IMAGES} images are required before submitting a listing.`
+      });
+    }
+
+    if (value.videoUrl !== undefined && !value.videoUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["videoUrl"],
+        message: REQUIRED_TOOL_VIDEO_MESSAGE
       });
     }
 
@@ -697,6 +716,7 @@ export async function searchTools(query: unknown) {
         priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
         priceDaily: toNumber(tool.priceDaily),
         securityDeposit: toNumber(tool.securityDeposit),
+        videoUrl: tool.videoUrl,
         primaryImage: getPrimaryImageUrl(tool.images),
         category: tool.category,
         owner: {
@@ -850,6 +870,7 @@ export async function getToolById(toolId: string) {
     priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
     priceDaily: toNumber(tool.priceDaily),
     securityDeposit: toNumber(tool.securityDeposit),
+    videoUrl: tool.videoUrl,
     addressText: tool.addressText,
     city: tool.city,
     pincode: tool.pincode,
@@ -918,6 +939,7 @@ export async function createTool(actor: Actor, payload: unknown) {
       priceHourly: input.priceHourly,
       priceDaily: input.priceDaily,
       securityDeposit: input.securityDeposit,
+      videoUrl: input.videoUrl,
       addressText: input.addressText,
       city: input.city,
       pincode: input.pincode,
@@ -965,6 +987,7 @@ export async function createTool(actor: Actor, payload: unknown) {
     approvalStatus: tool.approvalStatus,
     pricingMode: tool.pricingMode,
     slotLabel: tool.slotLabel,
+    videoUrl: tool.videoUrl,
     category: tool.category,
     images: tool.images.map((image) => ({
       id: image.id,
@@ -993,12 +1016,17 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
     const nextPriceHourly = input.priceHourly !== undefined ? input.priceHourly : toNumber(tool.priceHourly);
     const nextSlotLabel = input.slotLabel !== undefined ? input.slotLabel : tool.slotLabel ?? undefined;
     const nextImageCount = input.images !== undefined ? input.images.length : tool.images.length;
+    const nextVideoUrl = input.videoUrl !== undefined ? input.videoUrl : tool.videoUrl;
 
     if (nextImageCount < MIN_OWNER_TOOL_IMAGES) {
       throw new ServiceError(
         400,
         `At least ${MIN_OWNER_TOOL_IMAGES} images are required before submitting a listing.`
       );
+    }
+
+    if (!nextVideoUrl) {
+      throw new ServiceError(400, REQUIRED_TOOL_VIDEO_MESSAGE);
     }
 
     if (
@@ -1074,6 +1102,7 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
         ...(input.priceHourly !== undefined ? { priceHourly: input.priceHourly } : {}),
         ...(input.priceDaily !== undefined ? { priceDaily: input.priceDaily } : {}),
         ...(input.securityDeposit !== undefined ? { securityDeposit: input.securityDeposit } : {}),
+        ...(input.videoUrl !== undefined ? { videoUrl: input.videoUrl } : {}),
         ...(input.addressText !== undefined ? { addressText: input.addressText } : {}),
         ...(input.city !== undefined ? { city: input.city } : {}),
         ...(input.pincode !== undefined ? { pincode: input.pincode } : {}),
@@ -1120,6 +1149,7 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
     isAvailable: updatedTool.isAvailable,
     pricingMode: updatedTool.pricingMode,
     slotLabel: updatedTool.slotLabel,
+    videoUrl: updatedTool.videoUrl,
     category: updatedTool.category,
     images: updatedTool.images.map((image) => ({
       id: image.id,
@@ -1363,6 +1393,7 @@ export async function getAdminTools(actor: Actor, query: unknown) {
       approvalStatus: tool.approvalStatus,
       rejectionReason: tool.rejectionReason,
       priceDaily: toNumber(tool.priceDaily),
+      videoUrl: tool.videoUrl,
       primaryImage: getPrimaryImageUrl(tool.images),
       owner: {
         id: tool.owner.id,
@@ -1482,6 +1513,7 @@ export async function getAdminToolById(actor: Actor, toolId: string) {
     priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
     priceDaily: toNumber(tool.priceDaily),
     securityDeposit: toNumber(tool.securityDeposit),
+    videoUrl: tool.videoUrl,
     addressText: tool.addressText,
     city: tool.city,
     pincode: tool.pincode,

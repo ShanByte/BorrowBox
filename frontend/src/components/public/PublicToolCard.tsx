@@ -1,4 +1,4 @@
-import { BadgeCheck, MapPin, ShieldCheck, Star } from "lucide-react";
+import { BadgeCheck, MapPin, ShieldCheck, Star, Video } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import type { PublicToolListItem } from "../../services/publicTool.service";
@@ -13,7 +13,7 @@ interface PublicToolCardProps {
 
 export function PublicToolCard({ tool, featured = false }: PublicToolCardProps) {
   return (
-    <article className="product-card product-card--interactive overflow-hidden border border-[rgba(15,42,71,0.08)] bg-white">
+    <article className="group product-card product-card--interactive overflow-hidden border border-[rgba(15,42,71,0.08)] bg-white">
       <Link to={`/tools/${tool.id}`} className="block">
         <div className={cn("relative overflow-hidden bg-[#dfe8f2]", featured ? "aspect-[16/9]" : "aspect-[16/9]")}>
           {tool.primaryImage ? (
@@ -35,6 +35,13 @@ export function PublicToolCard({ tool, featured = false }: PublicToolCardProps) 
           <div className="absolute right-4 top-4 rounded-full bg-white px-3 py-1.5 text-sm font-extrabold text-primary shadow-sm">
             {formatCompactCurrency(tool.priceDaily)}
           </div>
+
+          {tool.videoUrl ? (
+            <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[rgba(13,27,42,0.84)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white shadow-sm">
+              <Video className="h-3.5 w-3.5" />
+              Video
+            </div>
+          ) : null}
 
           <div className="absolute bottom-4 left-4">
             <Badge tone="accent" className="bg-accent text-white">

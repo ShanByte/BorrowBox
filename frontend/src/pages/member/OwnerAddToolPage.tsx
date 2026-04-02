@@ -11,6 +11,7 @@ import {
   getOwnedTool,
   getToolCategories,
   uploadToolImage,
+  uploadToolVideo,
   updateOwnedTool,
   type ToolMutationPayload
 } from "../../services/member.service";
@@ -26,6 +27,38 @@ function parseImageList(value: string) {
     .split(/\r?\n/)
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+const MAX_TOOL_VIDEO_BYTES = 50 * 1024 * 1024;
+const MAX_TOOL_VIDEO_DURATION_SECONDS = 60;
+
+function validateToolVideoFile(file: File) {
+  if (!["video/mp4", "video/quicktime"].includes(file.type)) {
+    throw new Error("Only MP4 or MOV videos are allowed.");
+  }
+
+  if (file.size > MAX_TOOL_VIDEO_BYTES) {
+    throw new Error("Video upload must be 50 MB or smaller.");
+  }
+}
+
+function getVideoDuration(file: File) {
+  return new Promise<number>((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const video = document.createElement("video");
+
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      URL.revokeObjectURL(objectUrl);
+      resolve(duration);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Could not read the selected video. Please try another file."));
+    };
+    video.src = objectUrl;
+  });
 }
 
 export function OwnerAddToolPage() {
@@ -101,6 +134,35 @@ export function OwnerAddToolPage() {
     onError: (error: unknown) => {
       const axiosError = error as { response?: { data?: { message?: string } } };
       toast.error(axiosError.response?.data?.message || "Could not upload the selected listing image");
+    }
+  });
+
+  const videoUploadMutation = useMutation({
+    mutationFn: async (file: File) => {
+      validateToolVideoFile(file);
+      const duration = await getVideoDuration(file);
+
+      if (duration > MAX_TOOL_VIDEO_DURATION_SECONDS) {
+        throw new Error("Demo video must be 60 seconds or shorter.");
+      }
+
+      return uploadToolVideo(file);
+    },
+    onSuccess: (uploadedVideo) => {
+      setDraft((currentDraft) => ({
+        ...currentDraft,
+        videoUrl: uploadedVideo.url
+      }));
+      toast.success("Demo video uploaded");
+    },
+    onError: (error: unknown) => {
+      if (error instanceof Error) {
+        toast.error(error.message);
+        return;
+      }
+
+      const axiosError = error as { response?: { data?: { message?: string } } };
+      toast.error(axiosError.response?.data?.message || "Could not upload the demo video");
     }
   });
 
@@ -218,6 +280,13 @@ export function OwnerAddToolPage() {
 
           imageUploadMutation.mutate(nextFiles);
         }}
+        onUploadVideo={(file) => {
+          if (!file) {
+            return;
+          }
+
+          videoUploadMutation.mutate(file);
+        }}
         onRemoveImage={(index) => {
           const nextImages = parseImageList(draft.images).filter((_, itemIndex) => itemIndex !== index);
           setDraft((currentDraft) => ({
@@ -225,9 +294,16 @@ export function OwnerAddToolPage() {
             images: nextImages.join("\n")
           }));
         }}
+        onRemoveVideo={() => {
+          setDraft((currentDraft) => ({
+            ...currentDraft,
+            videoUrl: ""
+          }));
+        }}
         categories={categoriesQuery.data ?? []}
         submitting={saveMutation.isPending}
         uploadingImages={imageUploadMutation.isPending}
+        uploadingVideo={videoUploadMutation.isPending}
         kycStatus={{
           approved: kycQuery.data?.latestStatus === "APPROVED",
           latestStatus: kycQuery.data?.latestStatus ?? "NOT_SUBMITTED",

@@ -18,6 +18,7 @@ export interface AdminToolListItem {
   approvalStatus: string;
   rejectionReason: string | null;
   priceDaily: number;
+  videoUrl: string | null;
   primaryImage: string | null;
   owner: {
     id: string;
@@ -57,6 +58,7 @@ export interface AdminToolDetail {
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
+  videoUrl: string | null;
   addressText: string;
   city: string;
   pincode: string;
@@ -118,6 +120,7 @@ export interface UpdateAdminToolPayload {
   priceHourly?: number;
   priceDaily?: number;
   securityDeposit?: number;
+  videoUrl?: string;
   addressText?: string;
   city?: string;
   pincode?: string;

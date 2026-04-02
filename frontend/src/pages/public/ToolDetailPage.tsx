@@ -7,7 +7,8 @@ import {
   MapPin,
   ShieldCheck,
   Star,
-  Truck
+  Truck,
+  Video
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -161,6 +162,39 @@ export function ToolDetailPage() {
                 <p className="text-xs uppercase tracking-[0.18em] text-white/70">Starting at</p>
                 <p className="mt-2 text-3xl font-black">{formatCompactCurrency(tool.priceDaily)}</p>
                 <p className="text-sm text-white/75">per day</p>
+              </div>
+            </div>
+
+            <div className="mt-6">
+              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">
+                See how this tool works
+              </p>
+              <div className="mt-3 overflow-hidden rounded-[28px] border border-[rgba(15,42,71,0.08)] bg-slate-100">
+                {tool.videoUrl ? (
+                  <video
+                    src={tool.videoUrl}
+                    controls
+                    poster={activeImage?.url ?? undefined}
+                    loop={false}
+                    preload="metadata"
+                    className="aspect-[16/9] w-full bg-slate-950 object-cover"
+                  />
+                ) : (
+                  <div className="flex aspect-[16/9] flex-col items-center justify-center gap-4 bg-[linear-gradient(145deg,#e9f4f1_0%,#edf3f8_100%)] px-6 text-center">
+                    <div className="rounded-full bg-white p-4 text-accent shadow-sm">
+                      <Video className="h-6 w-6" />
+                    </div>
+                    <div>
+                      <p className="text-base font-semibold text-ink">
+                        Video coming soon — owner has been notified.
+                      </p>
+                      <p className="mt-2 max-w-xl text-sm leading-6 text-muted">
+                        BorrowBox now asks owners to upload a short demo video so renters can
+                        understand the tool before booking.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

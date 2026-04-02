@@ -326,6 +326,7 @@ export async function listOwnedTools(actor: Actor, query: unknown) {
       priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
       priceDaily: toNumber(tool.priceDaily),
       securityDeposit: toNumber(tool.securityDeposit),
+      videoUrl: tool.videoUrl,
       primaryImage: tool.images[0]?.url ?? null,
       activeOrdersCount: tool.orders.filter((order) =>
         ["PENDING", "CONFIRMED", "ACTIVE", "DISPUTED"].includes(order.status)
@@ -400,6 +401,7 @@ export async function getOwnedTool(actor: Actor, toolId: string) {
     priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
     priceDaily: toNumber(tool.priceDaily),
     securityDeposit: toNumber(tool.securityDeposit),
+    videoUrl: tool.videoUrl,
     addressText: tool.addressText,
     city: tool.city,
     pincode: tool.pincode,
@@ -598,6 +600,7 @@ export async function getOwnerOverview(actor: Actor) {
       slotLabel: tool.slotLabel,
       priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
       priceDaily: toNumber(tool.priceDaily),
+      videoUrl: tool.videoUrl,
       primaryImage: tool.images[0]?.url ?? null,
       activeOrdersCount: tool.orders.filter((order) =>
         ["PENDING", "CONFIRMED", "ACTIVE", "DISPUTED"].includes(order.status)

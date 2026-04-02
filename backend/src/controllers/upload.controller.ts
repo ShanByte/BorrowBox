@@ -1,24 +1,52 @@
 import type { Request, Response } from "express";
 
 import { handleControllerError, ServiceError } from "../utils/service-error";
+import { uploadFileToSupabase, type SupabaseUploadScope } from "../utils/supabase-storage";
 import { buildUploadedFileUrl } from "../utils/uploads";
 
-function serializeUpload(req: Request) {
+function ensureFile(req: Request, fileTypeLabel: string) {
   if (!req.file) {
-    throw new ServiceError(400, "Please choose an image file to upload.");
+    throw new ServiceError(400, `Please choose a ${fileTypeLabel} file to upload.`);
   }
 
+  return req.file;
+}
+
+function ensureAuthenticatedUserId(req: Request) {
+  const userId = req.user?.id;
+
+  if (!userId) {
+    throw new ServiceError(401, "Unauthorized");
+  }
+
+  return userId;
+}
+
+function serializeLocalUpload(req: Request, fileTypeLabel: string) {
+  const file = ensureFile(req, fileTypeLabel);
+
   return {
-    url: buildUploadedFileUrl(req, req.file.path),
-    fileName: req.file.filename,
-    mimeType: req.file.mimetype,
-    size: req.file.size
+    url: buildUploadedFileUrl(req, file.path),
+    fileName: file.filename,
+    mimeType: file.mimetype,
+    size: file.size
   };
+}
+
+async function serializeSupabaseUpload(
+  req: Request,
+  fileTypeLabel: string,
+  scope: SupabaseUploadScope
+) {
+  const file = ensureFile(req, fileTypeLabel);
+  const userId = ensureAuthenticatedUserId(req);
+
+  return uploadFileToSupabase(scope, userId, file);
 }
 
 export async function uploadKycImageHandler(req: Request, res: Response): Promise<void> {
   try {
-    res.status(201).json(serializeUpload(req));
+    res.status(201).json(serializeLocalUpload(req, "image"));
   } catch (error) {
     handleControllerError(res, error);
   }
@@ -26,7 +54,17 @@ export async function uploadKycImageHandler(req: Request, res: Response): Promis
 
 export async function uploadToolImageHandler(req: Request, res: Response): Promise<void> {
   try {
-    res.status(201).json(serializeUpload(req));
+    const payload = await serializeSupabaseUpload(req, "image", "tool-image");
+    res.status(201).json(payload);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function uploadToolVideoHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const payload = await serializeSupabaseUpload(req, "video", "tool-video");
+    res.status(201).json(payload);
   } catch (error) {
     handleControllerError(res, error);
   }

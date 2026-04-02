@@ -13,6 +13,7 @@ export type OwnerToolDraft = {
   priceHourly: string;
   priceDaily: string;
   securityDeposit: string;
+  videoUrl: string;
   addressText: string;
   city: string;
   pincode: string;
@@ -36,6 +37,7 @@ export function buildEmptyOwnerToolDraft(): OwnerToolDraft {
     priceHourly: "",
     priceDaily: "",
     securityDeposit: "",
+    videoUrl: "",
     addressText: "",
     city: "",
     pincode: "",
@@ -60,6 +62,7 @@ export function buildOwnerToolDraftFromDetail(tool: OwnedToolDetail): OwnerToolD
     priceHourly: tool.priceHourly?.toString() ?? "",
     priceDaily: tool.priceDaily.toString(),
     securityDeposit: tool.securityDeposit.toString(),
+    videoUrl: tool.videoUrl ?? "",
     addressText: tool.addressText,
     city: tool.city,
     pincode: tool.pincode,
