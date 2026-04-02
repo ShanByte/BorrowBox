@@ -3,9 +3,10 @@ import { cn } from "../utils/adminUi";
 interface LogoProps {
   className?: string;
   compact?: boolean;
+  light?: boolean;
 }
 
-export function Logo({ className, compact = false }: LogoProps) {
+export function Logo({ className, compact = false, light = false }: LogoProps) {
   return (
     <div className={cn("inline-flex items-center gap-3", className)}>
       <div className="relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl bg-[linear-gradient(145deg,#0f172a_0%,#1d4ed8_62%,#0f766e_100%)] text-white shadow-soft">
@@ -24,8 +25,17 @@ export function Logo({ className, compact = false }: LogoProps) {
       </div>
       {!compact && (
         <div className="min-w-0">
-          <p className="text-lg font-bold text-slate-950">BorrowBox</p>
-          <p className="text-xs uppercase tracking-[0.22em] text-slate-500">Tool Rentals</p>
+          <p className={cn("text-lg font-bold", light ? "text-white" : "text-slate-950")}>
+            BorrowBox
+          </p>
+          <p
+            className={cn(
+              "text-xs uppercase tracking-[0.22em]",
+              light ? "text-white/70" : "text-slate-500"
+            )}
+          >
+            Tool Rentals
+          </p>
         </div>
       )}
     </div>

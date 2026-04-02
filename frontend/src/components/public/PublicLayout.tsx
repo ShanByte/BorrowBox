@@ -7,6 +7,7 @@ import { cn } from "../../utils/adminUi";
 export function PublicLayout() {
   const location = useLocation();
   const isBrowsePage = location.pathname.startsWith("/tools");
+  const isLandingPage = location.pathname === "/";
 
   return (
     <div className="min-h-screen bg-site text-slate-950">
@@ -18,7 +19,11 @@ export function PublicLayout() {
         id="main-content"
         className={cn(
           "min-h-[calc(100vh-88px)]",
-          isBrowsePage ? "bg-[radial-gradient(circle_at_top_right,_rgba(59,130,246,0.12),_transparent_32%),linear-gradient(180deg,#f8fafc_0%,#eef6ff_100%)]" : ""
+          isLandingPage
+            ? "bg-[linear-gradient(180deg,#fbf6ef_0%,#f5f8ff_42%,#eef5ef_100%)]"
+            : isBrowsePage
+              ? "bg-[radial-gradient(circle_at_top_right,_rgba(59,130,246,0.12),_transparent_32%),linear-gradient(180deg,#f8fafc_0%,#eef6ff_100%)]"
+              : "bg-[linear-gradient(180deg,#fbf7f2_0%,#f6f8fc_100%)]"
         )}
       >
         <Outlet />
