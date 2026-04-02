@@ -21,16 +21,15 @@ import {
   savePendingRegistration
 } from "../../utils/pendingRegistration";
 import {
-  getAvailableWorkspaceRoles,
+  getPostAuthWorkspacePath,
   getWorkspaceHomePath,
   type MemberRole
 } from "../../utils/authNavigation";
 import { cn } from "../../utils/adminUi";
 import { getRoleLabel } from "../../utils/memberUi";
 import { normalizePhoneNumber } from "../../utils/phone";
-import { useAuthStore } from "../../store/authStore";
+import { getStoredActiveRole, useAuthStore } from "../../store/authStore";
 import { Logo } from "../../components/Logo";
-import { clearWelcomeSeen } from "../../utils/welcome";
 import { Button } from "../../components/ui/Button";
 
 const roleOptions: Array<{
@@ -222,15 +221,12 @@ export function RegisterPage() {
 
       if (response.user) {
         clearPendingRegistration();
-        clearWelcomeSeen(response.user.id);
         setUser(response.user);
         setLoading(false);
-
-        if (getAvailableWorkspaceRoles(response.user).length > 1) {
-          toast.success("Your account is ready with multiple workspaces.");
-        }
-
-        navigate("/welcome?source=signup", { replace: true });
+        navigate(
+          getPostAuthWorkspacePath(response.user, getStoredActiveRole(response.user.id)),
+          { replace: true }
+        );
         return;
       }
 
@@ -627,7 +623,7 @@ export function RegisterPage() {
                   <p className="text-sm font-semibold text-ink">What happens next</p>
                   <ul className="mt-3 space-y-2 text-sm text-muted">
                     <li>1. BorrowBox creates one account with every selected role.</li>
-                    <li>2. You land on a welcome page to pick your first workspace.</li>
+                    <li>2. If you have multiple roles, BorrowBox opens a workspace chooser.</li>
                     <li>3. Missing roles can be added later from Account without opening a second account.</li>
                   </ul>
                 </div>

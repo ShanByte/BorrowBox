@@ -1,5 +1,6 @@
 export type BorrowBoxRole = "ADMIN" | "OWNER" | "RENTER" | "DELIVERY_AGENT";
 export type MemberRole = Exclude<BorrowBoxRole, "ADMIN">;
+export const CHOOSE_WORKSPACE_PATH = "/choose-workspace";
 
 export const WORKSPACE_ROLE_ORDER: BorrowBoxRole[] = [
   "RENTER",
@@ -96,17 +97,42 @@ export function getPostLoginPath(user: UserWithRoles | null | undefined): string
     return "/login";
   }
 
-  const memberRoles = getMemberRoles(user);
+  const roles = getAvailableWorkspaceRoles(user);
 
-  if (memberRoles.length > 1) {
-    return "/home";
+  if (roles.length === 0) {
+    return "/login";
   }
 
-  if (memberRoles.length === 1) {
-    return getRoleHomePath(memberRoles[0]);
+  if (roles.length === 1) {
+    return getRoleHomePath(roles[0]);
   }
 
-  return getAvailableWorkspaceRoles(user).includes("ADMIN") ? "/dashboard" : "/login";
+  return CHOOSE_WORKSPACE_PATH;
+}
+
+export function getPostAuthWorkspacePath(
+  user: UserWithRoles | null | undefined,
+  preferredRole?: BorrowBoxRole | null
+): string {
+  if (!user) {
+    return "/login";
+  }
+
+  const roles = getAvailableWorkspaceRoles(user);
+
+  if (roles.length === 0) {
+    return "/login";
+  }
+
+  if (roles.length === 1) {
+    return getRoleHomePath(roles[0]);
+  }
+
+  if (preferredRole && roles.includes(preferredRole)) {
+    return getRoleHomePath(preferredRole);
+  }
+
+  return CHOOSE_WORKSPACE_PATH;
 }
 
 export function getWorkspaceHomePath(

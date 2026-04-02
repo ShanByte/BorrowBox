@@ -201,8 +201,8 @@ export function AccountPage() {
                 <div>
                   <p className="text-sm font-semibold text-gray-900 dark:text-white">Add another role</p>
                   <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-400">
-                    Prompt A asked for post-registration role addition. You can now activate missing
-                    renter, owner, or delivery access from here without creating a second account.
+                    Activate missing renter, owner, or delivery access from here without creating a
+                    second account.
                   </p>
                 </div>
               </div>

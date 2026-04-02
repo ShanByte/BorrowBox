@@ -14,17 +14,15 @@ import {
 import toast from "react-hot-toast";
 
 import { usePageMeta } from "../../hooks/usePageMeta";
-import { useAuthStore } from "../../store/authStore";
+import { getStoredActiveRole, useAuthStore } from "../../store/authStore";
 import { login } from "../../services/auth.service";
 import {
-  getAvailableWorkspaceRoles,
-  getPostLoginPath,
+  getPostAuthWorkspacePath,
   getWorkspaceHomePath
 } from "../../utils/authNavigation";
 import { loadPendingRegistration } from "../../utils/pendingRegistration";
 import { Logo } from "../../components/Logo";
 import { Button } from "../../components/ui/Button";
-import { hasSeenWelcome } from "../../utils/welcome";
 
 const loginSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -91,12 +89,7 @@ export function LoginPage() {
       const { user: loggedInUser } = await login(data.email, data.password);
       setUser(loggedInUser);
       setLoading(false);
-
-      if (getAvailableWorkspaceRoles(loggedInUser).length > 1) {
-        toast.success("Signed in. You can switch workspaces from your account menu.");
-      }
-
-      navigate(hasSeenWelcome(loggedInUser.id) ? getPostLoginPath(loggedInUser) : "/welcome?source=login", {
+      navigate(getPostAuthWorkspacePath(loggedInUser, getStoredActiveRole(loggedInUser.id)), {
         replace: true
       });
     } catch (err: unknown) {

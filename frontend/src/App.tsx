@@ -44,6 +44,11 @@ const ForgotPasswordPage = lazy(() =>
 const RegisterPage = lazy(() =>
   import("./pages/auth/RegisterPage").then((module) => ({ default: module.RegisterPage }))
 );
+const ChooseWorkspacePage = lazy(() =>
+  import("./pages/auth/ChooseWorkspacePage").then((module) => ({
+    default: module.ChooseWorkspacePage
+  }))
+);
 const VerifyAccountPage = lazy(() =>
   import("./pages/auth/VerifyAccountPage").then((module) => ({
     default: module.VerifyAccountPage
@@ -53,9 +58,6 @@ const ResetPasswordPage = lazy(() =>
   import("./pages/auth/ResetPasswordPage").then((module) => ({
     default: module.ResetPasswordPage
   }))
-);
-const WelcomePage = lazy(() =>
-  import("./pages/auth/WelcomePage").then((module) => ({ default: module.WelcomePage }))
 );
 const MemberDashboardPage = lazy(() =>
   import("./pages/member/MemberDashboardPage").then((module) => ({
@@ -295,13 +297,21 @@ function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/choose-workspace"
+              element={
+                <ProtectedRoute requiredRoles={["ADMIN", ...MEMBER_ROLES]}>
+                  <ChooseWorkspacePage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/verify-account" element={<VerifyAccountPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route
               path="/welcome"
               element={
                 <ProtectedRoute requiredRoles={["ADMIN", ...MEMBER_ROLES]}>
-                  <WelcomePage />
+                  <Navigate to="/choose-workspace" replace />
                 </ProtectedRoute>
               }
             />

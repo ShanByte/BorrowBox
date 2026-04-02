@@ -41,6 +41,10 @@ function readStoredActiveRole(userId: string): BorrowBoxRole | null {
     : null;
 }
 
+export function getStoredActiveRole(userId: string): BorrowBoxRole | null {
+  return readStoredActiveRole(userId);
+}
+
 function persistActiveRole(userId: string, role: BorrowBoxRole | null) {
   if (typeof window === "undefined") {
     return;

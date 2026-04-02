@@ -1,21 +1,26 @@
 import {
+  ArrowLeftRight,
   BadgeCheck,
   ClipboardList,
   LayoutDashboard,
   LogOut,
   PackagePlus,
+  PlusCircle,
   Search,
   Truck,
   UserCog,
   Wallet
 } from "lucide-react";
+import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 
 import { Logo } from "../Logo";
-import { RoleSwitcher } from "../member/RoleSwitcher";
+import { AddRoleDrawer } from "../member/AddRoleDrawer";
 import { logout } from "../../services/auth.service";
 import { useAuthStore } from "../../store/authStore";
 import {
+  getAvailableWorkspaceRoles,
   getMemberWorkspaceRole,
   getRoleHomePath
 } from "../../utils/authNavigation";
@@ -42,10 +47,18 @@ export function MemberLayout() {
   const user = useAuthStore((state) => state.user);
   const activeRole = useAuthStore((state) => state.activeRole);
   const clearUser = useAuthStore((state) => state.clearUser);
+  const [isAddRoleDrawerOpen, setIsAddRoleDrawerOpen] = useState(false);
   const workspaceRole = getMemberWorkspaceRole(user, activeRole);
+  const availableRoles = getAvailableWorkspaceRoles(user);
 
   const hasAdminRole = user?.roles.includes("ADMIN") ?? false;
   const homePath = workspaceRole ? getRoleHomePath(workspaceRole) : "/home";
+  const profileAndSettingsPath =
+    workspaceRole === "RENTER"
+      ? "/profile"
+      : workspaceRole === "DELIVERY_AGENT"
+        ? "/delivery/profile"
+        : "/app/account";
   usePageMeta({
     title: workspaceRole ? `${getRoleLabel(workspaceRole)} workspace` : "Member workspace",
     description:
@@ -112,12 +125,6 @@ export function MemberLayout() {
             label: "KYC",
             icon: BadgeCheck,
             visible: true
-          },
-          {
-            to: "/app/account",
-            label: "Account",
-            icon: UserCog,
-            visible: true
           }
         ]
       : workspaceRole === "DELIVERY_AGENT"
@@ -134,19 +141,13 @@ export function MemberLayout() {
               icon: Truck,
               visible: true
             },
-            {
-              to: "/delivery/earnings",
-              label: "Earnings",
-              icon: Wallet,
-              visible: true
-            },
-            {
-              to: "/delivery/profile",
-              label: "Profile",
-              icon: UserCog,
-              visible: true
-            }
-          ]
+          {
+            to: "/delivery/earnings",
+            label: "Earnings",
+            icon: Wallet,
+            visible: true
+          }
+        ]
         : [
             {
               to: homePath,
@@ -166,31 +167,30 @@ export function MemberLayout() {
               icon: ClipboardList,
               visible: true
             },
-            {
-              to: "/subscription",
-              label: "Subscription",
-              icon: Wallet,
-              visible: true
-            },
-            {
-              to: "/profile",
-              label: "Profile",
-              icon: UserCog,
-              visible: true
-            },
-            {
-              to: "/app/kyc",
-              label: "KYC",
-              icon: BadgeCheck,
-              visible: true
-            },
-            {
-              to: "/app/account",
-              label: "Account",
-              icon: UserCog,
-              visible: true
-            }
-          ];
+          {
+            to: "/subscription",
+            label: "Subscription",
+            icon: Wallet,
+            visible: true
+          },
+          {
+            to: "/app/kyc",
+            label: "KYC",
+            icon: BadgeCheck,
+            visible: true
+          }
+        ];
+
+  const handleSwitchWorkspace = () => {
+    if (availableRoles.length <= 1) {
+      toast("Add another role to unlock workspace switching.", {
+        icon: "i"
+      });
+      return;
+    }
+
+    navigate("/choose-workspace");
+  };
 
   const handleLogout = async () => {
     try {
@@ -255,10 +255,6 @@ export function MemberLayout() {
               )}
             </div>
 
-            <div className="mt-6">
-              <RoleSwitcher className="border-slate-200 bg-slate-50 shadow-none" compact />
-            </div>
-
             <nav className="mt-6 space-y-2">
               {navItems
                 .filter((item) => item.visible)
@@ -284,14 +280,45 @@ export function MemberLayout() {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-[16px] border border-[rgba(15,42,71,0.08)] px-4 py-3 text-sm font-semibold text-muted transition hover:border-red-200 hover:bg-red-50 hover:text-danger"
-            >
-              <LogOut className="h-4 w-4" />
-              Log out
-            </button>
+            <div className="mt-6 border-t border-[rgba(15,42,71,0.08)] pt-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+                My Account
+              </p>
+
+              <div className="mt-3 space-y-2">
+                <NavLink to={profileAndSettingsPath} className={navLinkClassName}>
+                  <UserCog className="h-4 w-4" />
+                  <span>Profile &amp; Settings</span>
+                </NavLink>
+
+                <button
+                  type="button"
+                  onClick={() => setIsAddRoleDrawerOpen(true)}
+                  className="flex w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left text-sm font-semibold text-muted transition hover:bg-[rgba(15,42,71,0.04)] hover:text-primary"
+                >
+                  <PlusCircle className="h-4 w-4" />
+                  <span>Add a New Role</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSwitchWorkspace}
+                  className="flex w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left text-sm font-semibold text-muted transition hover:bg-[rgba(15,42,71,0.04)] hover:text-primary"
+                >
+                  <ArrowLeftRight className="h-4 w-4" />
+                  <span>Switch Workspace</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="flex w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left text-sm font-semibold text-muted transition hover:bg-red-50 hover:text-danger"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Log Out</span>
+                </button>
+              </div>
+            </div>
           </div>
         </aside>
 
@@ -317,6 +344,7 @@ export function MemberLayout() {
           </main>
         </div>
       </div>
+      <AddRoleDrawer isOpen={isAddRoleDrawerOpen} onClose={() => setIsAddRoleDrawerOpen(false)} />
     </div>
   );
 }
