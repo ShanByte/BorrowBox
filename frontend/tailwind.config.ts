@@ -7,18 +7,35 @@ const config: Config = {
     extend: {
       colors: {
         primary: {
-          DEFAULT: "#2563EB",
-          700: "#1D4ED8"
+          DEFAULT: "#0F2A47",
+          700: "#0B2138"
         },
         accent: {
-          DEFAULT: "#059669",
-          700: "#047857"
+          DEFAULT: "#00C897",
+          700: "#00A87D"
         },
-        site: "#F8FAFC"
+        gold: {
+          DEFAULT: "#F5A623",
+          700: "#D68D17"
+        },
+        surface: "#F7F9FC",
+        site: "#F7F9FC",
+        ink: "#0D1B2A",
+        muted: "#6B7A90",
+        danger: "#E53E3E",
+        success: "#38A169"
       },
       boxShadow: {
-        soft: "0 18px 45px -24px rgba(37, 99, 235, 0.38)",
-        card: "0 24px 70px -38px rgba(15, 23, 42, 0.22)"
+        soft: "0 18px 45px -24px rgba(15, 42, 71, 0.28)",
+        card: "0 4px 24px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.04)",
+        "card-hover": "0 12px 40px rgba(0, 0, 0, 0.14)",
+        "nav-glass": "0 12px 32px rgba(15, 42, 71, 0.10)"
+      },
+      borderRadius: {
+        card: "20px"
+      },
+      transitionTimingFunction: {
+        product: "cubic-bezier(0.4, 0, 0.2, 1)"
       }
     }
   },

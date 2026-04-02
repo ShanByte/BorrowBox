@@ -153,18 +153,18 @@ export function Topbar() {
   };
 
   return (
-    <header className="fixed left-0 right-0 top-0 z-30 flex h-16 items-center justify-between border-b border-gray-200 bg-white/95 px-4 backdrop-blur transition-[left] duration-200 ease-in-out md:left-[var(--sidebar-width)] md:px-6 dark:border-gray-800 dark:bg-gray-900/95">
+    <header className="fixed left-0 right-0 top-0 z-30 flex h-20 items-center justify-between border-b border-[rgba(15,42,71,0.08)] bg-white/88 px-4 backdrop-blur-xl transition-[left] duration-200 ease-in-out md:left-[var(--sidebar-width)] md:px-6 dark:border-gray-800 dark:bg-gray-900/95">
       <div className="flex min-w-0 items-center gap-3">
         <Link
           to="/dashboard"
-          className="hidden shrink-0 rounded-full border border-gray-200 bg-white px-3 py-2 shadow-sm transition hover:border-primary hover:text-primary dark:border-gray-700 dark:bg-gray-900 md:inline-flex"
+          className="hidden shrink-0 rounded-full border border-[rgba(15,42,71,0.08)] bg-white px-3 py-2 shadow-sm transition hover:border-accent hover:text-accent dark:border-gray-700 dark:bg-gray-900 md:inline-flex"
           aria-label="Open BorrowBox dashboard"
         >
           <Logo className="[&_p:last-child]:hidden" />
         </Link>
-        <nav className="flex items-center gap-2 overflow-x-auto whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+        <nav className="flex items-center gap-2 overflow-x-auto whitespace-nowrap text-sm text-muted dark:text-gray-400">
           {breadcrumbs.length === 0 ? (
-            <span className="font-medium text-gray-900 dark:text-white">Dashboard</span>
+            <span className="font-semibold text-ink dark:text-white">Dashboard</span>
           ) : (
             breadcrumbs.map((crumb, index) => {
               const isLast = index === breadcrumbs.length - 1;
@@ -173,13 +173,13 @@ export function Topbar() {
                 <div key={crumb.href} className="flex items-center gap-2">
                   {index > 0 && <ChevronRight className="h-4 w-4" />}
                   {isLast ? (
-                    <span className="font-medium text-gray-900 dark:text-white">
+                    <span className="font-semibold text-ink dark:text-white">
                       {crumb.label}
                     </span>
                   ) : (
                     <Link
                       to={crumb.href}
-                      className="transition-colors duration-200 ease-in-out hover:text-primary"
+                      className="transition-colors duration-200 ease-in-out hover:text-accent"
                     >
                       {crumb.label}
                     </Link>
@@ -195,7 +195,7 @@ export function Topbar() {
         <button
           type="button"
           onClick={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 text-gray-600 transition-colors duration-200 ease-in-out hover:border-primary hover:text-primary dark:border-gray-700 dark:text-gray-300 dark:hover:border-blue-400 dark:hover:text-blue-300"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-[rgba(15,42,71,0.08)] text-muted transition-colors duration-200 ease-in-out hover:border-accent hover:text-accent dark:border-gray-700 dark:text-gray-300 dark:hover:border-blue-400 dark:hover:text-blue-300"
           aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
         >
           {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
@@ -208,7 +208,7 @@ export function Topbar() {
               setNotificationsOpen((current) => !current);
               setProfileOpen(false);
             }}
-            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 text-gray-600 transition-colors duration-200 ease-in-out hover:border-primary hover:text-primary dark:border-gray-700 dark:text-gray-300 dark:hover:border-blue-400 dark:hover:text-blue-300"
+            className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[rgba(15,42,71,0.08)] text-muted transition-colors duration-200 ease-in-out hover:border-accent hover:text-accent dark:border-gray-700 dark:text-gray-300 dark:hover:border-blue-400 dark:hover:text-blue-300"
             aria-label="Open notifications"
             aria-expanded={notificationsOpen}
           >
@@ -221,8 +221,8 @@ export function Topbar() {
           </button>
 
           {notificationsOpen && (
-            <div className="absolute right-0 mt-3 w-80 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900">
-              <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+            <div className="absolute right-0 mt-3 w-80 overflow-hidden rounded-[20px] border border-[rgba(15,42,71,0.08)] bg-white shadow-card dark:border-gray-700 dark:bg-gray-900">
+              <div className="flex items-center justify-between border-b border-[rgba(15,42,71,0.08)] px-4 py-3 dark:border-gray-800">
                 <div>
                   <p className="text-sm font-semibold text-gray-900 dark:text-white">
                     Notifications
@@ -250,7 +250,7 @@ export function Topbar() {
                       key={item.id}
                       type="button"
                       onClick={() => void handleNotificationClick(item.id, item.path)}
-                      className="block w-full px-4 py-3 text-left transition hover:bg-blue-50 dark:hover:bg-blue-500/10"
+                      className="block w-full px-4 py-3 text-left transition hover:bg-[rgba(0,200,151,0.08)] dark:hover:bg-blue-500/10"
                     >
                       <div className="flex items-start gap-3">
                         <span
@@ -285,55 +285,55 @@ export function Topbar() {
               setProfileOpen((current) => !current);
               setNotificationsOpen(false);
             }}
-            className="flex items-center gap-3 rounded-full border border-gray-200 px-2 py-1.5 transition-colors duration-200 ease-in-out hover:border-primary dark:border-gray-700"
+            className="flex items-center gap-3 rounded-full border border-[rgba(15,42,71,0.08)] bg-white px-2 py-1.5 transition-colors duration-200 ease-in-out hover:border-accent dark:border-gray-700"
             aria-label="Open profile menu"
             aria-expanded={profileOpen}
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
               {initials || "BB"}
             </span>
             <span className="hidden text-left sm:block">
-              <span className="block text-sm font-medium text-gray-900 dark:text-white">
+              <span className="block text-sm font-semibold text-ink dark:text-white">
                 {displayName}
               </span>
-              <span className="block text-xs text-gray-500 dark:text-gray-400">Administrator</span>
+              <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-muted dark:text-gray-400">Administrator</span>
             </span>
-            <ChevronDown className="hidden h-4 w-4 text-gray-500 sm:block dark:text-gray-400" />
+            <ChevronDown className="hidden h-4 w-4 text-muted sm:block dark:text-gray-400" />
           </button>
 
           {profileOpen && (
-            <div className="absolute right-0 mt-3 w-56 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900">
-              <div className="border-b border-gray-200 px-4 py-3 dark:border-gray-800">
-                <p className="text-sm font-semibold text-gray-900 dark:text-white">
+            <div className="absolute right-0 mt-3 w-56 overflow-hidden rounded-[20px] border border-[rgba(15,42,71,0.08)] bg-white shadow-card dark:border-gray-700 dark:bg-gray-900">
+              <div className="border-b border-[rgba(15,42,71,0.08)] px-4 py-3 dark:border-gray-800">
+                <p className="text-sm font-semibold text-ink dark:text-white">
                   {displayName}
                 </p>
-                <p className="text-xs text-gray-500 dark:text-gray-400">Administrator</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted dark:text-gray-400">Administrator</p>
               </div>
 
               <div className="p-2">
                 {memberWorkspacePath && (
                   <Link
                     to={memberWorkspacePath}
-                    className="block rounded-xl px-3 py-2 text-sm font-medium text-gray-700 transition-colors duration-200 ease-in-out hover:bg-blue-50 hover:text-primary dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
+                    className="block rounded-xl px-3 py-2 text-sm font-semibold text-ink transition-colors duration-200 ease-in-out hover:bg-[rgba(0,200,151,0.08)] hover:text-accent dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
                   >
                     Member Workspace
                   </Link>
                 )}
                 <Link
                   to="/account"
-                  className="block rounded-xl px-3 py-2 text-sm font-medium text-gray-700 transition-colors duration-200 ease-in-out hover:bg-blue-50 hover:text-primary dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
+                  className="block rounded-xl px-3 py-2 text-sm font-semibold text-ink transition-colors duration-200 ease-in-out hover:bg-[rgba(0,200,151,0.08)] hover:text-accent dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
                 >
                   My Account
                 </Link>
               </div>
 
-              <div className="border-t border-gray-200 p-2 dark:border-gray-800">
+              <div className="border-t border-[rgba(15,42,71,0.08)] p-2 dark:border-gray-800">
                 <button
                   type="button"
                   onClick={() => {
                     void handleLogout();
                   }}
-                  className="block w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-red-600 transition-colors duration-200 ease-in-out hover:bg-red-50 dark:hover:bg-red-500/10"
+                  className="block w-full rounded-xl px-3 py-2 text-left text-sm font-semibold text-danger transition-colors duration-200 ease-in-out hover:bg-[rgba(229,62,62,0.08)] dark:hover:bg-red-500/10"
                 >
                   Log Out
                 </button>

@@ -23,7 +23,7 @@ import {
 } from "../../utils/authNavigation";
 import { loadPendingRegistration } from "../../utils/pendingRegistration";
 import { Logo } from "../../components/Logo";
-import { cn } from "../../utils/adminUi";
+import { Button } from "../../components/ui/Button";
 import { hasSeenWelcome } from "../../utils/welcome";
 
 const loginSchema = z.object({
@@ -88,15 +88,15 @@ export function LoginPage() {
     setIsLoading(true);
 
     try {
-      const { user } = await login(data.email, data.password);
-      setUser(user);
+      const { user: loggedInUser } = await login(data.email, data.password);
+      setUser(loggedInUser);
       setLoading(false);
 
-      if (getAvailableWorkspaceRoles(user).length > 1) {
+      if (getAvailableWorkspaceRoles(loggedInUser).length > 1) {
         toast.success("Signed in. You can switch workspaces from your account menu.");
       }
 
-      navigate(hasSeenWelcome(user.id) ? getPostLoginPath(user) : "/welcome?source=login", {
+      navigate(hasSeenWelcome(loggedInUser.id) ? getPostLoginPath(loggedInUser) : "/welcome?source=login", {
         replace: true
       });
     } catch (err: unknown) {
@@ -114,6 +114,7 @@ export function LoginPage() {
       const status = axiosErr.response?.status;
       const message = axiosErr.response?.data?.message;
       const pendingRegistration = loadPendingRegistration();
+
       if (status === 401) {
         if (
           pendingRegistration &&
@@ -160,272 +161,189 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top_left,#dbeafe_0%,#f8fafc_34%,#eff6ff_64%,#f8fafc_100%)] text-slate-950">
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute left-[-10%] top-[-12%] h-72 w-72 rounded-full bg-blue-300/25 blur-3xl sm:h-96 sm:w-96" />
-        <div className="absolute bottom-[-12%] right-[-6%] h-80 w-80 rounded-full bg-emerald-200/25 blur-3xl sm:h-[30rem] sm:w-[30rem]" />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-200 to-transparent" />
-      </div>
-
-      <div className="relative mx-auto flex min-h-screen max-w-[1520px] flex-col px-4 pb-8 pt-6 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between">
+    <div className="min-h-screen bg-[linear-gradient(180deg,#f9fbfe_0%,#f7f9fc_100%)] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1520px]">
+        <div className="mb-6 flex items-center justify-between gap-4">
           <Link
             to={brandPath}
-            className="inline-flex items-center gap-3 rounded-full border border-white/70 bg-white/80 px-3 py-2 shadow-sm backdrop-blur transition hover:border-blue-200 hover:bg-white"
+            className="inline-flex items-center gap-3 rounded-full border border-[rgba(15,42,71,0.08)] bg-white px-4 py-3 shadow-sm transition hover:border-accent"
           >
             <Logo compact />
-            <span className="text-sm font-semibold text-slate-700">Open BorrowBox</span>
+            <span className="text-sm font-semibold text-primary">Back to BorrowBox</span>
           </Link>
 
           <Link
             to="/register"
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/80 px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm backdrop-blur transition hover:border-primary hover:text-primary"
+            className="text-sm font-semibold text-muted transition hover:text-primary"
           >
             Create account
-            <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
-        <div className="grid flex-1 items-center gap-8 py-8 xl:grid-cols-[minmax(0,1.08fr)_minmax(420px,560px)]">
-          <section className="relative overflow-hidden rounded-[36px] border border-slate-200/70 bg-[linear-gradient(135deg,#0f172a_0%,#1d4ed8_52%,#0f766e_100%)] px-6 py-8 text-white shadow-[0_30px_80px_rgba(37,99,235,0.18)] sm:px-8 sm:py-10 lg:min-h-[720px] lg:px-10 lg:py-12">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.16),transparent_35%),radial-gradient(circle_at_bottom_left,rgba(255,255,255,0.10),transparent_32%)]" />
-            <div className="absolute right-6 top-8 hidden rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.28em] text-blue-100/90 lg:inline-flex">
-              Borrow better
-            </div>
+        <div className="overflow-hidden rounded-[32px] product-card border border-[rgba(15,42,71,0.08)]">
+          <div className="grid min-h-[780px] xl:grid-cols-[0.98fr_0.82fr]">
+            <section className="relative overflow-hidden bg-[linear-gradient(140deg,#0f2a47_0%,#17395c_55%,#0f2a47_100%)] px-7 py-10 text-white sm:px-10 lg:px-12 lg:py-14">
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,200,151,0.16),transparent_26%),radial-gradient(circle_at_bottom_left,rgba(245,166,35,0.12),transparent_22%)]" />
+              <div className="relative">
+                <Logo className="[&_p]:text-white [&_p:last-child]:text-white/70" />
 
-            <div className="relative">
-              <Logo className="[&_p]:text-white [&_p:last-child]:text-white/60" />
+                <div className="mt-12 max-w-2xl">
+                  <p className="section-kicker !text-[#7ff0d4]">Sign In To Continue</p>
+                  <h1 className="mt-5 text-4xl font-extrabold leading-[0.98] sm:text-5xl xl:text-6xl">
+                    Open the workspace that keeps your rentals, listings, and operations moving.
+                  </h1>
+                  <p className="mt-6 max-w-xl text-base text-white/74 sm:text-lg">
+                    BorrowBox brings renter, owner, delivery, and admin activity into one
+                    product, with clearer workflows built to feel strong on both desktop and mobile.
+                  </p>
+                </div>
 
-              <div className="mt-12 max-w-2xl">
-                <p className="text-sm font-semibold uppercase tracking-[0.32em] text-blue-100/80">
-                  One platform, multiple workspaces
-                </p>
-                <h1 className="mt-5 text-4xl font-black leading-tight sm:text-5xl xl:text-6xl">
-                  Sign in to the BorrowBox workspace that keeps your rentals moving.
-                </h1>
-                <p className="mt-6 max-w-xl text-base leading-8 text-blue-50/85 sm:text-lg">
-                  Handle discovery, listings, requests, payments, and delivery operations from a
-                  cleaner workspace designed to feel stronger on laptops and still stay sharp on
-                  mobile.
-                </p>
-              </div>
+                <div className="mt-10 grid gap-4 lg:grid-cols-3">
+                  {quickHighlights.map((item) => {
+                    const Icon = item.icon;
 
-              <div className="mt-10 grid gap-4 lg:grid-cols-3">
-                {quickHighlights.map((item) => {
-                  const Icon = item.icon;
-
-                  return (
-                    <div
-                      key={item.title}
-                      className="rounded-[28px] border border-white/12 bg-white/10 p-5 backdrop-blur-sm"
-                    >
-                      <div className="inline-flex rounded-2xl bg-white/12 p-3 text-blue-100">
-                        <Icon className="h-5 w-5" />
+                    return (
+                      <div
+                        key={item.title}
+                        className="rounded-[24px] border border-white/10 bg-white/8 p-5 backdrop-blur-sm"
+                      >
+                        <div className="inline-flex rounded-[16px] bg-white/12 p-3 text-[#7ff0d4]">
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <h2 className="mt-5 text-lg font-extrabold">{item.title}</h2>
+                        <p className="mt-3 text-sm text-white/72">{item.description}</p>
                       </div>
-                      <h2 className="mt-4 text-lg font-semibold text-white">{item.title}</h2>
-                      <p className="mt-3 text-sm leading-7 text-white/72">{item.description}</p>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-10 grid gap-4 rounded-[28px] border border-white/10 bg-white/8 p-5 sm:grid-cols-3">
+                  {[
+                    { label: "One login", detail: "Renter, owner, delivery, admin" },
+                    { label: "Clear flows", detail: "Bookings, listings, and handoffs" },
+                    { label: "Responsive", detail: "Designed for desktop and mobile" }
+                  ].map((item) => (
+                    <div key={item.label}>
+                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/56">
+                        {item.label}
+                      </p>
+                      <p className="mt-3 text-base font-bold text-white">{item.detail}</p>
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
               </div>
+            </section>
 
-              <div className="mt-10 grid gap-4 rounded-[28px] border border-white/10 bg-slate-950/20 p-5 sm:grid-cols-3">
-                {[
-                  { value: "Renter", detail: "Book tools and manage orders" },
-                  { value: "Owner", detail: "List inventory and approve requests" },
-                  { value: "Delivery", detail: "Track jobs and handoffs" }
-                ].map((item) => (
-                  <div key={item.value}>
-                    <p className="text-xs font-semibold uppercase tracking-[0.24em] text-blue-100/70">
-                      Workspace
-                    </p>
-                    <p className="mt-2 text-lg font-semibold">{item.value}</p>
-                    <p className="mt-1 text-sm text-white/70">{item.detail}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          <section className="relative">
-            <div className="rounded-[36px] border border-white/80 bg-white/88 p-6 shadow-[0_24px_80px_rgba(15,23,42,0.08)] backdrop-blur-xl sm:p-8">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-[0.28em] text-primary">
-                    Welcome back
-                  </p>
-                  <h2 className="mt-3 text-3xl font-black text-slate-950 sm:text-4xl">Sign in</h2>
-                  <p className="mt-3 max-w-md text-sm leading-7 text-slate-600 sm:text-base">
-                    Access your BorrowBox admin, owner, renter, or delivery workspace with one
-                    account.
+            <section className="flex items-center justify-center bg-[linear-gradient(180deg,#ffffff_0%,#f7fafc_100%)] px-5 py-10 sm:px-8 lg:px-10">
+              <div className="w-full max-w-[460px] rounded-[28px] border border-[rgba(15,42,71,0.08)] bg-white p-7 shadow-card sm:p-8">
+                <div className="text-center">
+                  <p className="section-kicker">Welcome Back</p>
+                  <h2 className="mt-3 text-4xl font-extrabold text-ink">Sign in</h2>
+                  <p className="mt-3 text-sm text-muted">
+                    Access your BorrowBox workspace with one secure login.
                   </p>
                 </div>
 
-                <div className="hidden rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-right sm:block">
-                  <p className="text-xs font-semibold uppercase tracking-[0.24em] text-primary">
-                    Fast access
-                  </p>
-                  <p className="mt-2 text-sm font-medium text-slate-700">
-                    Desktop-friendly, mobile-ready
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-8 space-y-6">
-                <div className="space-y-3">
-          {reason === "timeout" && (
-                  <div
-                    className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800"
-                    role="alert"
-                  >
-                    Your session has expired due to inactivity. Please sign in again.
-                  </div>
-          )}
-
-          {verified === "1" && (
-                  <div
-                    className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
-                    role="alert"
-                  >
-                    Account verification completed. You can sign in now.
-                  </div>
-          )}
-                </div>
-
-                <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
-            <div>
-              <label
-                htmlFor="email"
-                    className="block text-sm font-medium text-slate-700"
-              >
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                autoComplete="email"
-                    className={cn(
-                      "mt-2 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-blue-100",
-                      errors.email && "border-red-500 focus:border-red-500 focus:ring-red-100"
-                    )}
-                aria-invalid={!!errors.email}
-                aria-describedby={errors.email ? "email-error" : undefined}
-                {...registerField("email")}
-              />
-              {errors.email && (
-                <p id="email-error" className="mt-1 text-sm text-red-600">
-                  {errors.email.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="password"
-                    className="block text-sm font-medium text-slate-700"
-              >
-                Password
-              </label>
-                  <div className="relative mt-2">
-                <input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                      className={cn(
-                        "block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 pr-12 text-slate-900 shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-blue-100",
-                        errors.password &&
-                          "border-red-500 focus:border-red-500 focus:ring-red-100"
-                      )}
-                  aria-invalid={!!errors.password}
-                  aria-describedby={errors.password ? "password-error" : undefined}
-                  {...registerField("password")}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                  tabIndex={-1}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-5 w-5" />
-                  ) : (
-                    <Eye className="h-5 w-5" />
-                  )}
-                </button>
-              </div>
-              {errors.password && (
-                <p id="password-error" className="mt-1 text-sm text-red-600">
-                  {errors.password.message}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between">
-              <Link
-                to="/forgot-password"
-                      className="text-sm font-medium text-primary transition hover:text-blue-700 hover:underline"
-              >
-                Forgot password?
-              </Link>
-                    <Link
-                      to="/register"
-                      className="text-sm font-medium text-slate-500 transition hover:text-primary"
+                <div className="mt-6 space-y-3">
+                  {reason === "timeout" && (
+                    <div
+                      className="rounded-[18px] border border-[rgba(15,42,71,0.08)] bg-[rgba(15,42,71,0.04)] px-4 py-3 text-sm text-primary"
+                      role="alert"
                     >
+                      Your session expired due to inactivity. Please sign in again.
+                    </div>
+                  )}
+
+                  {verified === "1" && (
+                    <div
+                      className="rounded-[18px] border border-[rgba(56,161,105,0.18)] bg-[rgba(56,161,105,0.08)] px-4 py-3 text-sm text-success"
+                      role="alert"
+                    >
+                      Account verification completed. You can sign in now.
+                    </div>
+                  )}
+                </div>
+
+                <form className="mt-6 space-y-5" onSubmit={handleSubmit(onSubmit)}>
+                  <div className="floating-field input-shell">
+                    <input
+                      id="email"
+                      type="email"
+                      placeholder="Email"
+                      autoComplete="email"
+                      aria-invalid={!!errors.email}
+                      {...registerField("email")}
+                    />
+                    <label htmlFor="email">Email address</label>
+                  </div>
+                  {errors.email && <p className="text-sm text-danger">{errors.email.message}</p>}
+
+                  <div className="input-shell relative">
+                    <div className="floating-field">
+                      <input
+                        id="password"
+                        type={showPassword ? "text" : "password"}
+                        placeholder="Password"
+                        autoComplete="current-password"
+                        aria-invalid={!!errors.password}
+                        {...registerField("password")}
+                      />
+                      <label htmlFor="password">Password</label>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((current) => !current)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-2 text-muted transition hover:bg-[rgba(15,42,71,0.06)] hover:text-primary"
+                      tabIndex={-1}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </div>
+                  {errors.password && (
+                    <p className="text-sm text-danger">{errors.password.message}</p>
+                  )}
+
+                  <div className="flex items-center justify-between gap-4 text-sm">
+                    <Link to="/forgot-password" className="font-semibold text-accent hover:underline">
+                      Forgot password?
+                    </Link>
+                    <Link to="/register" className="font-semibold text-muted hover:text-primary">
                       New here?
                     </Link>
-            </div>
-
-                  <div className="rounded-[28px] border border-slate-200 bg-slate-50 px-4 py-4 text-sm leading-7 text-slate-600">
-                    BorrowBox uses one cleaner sign-in path and then opens the right workspace for
-                    your account, so you do not need separate renter, owner, delivery, or admin
-                    portals.
                   </div>
 
-                  <p className="text-center text-xs uppercase tracking-[0.24em] text-slate-400">
-                    By continuing, you agree to the{" "}
-                    <Link to="/terms" className="text-slate-500 transition hover:text-primary">
-                      Terms
-                    </Link>{" "}
-                    and{" "}
-                    <Link to="/privacy" className="text-slate-500 transition hover:text-primary">
-                      Privacy Policy
-                    </Link>
-                    .
-                  </p>
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full bg-accent text-white hover:bg-accent-700"
+                    trailingIcon={<ArrowRight className="h-4 w-4" />}
+                    disabled={isLoading}
+                  >
+                    {isLoading ? "Signing in..." : "Sign in"}
+                  </Button>
+                </form>
 
-            <p className="text-center text-sm text-slate-600">
-              Don&apos;t have an account yet?{" "}
-                    <Link
-                      to="/register"
-                      className="font-semibold text-primary transition hover:text-blue-700 hover:underline"
+                <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                  {["Verified accounts", "Secure access", "Fast workspace switching"].map((item) => (
+                    <div
+                      key={item}
+                      className="rounded-[16px] border border-[rgba(15,42,71,0.08)] bg-[rgba(0,200,151,0.06)] px-3 py-3 text-center text-[11px] font-semibold uppercase tracking-[0.08em] text-primary"
                     >
-                Choose your roles and sign up
-              </Link>
-            </p>
+                      {item}
+                    </div>
+                  ))}
+                </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-                    className="flex w-full items-center justify-center rounded-2xl bg-primary px-4 py-3 font-semibold text-white shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              {isLoading ? (
-                <span className="flex items-center gap-2">
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  Signing in...
-                </span>
-              ) : (
-                "Sign in"
-              )}
-            </button>
-          </form>
-
-              <div className="mt-6 border-t border-slate-200 pt-5 text-center text-xs uppercase tracking-[0.24em] text-slate-400">
-                BorrowBox works beautifully on laptop and mobile now
+                <p className="mt-6 text-center text-sm text-muted">
+                  Need an account?{" "}
+                  <Link to="/register" className="font-semibold text-accent hover:underline">
+                    Create one here
+                  </Link>
+                </p>
               </div>
-            </div>
+            </section>
           </div>
-          </section>
         </div>
       </div>
     </div>

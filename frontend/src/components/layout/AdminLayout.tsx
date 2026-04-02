@@ -41,7 +41,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
 
   return (
     <div
-      className="min-h-screen bg-gray-50 text-gray-900 transition-colors duration-200 ease-in-out dark:bg-gray-950 dark:text-gray-100"
+      className="min-h-screen bg-[linear-gradient(180deg,#f9fbfe_0%,#f7f9fc_100%)] text-ink transition-colors duration-200 ease-in-out dark:bg-gray-950 dark:text-gray-100"
       style={styles}
     >
       <a href="#main-content" className="skip-link">
@@ -52,7 +52,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       <div className="min-h-screen transition-[padding] duration-200 ease-in-out md:pl-[var(--sidebar-width)]">
         <Topbar />
 
-        <main id="main-content" className="min-h-screen px-4 pb-24 pt-16 sm:px-6 md:pb-8 lg:px-8">
+        <main id="main-content" className="min-h-screen px-4 pb-24 pt-20 sm:px-6 md:pb-8 lg:px-8">
           <div className="mx-auto w-full max-w-[1600px]">{children ?? <Outlet />}</div>
         </main>
       </div>

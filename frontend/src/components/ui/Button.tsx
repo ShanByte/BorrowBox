@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 import { cn } from "../../utils/adminUi";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "outline";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger";
 type ButtonSize = "sm" | "md" | "lg";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -14,19 +14,21 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-white shadow-soft hover:bg-primary-700 focus-visible:ring-primary/30",
+    "bg-accent text-white shadow-lg hover:bg-accent-700 active:scale-[0.98] focus-visible:ring-accent/25",
   secondary:
-    "bg-accent text-white shadow-soft hover:bg-accent-700 focus-visible:ring-accent/30",
+    "border-2 border-accent bg-transparent text-accent hover:bg-accent hover:text-white active:scale-[0.98] focus-visible:ring-accent/20",
   ghost:
-    "bg-transparent text-slate-700 hover:bg-slate-100 focus-visible:ring-slate-200",
+    "bg-transparent text-muted hover:text-primary hover:underline underline-offset-4 focus-visible:ring-slate-200",
   outline:
-    "border border-slate-200 bg-white text-slate-700 hover:border-primary hover:text-primary focus-visible:ring-primary/20"
+    "border-2 border-[rgba(15,42,71,0.12)] bg-white text-primary hover:border-primary hover:bg-[rgba(15,42,71,0.04)] focus-visible:ring-primary/12",
+  danger:
+    "bg-red-500 text-white shadow-lg hover:bg-red-600 active:scale-[0.98] focus-visible:ring-red-200"
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: "h-10 px-4 text-sm",
-  md: "h-11 px-5 text-sm",
-  lg: "h-12 px-6 text-base"
+  sm: "min-h-10 px-4 py-2.5 text-sm",
+  md: "min-h-11 px-5 py-3 text-sm",
+  lg: "min-h-12 px-6 py-3 text-base"
 };
 
 export function Button({
@@ -43,7 +45,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-full font-semibold transition duration-200 focus-visible:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-60",
+        "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-60",
         variantClasses[variant],
         sizeClasses[size],
         className

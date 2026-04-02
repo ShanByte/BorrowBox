@@ -7,18 +7,18 @@ interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 const toneClasses: Record<NonNullable<BadgeProps["tone"]>, string> = {
-  neutral: "bg-slate-100 text-slate-700",
-  primary: "bg-blue-100 text-primary",
-  accent: "bg-emerald-100 text-accent",
-  success: "bg-emerald-100 text-emerald-700",
-  warning: "bg-amber-100 text-amber-800"
+  neutral: "bg-[rgba(15,42,71,0.08)] text-muted",
+  primary: "bg-[rgba(15,42,71,0.08)] text-primary",
+  accent: "bg-[rgba(0,200,151,0.16)] text-accent",
+  success: "bg-[rgba(56,161,105,0.14)] text-success",
+  warning: "bg-[rgba(245,166,35,0.2)] text-[#9a6513]"
 };
 
 export function Badge({ className, tone = "neutral", ...props }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tracking-[0.12em] uppercase",
+        "inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold tracking-[0.14em] uppercase",
         toneClasses[tone],
         className
       )}

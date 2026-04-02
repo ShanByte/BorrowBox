@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
+import { Logo } from "../Logo";
+
 interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
@@ -48,11 +50,11 @@ const mobileNavItems = [
 
 function getDesktopLinkClasses(isActive: boolean, collapsed: boolean) {
   return [
-    "group flex h-12 items-center rounded-xl text-sm font-medium transition-colors duration-200 ease-in-out",
+    "group flex h-12 items-center rounded-xl text-sm font-semibold transition-colors duration-200 ease-in-out",
     collapsed ? "justify-center px-0" : "gap-3 px-3",
     isActive
-      ? "bg-primary text-white shadow-sm"
-      : "text-gray-600 hover:bg-blue-50 hover:text-primary dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
+      ? "bg-[rgba(0,200,151,0.18)] text-white shadow-sm"
+      : "text-white/72 hover:bg-white/10 hover:text-white dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
   ].join(" ");
 }
 
@@ -61,7 +63,7 @@ function getMobileLinkClasses(isActive: boolean) {
     "flex flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium transition-colors duration-200 ease-in-out",
     isActive
       ? "bg-primary text-white shadow-sm"
-      : "text-gray-600 hover:bg-blue-50 hover:text-primary dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
+      : "text-primary/70 hover:bg-[rgba(15,42,71,0.04)] hover:text-primary dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
   ].join(" ");
 }
 
@@ -69,11 +71,11 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   return (
     <>
       <aside
-        className="fixed inset-y-0 left-0 z-40 hidden border-r border-gray-200 bg-white shadow-sm transition-[width] duration-200 ease-in-out dark:border-gray-800 dark:bg-gray-900 md:flex md:flex-col"
+        className="fixed inset-y-0 left-0 z-40 hidden border-r border-[rgba(255,255,255,0.08)] bg-[linear-gradient(180deg,#0f2a47_0%,#15395d_100%)] shadow-[0_22px_70px_-28px_rgba(15,42,71,0.55)] transition-[width] duration-200 ease-in-out dark:border-gray-800 dark:bg-gray-900 md:flex md:flex-col"
         style={{ width: collapsed ? 72 : 256 }}
       >
         <div
-          className={`flex h-20 items-center border-b border-gray-200 transition-all duration-200 ease-in-out dark:border-gray-800 ${
+          className={`flex h-20 items-center border-b border-white/10 transition-all duration-200 ease-in-out dark:border-gray-800 ${
             collapsed ? "justify-center px-0" : "px-6"
           }`}
         >
@@ -81,18 +83,9 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
             to="/dashboard"
             className={`flex items-center overflow-hidden ${collapsed ? "justify-center" : "gap-3"}`}
           >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-sm font-bold text-white">
-              BB
-            </div>
+            <Logo compact={collapsed} className={collapsed ? "" : "[&_p]:text-white [&_p:last-child]:text-white/58"} />
             {!collapsed && (
-              <div className="min-w-0">
-                <p className="truncate text-base font-semibold text-gray-900 dark:text-white">
-                  BorrowBox
-                </p>
-                <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                  Admin Console
-                </p>
-              </div>
+              <span className="hidden" />
             )}
           </NavLink>
         </div>
@@ -115,11 +108,11 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           })}
         </nav>
 
-        <div className="border-t border-gray-200 p-3 dark:border-gray-800">
+        <div className="border-t border-white/10 p-3 dark:border-gray-800">
           <button
             type="button"
             onClick={onToggle}
-            className={`flex h-12 w-full items-center rounded-xl text-sm font-medium text-gray-600 transition-colors duration-200 ease-in-out hover:bg-blue-50 hover:text-primary dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300 ${
+            className={`flex h-12 w-full items-center rounded-xl text-sm font-semibold text-white/72 transition-colors duration-200 ease-in-out hover:bg-white/10 hover:text-white dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300 ${
               collapsed ? "justify-center px-0" : "gap-3 px-3"
             }`}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -134,7 +127,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         </div>
       </aside>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-3 py-2 backdrop-blur md:hidden dark:border-gray-800 dark:bg-gray-900/95">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[rgba(15,42,71,0.08)] bg-white/95 px-3 py-2 backdrop-blur md:hidden dark:border-gray-800 dark:bg-gray-900/95">
         <div className="flex items-center gap-2">
           {mobileNavItems.map((item) => {
             const Icon = item.icon;

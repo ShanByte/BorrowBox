@@ -1,11 +1,19 @@
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
-import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable
+} from "@tanstack/react-table";
 import { format, formatDistanceToNow, parseISO } from "date-fns";
 import {
   AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
   IndianRupee,
   Package,
   RefreshCcw,
@@ -40,6 +48,7 @@ import {
   getSubscriptionSplit,
   getWeeklyRevenue
 } from "../../services/dashboard.service";
+import { cn } from "../../utils/cn";
 
 const queryOptions = {
   staleTime: 30_000,
@@ -55,23 +64,19 @@ const currencyFormatter = new Intl.NumberFormat("en-IN", {
 const numberFormatter = new Intl.NumberFormat("en-IN");
 
 const statusClasses: Record<string, string> = {
-  PENDING: "bg-yellow-100 text-yellow-700 dark:bg-yellow-500/15 dark:text-yellow-300",
-  CONFIRMED: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
-  ACTIVE: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
-  COMPLETED: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
-  CANCELLED: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300",
-  DISPUTED: "bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300"
+  PENDING: "bg-amber-100 text-amber-800",
+  CONFIRMED: "bg-sky-100 text-sky-800",
+  ACTIVE: "bg-[#dff8ef] text-[#0f7b61]",
+  COMPLETED: "bg-emerald-100 text-emerald-800",
+  CANCELLED: "bg-red-100 text-red-700",
+  DISPUTED: "bg-orange-100 text-orange-700"
 };
 
 const orderColumns: ColumnDef<DashboardOrder>[] = [
   {
     accessorKey: "id",
     header: "Order ID",
-    cell: ({ row }) => (
-      <span className="font-medium text-gray-900 dark:text-white">
-        #{row.original.id.slice(0, 8)}
-      </span>
-    )
+    cell: ({ row }) => <span className="font-semibold text-ink">#{row.original.id.slice(0, 8)}</span>
   },
   {
     accessorKey: "tool",
@@ -85,9 +90,7 @@ const orderColumns: ColumnDef<DashboardOrder>[] = [
     accessorKey: "amount",
     header: "Amount",
     cell: ({ row }) => (
-      <span className="font-medium text-gray-900 dark:text-white">
-        {currencyFormatter.format(row.original.amount)}
-      </span>
+      <span className="font-semibold text-ink">{currencyFormatter.format(row.original.amount)}</span>
     )
   },
   {
@@ -95,10 +98,10 @@ const orderColumns: ColumnDef<DashboardOrder>[] = [
     header: "Status",
     cell: ({ row }) => (
       <span
-        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-          statusClasses[row.original.status] ??
-          "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
-        }`}
+        className={cn(
+          "inline-flex rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em]",
+          statusClasses[row.original.status] ?? "bg-slate-100 text-slate-700"
+        )}
       >
         {row.original.status}
       </span>
@@ -127,25 +130,22 @@ function getInitials(name: string) {
 }
 
 function MetricSkeleton() {
-  return <div className="h-40 animate-pulse rounded-2xl bg-gray-200 dark:bg-gray-800" />;
+  return <div className="h-44 animate-pulse rounded-card bg-slate-200/80" />;
 }
 
 function ChartSkeleton() {
-  return <div className="h-[340px] animate-pulse rounded-2xl bg-gray-200 dark:bg-gray-800" />;
+  return <div className="h-[360px] animate-pulse rounded-card bg-slate-200/80" />;
 }
 
 function TableSkeleton() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-      <div className="border-b border-gray-200 px-6 py-4 dark:border-gray-800">
-        <div className="h-5 w-40 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
+    <div className="product-card overflow-hidden border border-slate-200">
+      <div className="border-b border-slate-200 px-6 py-5">
+        <div className="h-5 w-40 animate-pulse rounded-full bg-slate-200" />
       </div>
-      <div className="space-y-3 px-6 py-4">
-        {Array.from({ length: 5 }, (_, index) => (
-          <div
-            key={`table-skeleton-${index}`}
-            className="h-14 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800"
-          />
+      <div className="space-y-3 px-6 py-5">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={`table-skeleton-${index}`} className="h-14 animate-pulse rounded-2xl bg-slate-100" />
         ))}
       </div>
     </div>
@@ -154,37 +154,38 @@ function TableSkeleton() {
 
 function TransactionsSkeleton() {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-      <div className="h-5 w-32 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
+    <div className="product-card border border-slate-200 p-6">
+      <div className="h-5 w-36 animate-pulse rounded-full bg-slate-200" />
       <div className="mt-6 space-y-4">
         {Array.from({ length: 5 }, (_, index) => (
-          <div
-            key={`transaction-skeleton-${index}`}
-            className="h-14 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800"
-          />
+          <div key={`transaction-skeleton-${index}`} className="h-16 animate-pulse rounded-2xl bg-slate-100" />
         ))}
       </div>
     </div>
   );
 }
 
-function ChartCard({
-  title,
-  subtitle,
-  children
-}: {
-  title: string;
-  subtitle: string;
-  children: React.ReactNode;
-}) {
+function DashboardErrorState({ onRetry }: { onRetry: () => void }) {
   return (
-    <article className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition-colors duration-200 ease-in-out dark:border-gray-800 dark:bg-gray-900">
-      <div className="mb-5">
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{subtitle}</p>
+    <section className="py-6">
+      <div className="product-card border border-red-200 bg-red-50 p-10 text-center">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-red-600">
+          <AlertTriangle className="h-7 w-7" />
+        </div>
+        <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-ink">Failed to load dashboard</h1>
+        <p className="mt-3 text-sm leading-7 text-muted">
+          One or more dashboard requests failed. Retry after checking the admin routes.
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition-all duration-200 hover:bg-accent-700"
+        >
+          <RefreshCcw className="h-4 w-4" />
+          Retry
+        </button>
       </div>
-      {children}
-    </article>
+    </section>
   );
 }
 
@@ -193,41 +194,77 @@ function MetricCard({
   label,
   value,
   trend,
-  accent,
   isCurrency,
-  inverseTrend = false
+  inverseTrend = false,
+  gradient,
+  chipTone
 }: {
   icon: LucideIcon;
   label: string;
   value: number;
   trend: number;
-  accent: string;
   isCurrency?: boolean;
   inverseTrend?: boolean;
+  gradient: string;
+  chipTone: string;
 }) {
   const isPositive = inverseTrend ? trend <= 0 : trend >= 0;
   const TrendIcon = isPositive ? TrendingUp : TrendingDown;
-  const trendTextClass = isPositive
-    ? "text-emerald-600 dark:text-emerald-400"
-    : "text-red-600 dark:text-red-400";
 
   return (
-    <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-colors duration-200 ease-in-out dark:border-gray-800 dark:bg-gray-900">
+    <article
+      className={cn(
+        "rounded-card p-6 text-white shadow-card transition-all duration-300 ease-product hover:-translate-y-1 hover:shadow-card-hover",
+        gradient
+      )}
+    >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{label}</p>
-          <p className="mt-4 text-3xl font-semibold text-gray-900 dark:text-white">
-            {formatMetricValue(value, isCurrency)}
-          </p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/80">{label}</p>
+          <p className="mt-4 text-4xl font-extrabold tracking-tight">{formatMetricValue(value, isCurrency)}</p>
         </div>
-        <div className={`rounded-2xl p-3 ${accent}`}>
+        <div className={cn("rounded-2xl p-3 text-white shadow-lg", chipTone)}>
           <Icon className="h-5 w-5" />
         </div>
       </div>
-      <div className={`mt-5 flex items-center gap-2 text-sm font-medium ${trendTextClass}`}>
-        <TrendIcon className="h-4 w-4" />
-        <span>{Math.abs(trend).toFixed(1)}% vs yesterday</span>
+      <div className="mt-8 flex items-center justify-between gap-3">
+        <span className="text-sm text-white/80">Compared with yesterday</span>
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold",
+            isPositive ? "bg-white/18 text-white" : "bg-black/15 text-white"
+          )}
+        >
+          <TrendIcon className="h-3.5 w-3.5" />
+          {Math.abs(trend).toFixed(1)}%
+        </span>
       </div>
+    </article>
+  );
+}
+
+function ChartCard({
+  title,
+  subtitle,
+  action,
+  children
+}: {
+  title: string;
+  subtitle: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <article className="product-card border border-slate-200 p-6">
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <p className="section-kicker">Analytics</p>
+          <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-ink">{title}</h2>
+          <p className="mt-2 text-sm leading-6 text-muted">{subtitle}</p>
+        </div>
+        {action}
+      </div>
+      {children}
     </article>
   );
 }
@@ -246,13 +283,11 @@ function DailyRentalsTooltip({
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white px-3 py-2 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-      <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+    <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-card">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
         {format(parseISO(label), "dd MMM yyyy")}
       </p>
-      <p className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">
-        {payload[0]?.value ?? 0} rentals
-      </p>
+      <p className="mt-2 text-sm font-semibold text-ink">{payload[0]?.value ?? 0} rentals</p>
     </div>
   );
 }
@@ -271,43 +306,46 @@ function RevenueTooltip({
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white px-3 py-2 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-      <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{label}</p>
-      <p className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">
+    <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-card">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">{label}</p>
+      <p className="mt-2 text-sm font-semibold text-ink">
         {currencyFormatter.format(payload[0]?.value ?? 0)}
       </p>
     </div>
   );
 }
 
-function DashboardErrorState({ onRetry }: { onRetry: () => void }) {
+function SortableHeader({
+  label,
+  direction,
+  canSort
+}: {
+  label: string;
+  direction: false | "asc" | "desc";
+  canSort: boolean;
+}) {
   return (
-    <section className="py-6">
-      <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center dark:border-red-500/20 dark:bg-red-500/10">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-500/20 dark:text-red-300">
-          <AlertTriangle className="h-6 w-6" />
-        </div>
-        <h1 className="mt-5 text-2xl font-semibold text-gray-900 dark:text-white">
-          Failed to load dashboard
-        </h1>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          One or more dashboard requests failed. Retry after checking the admin API routes.
-        </p>
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition-colors duration-200 ease-in-out hover:bg-primary/90"
-        >
-          <RefreshCcw className="h-4 w-4" />
-          Retry
-        </button>
-      </div>
-    </section>
+    <span className="inline-flex items-center gap-2">
+      {label}
+      {canSort ? (
+        direction === "asc" ? (
+          <ChevronUp className="h-3.5 w-3.5" />
+        ) : direction === "desc" ? (
+          <ChevronDown className="h-3.5 w-3.5" />
+        ) : (
+          <span className="flex flex-col text-slate-300">
+            <ChevronUp className="-mb-1 h-3 w-3" />
+            <ChevronDown className="h-3 w-3" />
+          </span>
+        )
+      ) : null}
+    </span>
   );
 }
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const [sorting, setSorting] = useState<SortingState>([{ id: "createdAt", desc: true }]);
 
   const metricsQuery = useQuery({
     queryKey: ["dashboard", "metrics"],
@@ -363,7 +401,10 @@ export function DashboardPage() {
   const table = useReactTable({
     data: recentOrdersQuery.data ?? [],
     columns: orderColumns,
-    getCoreRowModel: getCoreRowModel()
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel()
   });
 
   if (hasError) {
@@ -377,29 +418,46 @@ export function DashboardPage() {
   const subscriptionData = subscriptionSplitQuery.data;
   const pieData = subscriptionData
     ? [
-        { name: "Subscribers", value: subscriptionData.subscribers, color: "#1A56DB" },
-        { name: "Free", value: subscriptionData.free, color: "#E5E7EB" }
+        { name: "Subscribers", value: subscriptionData.subscribers, color: "#00C897" },
+        { name: "Free", value: subscriptionData.free, color: "#D8E0EC" }
       ]
     : [];
   const transactions = recentTransactionsQuery.data ?? [];
 
   return (
-    <section className="py-6">
-      <div className="mb-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-          BorrowBox Admin
-        </p>
-        <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Dashboard</h1>
-            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-              Live platform snapshot with auto-refresh every 60 seconds.
+    <section className="space-y-6 py-4">
+      <div className="overflow-hidden rounded-card bg-[linear-gradient(135deg,#0f2a47_0%,#163759_55%,#00c897_135%)] p-8 text-white shadow-card-hover">
+        <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+          <div className="max-w-3xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-white/75">
+              BorrowBox Control Room
+            </p>
+            <h1 className="mt-4 text-4xl font-extrabold tracking-tight sm:text-5xl">
+              See the full marketplace pulse at a glance.
+            </h1>
+            <p className="mt-4 max-w-2xl text-sm leading-7 text-white/80 sm:text-base">
+              Gradient metrics, live rental movement, subscriber mix, recent orders, and fresh
+              payments are all wired into one cleaner operating view for the admin team.
             </p>
           </div>
-          <span className="inline-flex w-fit items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-sm font-medium text-primary dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300">
-            <RefreshCcw className="h-4 w-4" />
-            Auto-refresh enabled
-          </span>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-3xl border border-white/15 bg-white/10 px-4 py-4 backdrop-blur-sm">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/65">Refresh</p>
+              <p className="mt-2 text-lg font-bold">60 sec</p>
+            </div>
+            <div className="rounded-3xl border border-white/15 bg-white/10 px-4 py-4 backdrop-blur-sm">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/65">Coverage</p>
+              <p className="mt-2 text-lg font-bold">Users, tools, orders</p>
+            </div>
+            <div className="rounded-3xl border border-white/15 bg-white/10 px-4 py-4 backdrop-blur-sm">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/65">Mode</p>
+              <p className="mt-2 inline-flex items-center gap-2 text-lg font-bold">
+                <RefreshCcw className="h-4 w-4" />
+                Auto-refresh on
+              </p>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -413,53 +471,57 @@ export function DashboardPage() {
               label="Total Users"
               value={metrics?.totalUsers ?? 0}
               trend={trends.totalUsers ?? 0}
-              accent="bg-blue-50 text-primary dark:bg-blue-500/10 dark:text-blue-300"
+              gradient="bg-[linear-gradient(135deg,#0f2a47_0%,#1d4365_100%)]"
+              chipTone="bg-white/10"
             />
             <MetricCard
               icon={Package}
               label="Active Rentals"
               value={metrics?.activeRentals ?? 0}
               trend={trends.activeRentals ?? 0}
-              accent="bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-300"
+              gradient="bg-[linear-gradient(135deg,#0f2a47_0%,#00c897_140%)]"
+              chipTone="bg-black/15"
             />
             <MetricCard
               icon={IndianRupee}
               label="Today's Revenue"
               value={metrics?.todayRevenue ?? 0}
               trend={trends.todayRevenue ?? 0}
-              accent="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300"
               isCurrency
+              gradient="bg-[linear-gradient(135deg,#f5a623_0%,#ff7a30_100%)]"
+              chipTone="bg-white/15"
             />
             <MetricCard
               icon={ShieldAlert}
               label="Pending KYC"
               value={metrics?.pendingKyc ?? 0}
               trend={trends.pendingKyc ?? 0}
-              accent="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300"
               inverseTrend
+              gradient="bg-[linear-gradient(135deg,#7c2d12_0%,#e53e3e_100%)]"
+              chipTone="bg-white/15"
             />
           </>
         )}
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+      <div className="grid gap-6 xl:grid-cols-3">
         {dailyRentalsQuery.isPending ? (
           <ChartSkeleton />
         ) : (
-          <ChartCard title="Daily Rentals" subtitle="Last 30 days">
-            <div className="h-[260px]">
+          <ChartCard title="Daily rentals" subtitle="Rental request count across the last 30 days">
+            <div className="h-[270px]">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={rentalsData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                  <CartesianGrid stroke="#d8e0ec" strokeDasharray="4 4" vertical={false} />
                   <XAxis
                     dataKey="date"
                     tickFormatter={(value: string) => format(parseISO(value), "MMM d")}
-                    tick={{ fill: "#6B7280", fontSize: 12 }}
+                    tick={{ fill: "#6B7A90", fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: "#6B7280", fontSize: 12 }}
+                    tick={{ fill: "#6B7A90", fontSize: 12 }}
                     allowDecimals={false}
                     axisLine={false}
                     tickLine={false}
@@ -468,10 +530,10 @@ export function DashboardPage() {
                   <Line
                     type="monotone"
                     dataKey="count"
-                    stroke="#1A56DB"
+                    stroke="#00C897"
                     strokeWidth={3}
                     dot={false}
-                    activeDot={{ r: 5, fill: "#1A56DB" }}
+                    activeDot={{ r: 5, fill: "#0F2A47" }}
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -482,25 +544,25 @@ export function DashboardPage() {
         {weeklyRevenueQuery.isPending ? (
           <ChartSkeleton />
         ) : (
-          <ChartCard title="Weekly Revenue" subtitle="Last 12 weeks">
-            <div className="h-[260px]">
+          <ChartCard title="Weekly revenue" subtitle="Twelve-week payout trend with hover tooltips">
+            <div className="h-[270px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={revenueData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                  <CartesianGrid stroke="#d8e0ec" strokeDasharray="4 4" vertical={false} />
                   <XAxis
                     dataKey="week"
-                    tick={{ fill: "#6B7280", fontSize: 12 }}
+                    tick={{ fill: "#6B7A90", fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     tickFormatter={(value: number) => currencyFormatter.format(value)}
-                    tick={{ fill: "#6B7280", fontSize: 12 }}
+                    tick={{ fill: "#6B7A90", fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip content={<RevenueTooltip />} />
-                  <Bar dataKey="amount" fill="#1A56DB" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="amount" fill="#0F2A47" radius={[12, 12, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -510,15 +572,15 @@ export function DashboardPage() {
         {subscriptionSplitQuery.isPending ? (
           <ChartSkeleton />
         ) : (
-          <ChartCard title="Subscription Split" subtitle="Subscribers vs free users">
-            <div className="relative h-[260px]">
+          <ChartCard title="Subscription split" subtitle="Subscriber share versus free users">
+            <div className="relative h-[270px]">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={pieData}
                     dataKey="value"
-                    innerRadius={70}
-                    outerRadius={96}
+                    innerRadius={72}
+                    outerRadius={102}
                     paddingAngle={4}
                     strokeWidth={0}
                   >
@@ -530,8 +592,8 @@ export function DashboardPage() {
               </ResponsiveContainer>
 
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-sm font-medium text-gray-500 dark:text-gray-400">Total</span>
-                <span className="mt-1 text-3xl font-semibold text-gray-900 dark:text-white">
+                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Audience</span>
+                <span className="mt-2 text-4xl font-extrabold tracking-tight text-ink">
                   {numberFormatter.format(
                     (subscriptionData?.subscribers ?? 0) + (subscriptionData?.free ?? 0)
                   )}
@@ -539,24 +601,14 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {pieData.map((entry) => (
-                <div
-                  key={entry.name}
-                  className="flex items-center gap-3 rounded-xl bg-gray-50 px-3 py-2 dark:bg-gray-800/80"
-                >
-                  <span
-                    className="h-3 w-3 rounded-full"
-                    style={{ backgroundColor: entry.color }}
-                  />
-                  <div>
-                    <p className="text-sm font-medium text-gray-900 dark:text-white">
-                      {entry.name}
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      {entry.name} ({numberFormatter.format(entry.value)})
-                    </p>
+                <div key={entry.name} className="rounded-2xl bg-slate-50 px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <span className="h-3 w-3 rounded-full" style={{ backgroundColor: entry.color }} />
+                    <p className="text-sm font-semibold text-ink">{entry.name}</p>
                   </div>
+                  <p className="mt-2 text-sm text-muted">{numberFormatter.format(entry.value)} accounts</p>
                 </div>
               ))}
             </div>
@@ -564,64 +616,84 @@ export function DashboardPage() {
         )}
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
         {recentOrdersQuery.isPending ? (
           <TableSkeleton />
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-            <div className="border-b border-gray-200 px-6 py-4 dark:border-gray-800">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                Recent Orders
-              </h2>
-              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Latest rental activity across the platform.
-              </p>
+          <div className="product-card overflow-hidden border border-slate-200">
+            <div className="border-b border-slate-200 bg-slate-50/70 px-6 py-5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="section-kicker">Operations</p>
+                  <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-ink">Recent orders</h2>
+                  <p className="mt-2 text-sm leading-6 text-muted">
+                    Striped rows, hover emphasis, and sortable columns for faster review.
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#dff8ef] px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#0f7b61]">
+                  {table.getRowModel().rows.length} visible
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
-                <thead className="bg-gray-50 dark:bg-gray-950">
+              <table className="min-w-full border-collapse">
+                <thead className="bg-white">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <tr key={headerGroup.id}>
-                      {headerGroup.headers.map((header) => (
-                        <th
-                          key={header.id}
-                          className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
-                        >
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(
-                                header.column.columnDef.header,
-                                header.getContext()
-                              )}
-                        </th>
-                      ))}
+                      {headerGroup.headers.map((header) => {
+                        const canSort = header.column.getCanSort();
+                        const direction = header.column.getIsSorted();
+
+                        return (
+                          <th
+                            key={header.id}
+                            className="px-6 py-4 text-left text-xs font-semibold uppercase tracking-[0.14em] text-muted"
+                          >
+                            {header.isPlaceholder ? null : (
+                              <button
+                                type="button"
+                                onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
+                                className={cn(
+                                  "inline-flex items-center gap-2 transition-colors",
+                                  canSort ? "hover:text-primary" : "cursor-default"
+                                )}
+                              >
+                                <SortableHeader
+                                  label={String(
+                                    flexRender(header.column.columnDef.header, header.getContext())
+                                  )}
+                                  direction={direction}
+                                  canSort={canSort}
+                                />
+                              </button>
+                            )}
+                          </th>
+                        );
+                      })}
                     </tr>
                   ))}
                 </thead>
 
-                <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+                <tbody>
                   {table.getRowModel().rows.length === 0 ? (
                     <tr>
-                      <td
-                        colSpan={orderColumns.length}
-                        className="px-6 py-10 text-center text-sm text-gray-500 dark:text-gray-400"
-                      >
+                      <td colSpan={orderColumns.length} className="px-6 py-12 text-center text-sm text-muted">
                         No recent orders found.
                       </td>
                     </tr>
                   ) : (
-                    table.getRowModel().rows.map((row) => (
+                    table.getRowModel().rows.map((row, index) => (
                       <tr
                         key={row.id}
                         onClick={() => navigate(`/orders/${row.original.id}`)}
-                        className="cursor-pointer transition-colors duration-200 ease-in-out hover:bg-blue-50/70 dark:hover:bg-blue-500/10"
+                        className={cn(
+                          "cursor-pointer border-t border-slate-200 text-sm text-muted transition-all duration-200 hover:bg-[#eef8f5]",
+                          index % 2 === 0 ? "bg-white" : "bg-slate-50/70"
+                        )}
                       >
                         {row.getVisibleCells().map((cell) => (
-                          <td
-                            key={cell.id}
-                            className="px-6 py-4 text-sm text-gray-600 dark:text-gray-300"
-                          >
+                          <td key={cell.id} className="px-6 py-4">
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </td>
                         ))}
@@ -637,60 +709,58 @@ export function DashboardPage() {
         {recentTransactionsQuery.isPending ? (
           <TransactionsSkeleton />
         ) : (
-          <aside className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-            <div className="flex items-center justify-between gap-3">
+          <aside className="product-card border border-slate-200 p-6">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  Live Transactions
-                </h2>
-                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  Latest payment activity.
+                <p className="section-kicker">Payments</p>
+                <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-ink">Live transactions</h2>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  Incoming payments and refunds with the freshest activity first.
                 </p>
               </div>
+              <span className="rounded-full bg-[#fff4de] px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#b46b00]">
+                Realtime
+              </span>
             </div>
 
             <div className="mt-6 space-y-4">
               {transactions.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-gray-200 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-muted">
                   No transactions recorded yet.
                 </div>
               ) : (
                 transactions.map((transaction) => {
-                  const isRefund =
-                    transaction.type === "REFUND" || transaction.status === "REFUNDED";
+                  const isRefund = transaction.type === "REFUND" || transaction.status === "REFUNDED";
                   const ArrowIcon = isRefund ? ArrowDownRight : ArrowUpRight;
-                  const toneClasses = isRefund
-                    ? "bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-300"
-                    : "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300";
 
                   return (
-                    <div
-                      key={transaction.id}
-                      className="flex items-start gap-3 rounded-2xl bg-gray-50 p-3 dark:bg-gray-800/80"
-                    >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
-                        {getInitials(transaction.userName)}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
-                              {transaction.userName}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                              {formatDistanceToNow(
-                                parseISO(transaction.completedAt ?? transaction.createdAt),
-                                { addSuffix: true }
+                    <div key={transaction.id} className="rounded-3xl bg-slate-50 p-4">
+                      <div className="flex items-start gap-3">
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
+                          {getInitials(transaction.userName)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-ink">{transaction.userName}</p>
+                              <p className="mt-1 text-xs text-muted">
+                                {formatDistanceToNow(
+                                  parseISO(transaction.completedAt ?? transaction.createdAt),
+                                  { addSuffix: true }
+                                )}
+                              </p>
+                            </div>
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold",
+                                isRefund ? "bg-red-100 text-red-700" : "bg-[#fff4de] text-[#b46b00]"
                               )}
-                            </p>
+                            >
+                              <ArrowIcon className="h-3.5 w-3.5" />
+                              {isRefund ? "-" : "+"}
+                              {currencyFormatter.format(transaction.amount)}
+                            </span>
                           </div>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${toneClasses}`}
-                          >
-                            <ArrowIcon className="h-3.5 w-3.5" />
-                            {isRefund ? "-" : "+"}
-                            {currencyFormatter.format(transaction.amount)}
-                          </span>
                         </div>
                       </div>
                     </div>
@@ -701,9 +771,10 @@ export function DashboardPage() {
 
             <Link
               to="/payments"
-              className="mt-6 inline-flex text-sm font-medium text-primary transition-colors duration-200 ease-in-out hover:text-blue-700"
+              className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-primary transition-colors hover:text-accent"
             >
               See all payments
+              <ArrowUpRight className="h-4 w-4" />
             </Link>
           </aside>
         )}

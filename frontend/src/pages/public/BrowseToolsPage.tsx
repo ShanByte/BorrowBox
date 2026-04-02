@@ -27,11 +27,13 @@ import { cn } from "../../utils/adminUi";
 import { formatCompactCurrency } from "../../utils/publicSite";
 
 const sortOptions = [
-  { label: "Price: Low to High", value: "price_asc" },
-  { label: "Price: High to Low", value: "price_desc" },
-  { label: "Best Rated", value: "rating" },
+  { label: "Best Value", value: "price_asc" },
+  { label: "Premium First", value: "price_desc" },
+  { label: "Top Rated", value: "rating" },
   { label: "Nearest", value: "distance" }
 ] as const;
+
+const MAX_PRICE_LIMIT = 5000;
 
 function parseNumber(value: string | null) {
   if (!value) {
@@ -100,6 +102,8 @@ export function BrowseToolsPage() {
 
   const tools = browseQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const total = browseQuery.data?.pages[0]?.total ?? 0;
+  const minPrice = filters.minPrice ?? 0;
+  const maxPrice = filters.maxPrice ?? 2500;
 
   useEffect(() => {
     if (!browseQuery.hasNextPage || !loadMoreRef.current) {
@@ -112,7 +116,7 @@ export function BrowseToolsPage() {
           void browseQuery.fetchNextPage();
         }
       },
-      { rootMargin: "240px" }
+      { rootMargin: "220px" }
     );
 
     observer.observe(loadMoreRef.current);
@@ -130,15 +134,27 @@ export function BrowseToolsPage() {
       }
     });
 
-    if (!("page" in updates)) {
-      next.delete("page");
-    }
-
+    next.delete("page");
     setSearchParams(next);
   };
 
   const updateSearchParam = (name: string, value?: string) => {
     updateSearchParams({ [name]: value });
+  };
+
+  const updatePriceRange = (kind: "min" | "max", nextValue: number) => {
+    if (kind === "min") {
+      const normalized = Math.min(nextValue, maxPrice);
+      updateSearchParams({
+        minPrice: normalized > 0 ? String(normalized) : undefined
+      });
+      return;
+    }
+
+    const normalized = Math.max(nextValue, minPrice);
+    updateSearchParams({
+      maxPrice: normalized < MAX_PRICE_LIMIT ? String(normalized) : undefined
+    });
   };
 
   const toggleCategory = (categoryId: string) => {
@@ -184,51 +200,62 @@ export function BrowseToolsPage() {
     setSearchParams(next);
   };
 
+  const clearAllFilters = () => {
+    setSearchParams(new URLSearchParams());
+    setDraftQuery("");
+    setDraftCity("");
+  };
+
+  const filterSectionClass =
+    "border-t border-[rgba(15,42,71,0.08)] pt-5 first:border-t-0 first:pt-0";
+
   const filterPanel = (
-    <Card className="p-5">
-      <div className="flex items-center justify-between gap-3">
+    <Card className="overflow-hidden border border-[rgba(15,42,71,0.08)] bg-white">
+      <div className="flex items-center justify-between gap-3 px-6 py-5">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-primary">Filters</p>
-          <h2 className="mt-2 text-xl font-bold text-slate-950">Refine the shortlist</h2>
+          <p className="section-kicker">Filters</p>
+          <h2 className="mt-2 text-2xl font-extrabold text-ink">Refine the shortlist</h2>
         </div>
         <button
           type="button"
           onClick={() => setShowFilters((current) => !current)}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-600 lg:hidden"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[rgba(15,42,71,0.08)] text-primary lg:hidden"
           aria-label="Toggle filters"
         >
           <ChevronDown className={cn("h-5 w-5 transition", showFilters ? "rotate-180" : "")} />
         </button>
       </div>
 
-      <div className={cn("space-y-6 pt-6", showFilters ? "block" : "hidden lg:block")}>
-        <div className="space-y-3">
-          <label className="block text-sm font-semibold text-slate-700">Keyword</label>
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <Search className="h-4 w-4 text-slate-400" />
+      <div className={cn("space-y-5 px-6 pb-6", showFilters ? "block" : "hidden lg:block")}>
+        <div className={filterSectionClass}>
+          <label className="mb-3 block text-sm font-semibold text-ink">Keyword</label>
+          <div className="input-shell flex items-center gap-3 px-4">
+            <Search className="h-4 w-4 text-muted" />
             <input
               value={draftQuery}
               onChange={(event) => setDraftQuery(event.target.value)}
               onBlur={() => updateSearchParam("q", draftQuery.trim())}
-              placeholder="Search tool names or needs"
-              className="w-full bg-transparent text-sm text-slate-950 outline-none placeholder:text-slate-400"
+              placeholder="Search by tool or project need"
+              className="w-full border-0 bg-transparent py-4 text-sm text-ink outline-none placeholder:text-muted"
             />
           </div>
         </div>
 
-        <div className="space-y-3">
-          <label className="block text-sm font-semibold text-slate-700">City</label>
-          <input
-            value={draftCity}
-            onChange={(event) => setDraftCity(event.target.value)}
-            onBlur={() => updateSearchParam("city", draftCity.trim())}
-            placeholder="Pune"
-            className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-950 outline-none placeholder:text-slate-400 focus:border-primary"
-          />
+        <div className={filterSectionClass}>
+          <label className="mb-3 block text-sm font-semibold text-ink">City</label>
+          <div className="input-shell px-4">
+            <input
+              value={draftCity}
+              onChange={(event) => setDraftCity(event.target.value)}
+              onBlur={() => updateSearchParam("city", draftCity.trim())}
+              placeholder="Pune"
+              className="w-full border-0 bg-transparent py-4 text-sm text-ink outline-none placeholder:text-muted"
+            />
+          </div>
         </div>
 
-        <div className="space-y-3">
-          <label className="block text-sm font-semibold text-slate-700">Categories</label>
+        <div className={filterSectionClass}>
+          <label className="mb-3 block text-sm font-semibold text-ink">Categories</label>
           <div className="flex flex-wrap gap-2">
             {(categoriesQuery.data ?? []).map((category) => (
               <button
@@ -236,10 +263,10 @@ export function BrowseToolsPage() {
                 type="button"
                 onClick={() => toggleCategory(category.id)}
                 className={cn(
-                  "rounded-full border px-3 py-2 text-sm font-medium transition",
+                  "rounded-full border px-3 py-2 text-xs font-semibold uppercase tracking-[0.08em] transition",
                   filters.categoryIds?.includes(category.id)
-                    ? "border-primary bg-blue-100 text-primary"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-primary hover:text-primary"
+                    ? "border-accent bg-[rgba(0,200,151,0.12)] text-accent"
+                    : "border-[rgba(15,42,71,0.08)] bg-white text-muted hover:border-accent hover:text-accent"
                 )}
               >
                 {category.name}
@@ -248,117 +275,127 @@ export function BrowseToolsPage() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Min price / day</label>
-            <input
-              type="number"
-              min="0"
-              defaultValue={filters.minPrice}
-              onBlur={(event) => updateSearchParam("minPrice", event.target.value || undefined)}
-              className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Max price / day</label>
-            <input
-              type="number"
-              min="0"
-              defaultValue={filters.maxPrice}
-              onBlur={(event) => updateSearchParam("maxPrice", event.target.value || undefined)}
-              className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary"
-            />
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Minimum rating</label>
-            <select
-              value={filters.minRating ?? ""}
-              onChange={(event) => updateSearchParam("minRating", event.target.value || undefined)}
-              className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary"
-            >
-              <option value="">Any</option>
-              <option value="4">4.0+</option>
-              <option value="4.5">4.5+</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Sort by</label>
-            <select
-              value={filters.sort}
-              onChange={(event) => updateSearchParam("sort", event.target.value)}
-              className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary"
-            >
-              {sortOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
-          Only available now
-          <input
-            type="checkbox"
-            checked={Boolean(filters.availableNow)}
-            onChange={(event) =>
-              updateSearchParam("availableNow", event.target.checked ? "true" : undefined)
-            }
-            className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
-          />
-        </label>
-
-        <div className="rounded-[24px] border border-slate-200 bg-slate-50 p-4">
+        <div className={filterSectionClass}>
           <div className="flex items-center justify-between gap-3">
+            <label className="text-sm font-semibold text-ink">Daily price range</label>
+            <span className="text-sm font-semibold text-primary">
+              {formatCompactCurrency(minPrice)} - {formatCompactCurrency(maxPrice)}
+            </span>
+          </div>
+
+          <div className="mt-5 space-y-5">
             <div>
-              <p className="text-sm font-semibold text-slate-900">Nearby results</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Add your location to unlock distance sorting and radius filters.
-              </p>
+              <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+                <span>Minimum</span>
+                <span>{formatCompactCurrency(minPrice)}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={MAX_PRICE_LIMIT}
+                step={50}
+                value={minPrice}
+                onChange={(event) => updatePriceRange("min", Number(event.target.value))}
+                className="h-2 w-full cursor-pointer accent-[#00C897]"
+              />
             </div>
-            {filters.lat !== undefined && filters.lng !== undefined ? (
-              <Button variant="ghost" size="sm" onClick={clearLocation}>
-                Clear
-              </Button>
-            ) : (
-              <Button variant="outline" size="sm" onClick={handleLocation}>
-                Use my location
-              </Button>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+                <span>Maximum</span>
+                <span>{formatCompactCurrency(maxPrice)}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={MAX_PRICE_LIMIT}
+                step={50}
+                value={maxPrice}
+                onChange={(event) => updatePriceRange("max", Number(event.target.value))}
+                className="h-2 w-full cursor-pointer accent-[#00C897]"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className={filterSectionClass}>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            <div>
+              <label className="mb-3 block text-sm font-semibold text-ink">Minimum rating</label>
+              <div className="input-shell px-4">
+                <select
+                  value={filters.minRating ?? ""}
+                  onChange={(event) =>
+                    updateSearchParam("minRating", event.target.value || undefined)
+                  }
+                  className="w-full border-0 bg-transparent py-4 text-sm text-ink outline-none"
+                >
+                  <option value="">Any</option>
+                  <option value="4">4.0+</option>
+                  <option value="4.5">4.5+</option>
+                </select>
+              </div>
+            </div>
+
+            <label className="flex items-center justify-between rounded-[16px] border border-[rgba(15,42,71,0.08)] bg-[rgba(15,42,71,0.03)] px-4 py-4 text-sm font-semibold text-ink">
+              Available now
+              <input
+                type="checkbox"
+                checked={Boolean(filters.availableNow)}
+                onChange={(event) =>
+                  updateSearchParam("availableNow", event.target.checked ? "true" : undefined)
+                }
+                className="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className={filterSectionClass}>
+          <div className="rounded-[18px] bg-[rgba(15,42,71,0.04)] p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-ink">Nearby results</p>
+                <p className="mt-1 text-xs text-muted">
+                  Add your location to unlock nearest and radius-based results.
+                </p>
+              </div>
+              {filters.lat !== undefined && filters.lng !== undefined ? (
+                <Button variant="ghost" size="sm" onClick={clearLocation}>
+                  Clear
+                </Button>
+              ) : (
+                <Button variant="secondary" size="sm" onClick={handleLocation}>
+                  Use location
+                </Button>
+              )}
+            </div>
+
+            {filters.lat !== undefined && filters.lng !== undefined && (
+              <div className="mt-4">
+                <label className="mb-2 block text-sm font-semibold text-ink">Radius</label>
+                <div className="input-shell px-4">
+                  <select
+                    value={filters.radiusKm ?? 15}
+                    onChange={(event) => updateSearchParam("radiusKm", event.target.value)}
+                    className="w-full border-0 bg-transparent py-4 text-sm text-ink outline-none"
+                  >
+                    <option value="5">Within 5 km</option>
+                    <option value="10">Within 10 km</option>
+                    <option value="15">Within 15 km</option>
+                    <option value="25">Within 25 km</option>
+                  </select>
+                </div>
+              </div>
             )}
           </div>
-
-          {filters.lat !== undefined && filters.lng !== undefined && (
-            <div className="mt-4">
-              <label className="block text-sm font-semibold text-slate-700">Radius</label>
-              <select
-                value={filters.radiusKm ?? 15}
-                onChange={(event) => updateSearchParam("radiusKm", event.target.value)}
-                className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-primary"
-              >
-                <option value="5">Within 5 km</option>
-                <option value="10">Within 10 km</option>
-                <option value="15">Within 15 km</option>
-                <option value="25">Within 25 km</option>
-              </select>
-            </div>
-          )}
         </div>
 
-        <Button
-          variant="ghost"
-          className="w-full"
-          onClick={() => {
-            setSearchParams(new URLSearchParams());
-            setDraftQuery("");
-            setDraftCity("");
-          }}
-        >
-          Reset filters
-        </Button>
+        <div className={filterSectionClass}>
+          <Button variant="outline" className="w-full" onClick={clearAllFilters}>
+            Reset filters
+          </Button>
+        </div>
       </div>
     </Card>
   );
@@ -366,16 +403,14 @@ export function BrowseToolsPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-            Public Marketplace
-          </p>
-          <h1 className="mt-3 text-4xl font-black text-slate-950">
-            Compare live tool listings before you commit.
+        <div className="max-w-3xl">
+          <p className="section-kicker">Marketplace Search</p>
+          <h1 className="mt-3 text-4xl font-extrabold text-ink">
+            Browse tools with clearer filters, real price context, and faster trust signals.
           </h1>
-          <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600">
-            Browse verified owners, filter by city and pricing, and open the map when you want
-            a quicker sense of what is closest to you.
+          <p className="mt-3 text-base text-muted">
+            Compare listings by city, pricing, rating, and distance from one marketplace view
+            designed to make booking decisions feel less chaotic.
           </p>
         </div>
 
@@ -389,66 +424,60 @@ export function BrowseToolsPage() {
             Filters
           </Button>
           <Button
-            variant={showMap ? "secondary" : "outline"}
+            variant={showMap ? "primary" : "secondary"}
             leadingIcon={<MapPinned className="h-4 w-4" />}
             onClick={() => setShowMap((current) => !current)}
           >
-            {showMap ? "Hide map" : "Show map"}
+            {showMap ? "Hide Map" : "Show Map"}
           </Button>
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)]">
         <aside>{filterPanel}</aside>
 
         <div className="space-y-6">
-          <Card className="p-5">
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">
-                  Search Results
-                </p>
-                <h2 className="mt-2 text-2xl font-black text-slate-950">
-                  {browseQuery.isPending ? "Loading listings..." : `${total} tools matched`}
-                </h2>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {filters.q && (
-                  <span className="rounded-full bg-blue-100 px-3 py-2 text-sm font-medium text-primary">
-                    Search: {filters.q}
-                  </span>
-                )}
-                {filters.city && (
-                  <span className="rounded-full bg-emerald-100 px-3 py-2 text-sm font-medium text-accent">
-                    {filters.city}
-                  </span>
-                )}
-                {filters.minPrice !== undefined && (
-                  <span className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700">
-                    From {formatCompactCurrency(filters.minPrice)}
-                  </span>
-                )}
-                {filters.availableNow && (
-                  <span className="rounded-full bg-amber-100 px-3 py-2 text-sm font-medium text-amber-800">
-                    Available now
-                  </span>
-                )}
-              </div>
+          <div className="sticky top-24 z-20 flex flex-col gap-4 rounded-[20px] border border-[rgba(15,42,71,0.08)] bg-white/92 px-5 py-4 shadow-card backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.14em] text-muted">
+                Search Results
+              </p>
+              <h2 className="mt-1 text-2xl font-extrabold text-ink">
+                {browseQuery.isPending ? "Loading listings..." : `${total} tools matched`}
+              </h2>
             </div>
-          </Card>
+
+            <div className="flex flex-wrap gap-2">
+              {sortOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => updateSearchParam("sort", option.value)}
+                  className={cn(
+                    "rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] transition",
+                    filters.sort === option.value
+                      ? "border-accent bg-[rgba(0,200,151,0.14)] text-accent"
+                      : "border-[rgba(15,42,71,0.08)] bg-white text-muted hover:border-accent hover:text-accent"
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {showMap && <PublicToolMap tools={tools} />}
 
           {browseQuery.isPending ? (
             <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 6 }, (_, index) => (
-                <Card key={index} className="p-5">
-                  <Skeleton className="h-52 w-full rounded-[24px]" />
+                <Card key={index} className="border border-[rgba(15,42,71,0.08)] p-5">
+                  <Skeleton className="h-52 w-full rounded-[18px]" />
                   <div className="mt-5 space-y-3">
                     <Skeleton className="h-5 w-3/4" />
                     <Skeleton className="h-4 w-1/2" />
                     <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-11 w-full rounded-xl" />
                   </div>
                 </Card>
               ))}
@@ -456,18 +485,11 @@ export function BrowseToolsPage() {
           ) : tools.length === 0 ? (
             <EmptyState
               icon={<SlidersHorizontal className="h-6 w-6" />}
-              title="No tools matched yet"
-              description="Try widening your price range, clearing a category, or searching a different city."
+              title="No tools found"
+              description="Try widening your price range, clearing categories, or searching a different city."
               action={
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setSearchParams(new URLSearchParams());
-                    setDraftQuery("");
-                    setDraftCity("");
-                  }}
-                >
-                  Reset filters
+                <Button variant="secondary" onClick={clearAllFilters}>
+                  Clear filters
                 </Button>
               }
             />
@@ -482,7 +504,7 @@ export function BrowseToolsPage() {
               <div ref={loadMoreRef} className="flex justify-center py-4">
                 {browseQuery.hasNextPage ? (
                   <Button
-                    variant="outline"
+                    variant="secondary"
                     onClick={() => void browseQuery.fetchNextPage()}
                     disabled={browseQuery.isFetchingNextPage}
                     leadingIcon={
@@ -494,7 +516,9 @@ export function BrowseToolsPage() {
                     {browseQuery.isFetchingNextPage ? "Loading more" : "Load more"}
                   </Button>
                 ) : (
-                  <p className="text-sm text-slate-500">You have reached the end of the shortlist.</p>
+                  <p className="text-sm text-muted">
+                    You have reached the end of the marketplace shortlist.
+                  </p>
                 )}
               </div>
             </>

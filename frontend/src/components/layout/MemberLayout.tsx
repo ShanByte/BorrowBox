@@ -30,10 +30,10 @@ type NavItem = {
 };
 
 function navLinkClassName({ isActive }: { isActive: boolean }) {
-  return `flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition ${
+  return `flex items-center gap-3 rounded-[16px] px-4 py-3 text-sm font-semibold transition ${
     isActive
-      ? "bg-primary text-white shadow-sm"
-      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+      ? "bg-accent text-white shadow-sm"
+      : "text-muted hover:bg-[rgba(15,42,71,0.04)] hover:text-primary"
   }`;
 }
 
@@ -204,39 +204,39 @@ export function MemberLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,#dbeafe_0%,#f8fafc_36%,#eff6ff_70%,#f8fafc_100%)]">
+    <div className="min-h-screen bg-[linear-gradient(180deg,#f9fbfe_0%,#f7f9fc_100%)]">
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
       <div className="mx-auto flex min-h-screen max-w-[1600px] flex-col gap-6 px-4 py-4 lg:flex-row lg:px-6 lg:py-6">
         <aside className="lg:w-[340px]">
-          <div className="sticky top-4 rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="sticky top-4 rounded-[28px] border border-[rgba(15,42,71,0.08)] bg-white p-6 shadow-card">
             <Link
               to={homePath}
-              className="group flex items-center gap-3 rounded-3xl transition hover:text-primary"
+              className="group flex items-center gap-3 rounded-3xl transition hover:text-accent"
             >
               <Logo compact />
               <div>
-                <p className="text-lg font-bold text-slate-900 transition group-hover:text-primary">
+                <p className="text-lg font-extrabold text-ink transition group-hover:text-accent">
                   BorrowBox
                 </p>
-                <p className="text-sm text-slate-500">Open workspace home</p>
+                <p className="text-sm font-medium text-muted">Open workspace home</p>
               </div>
             </Link>
 
-            <div className="mt-6 rounded-3xl bg-slate-50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-primary">
+            <div className="mt-6 rounded-[24px] bg-[linear-gradient(180deg,#f4fbf8_0%,#ffffff_100%)] p-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-accent">
                 Signed in as
               </p>
-              <h2 className="mt-2 text-lg font-semibold text-slate-900">
+              <h2 className="mt-2 text-lg font-extrabold text-ink">
                 {user?.name ?? "BorrowBox Member"}
               </h2>
-              <p className="mt-1 text-sm text-slate-500">{user?.email ?? "No email available"}</p>
+              <p className="mt-1 text-sm text-muted">{user?.email ?? "No email available"}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 {(user?.roles ?? []).map((role) => (
                   <span
                     key={role}
-                    className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary ring-1 ring-inset ring-blue-100"
+                    className="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-accent ring-1 ring-inset ring-[rgba(0,200,151,0.18)]"
                   >
                     {getRoleLabel(role)}
                   </span>
@@ -244,11 +244,11 @@ export function MemberLayout() {
               </div>
 
               {workspaceRole && (
-                <div className="mt-4 rounded-2xl border border-blue-100 bg-white px-4 py-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+                <div className="mt-4 rounded-[18px] border border-[rgba(15,42,71,0.08)] bg-white px-4 py-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
                     Active workspace
                   </p>
-                  <p className="mt-2 text-sm font-semibold text-slate-900">
+                  <p className="mt-2 text-sm font-extrabold text-ink">
                     {getRoleLabel(workspaceRole)}
                   </p>
                 </div>
@@ -278,7 +278,7 @@ export function MemberLayout() {
               <button
                 type="button"
                 onClick={() => navigate("/dashboard")}
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-600 transition hover:border-primary hover:text-primary"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-[16px] border border-[rgba(15,42,71,0.08)] px-4 py-3 text-sm font-semibold text-primary transition hover:border-accent hover:text-accent"
               >
                 Open Admin Console
               </button>
@@ -287,7 +287,7 @@ export function MemberLayout() {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-[16px] border border-[rgba(15,42,71,0.08)] px-4 py-3 text-sm font-semibold text-muted transition hover:border-red-200 hover:bg-red-50 hover:text-danger"
             >
               <LogOut className="h-4 w-4" />
               Log out
@@ -296,16 +296,16 @@ export function MemberLayout() {
         </aside>
 
         <div className="flex-1">
-          <header className="rounded-[32px] border border-slate-200 bg-white px-6 py-6 shadow-sm lg:px-8">
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+          <header className="rounded-[32px] border border-[rgba(15,42,71,0.08)] bg-[linear-gradient(135deg,#ffffff_0%,#f2f8f7_100%)] px-6 py-6 shadow-card lg:px-8">
+            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-accent">
               {workspaceRole ? workspaceCopy[workspaceRole].eyebrow : "Member workspace"}
             </p>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900">
+            <h1 className="mt-2 text-2xl font-extrabold text-ink">
               {workspaceRole
                 ? workspaceCopy[workspaceRole].title
                 : "Owner, renter, and delivery workflows in one place"}
             </h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
               {workspaceRole
                 ? workspaceCopy[workspaceRole].description
                 : "This workspace changes based on your role, so owners can manage listings, renters can discover and book tools, and delivery agents can work through assigned jobs."}
