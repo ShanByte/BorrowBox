@@ -129,7 +129,7 @@ export function OwnerAddToolPage() {
       return createOwnedTool(payload);
     },
     onSuccess: async () => {
-      toast.success(editToolId ? "Listing updated successfully" : "Listing submitted for review");
+      toast.success(editToolId ? "Listing updated and resubmitted for review" : "Listing submitted for review");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["member", "owned-tools"] }),
         queryClient.invalidateQueries({ queryKey: ["member", "owner", "overview"] }),

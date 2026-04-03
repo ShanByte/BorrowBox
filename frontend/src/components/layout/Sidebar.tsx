@@ -5,6 +5,7 @@ import {
   CreditCard,
   LayoutDashboard,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Star,
   Truck,
@@ -12,9 +13,12 @@ import {
   Wrench,
   type LucideIcon
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { NavLink } from "react-router-dom";
 
 import { Logo } from "../Logo";
+import { getAdminKycQueue } from "../../services/user.service";
+import { getAdminTools } from "../../services/toolAdmin.service";
 
 interface SidebarProps {
   collapsed: boolean;
@@ -30,6 +34,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
   { label: "Users", path: "/users", icon: Users },
+  { label: "KYC Review", path: "/admin/kyc", icon: ShieldCheck },
   { label: "Tools", path: "/admin/tools", icon: Wrench },
   { label: "Orders", path: "/orders", icon: ShoppingBag },
   { label: "Payments", path: "/payments", icon: CreditCard },
@@ -38,14 +43,6 @@ const navItems: NavItem[] = [
   { label: "Reports", path: "/reports", icon: BarChart3 },
   { label: "Notifications", path: "/notifications", icon: Bell },
   { label: "Settings", path: "/settings", icon: Settings }
-];
-
-const mobileNavItems = [
-  navItems[0],
-  navItems[3],
-  navItems[4],
-  navItems[8],
-  navItems[9]
 ];
 
 function getDesktopLinkClasses(isActive: boolean, collapsed: boolean) {
@@ -60,14 +57,32 @@ function getDesktopLinkClasses(isActive: boolean, collapsed: boolean) {
 
 function getMobileLinkClasses(isActive: boolean) {
   return [
-    "flex flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium transition-colors duration-200 ease-in-out",
+    "flex min-w-[78px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium transition-colors duration-200 ease-in-out",
     isActive
       ? "bg-primary text-white shadow-sm"
       : "text-primary/70 hover:bg-[rgba(15,42,71,0.04)] hover:text-primary dark:text-gray-300 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
   ].join(" ");
 }
 
+function getBadgeLabel(count: number) {
+  return count > 99 ? "99+" : String(count);
+}
+
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
+  const kycQueueQuery = useQuery({
+    queryKey: ["admin", "kyc", "sidebar-summary"],
+    queryFn: () => getAdminKycQueue({ status: "PENDING", page: 1, limit: 1 }),
+    staleTime: 30_000
+  });
+  const toolQueueQuery = useQuery({
+    queryKey: ["admin", "tools", "sidebar-summary"],
+    queryFn: () => getAdminTools({ approvalStatus: "PENDING", page: 1, limit: 1 }),
+    staleTime: 30_000
+  });
+
+  const kycPendingCount = kycQueueQuery.data?.summary.pending ?? 0;
+  const toolPendingCount = toolQueueQuery.data?.summary.pending ?? 0;
+
   return (
     <>
       <aside
@@ -102,7 +117,17 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 className={({ isActive }) => getDesktopLinkClasses(isActive, collapsed)}
               >
                 <Icon className="h-5 w-5 shrink-0" />
-                {!collapsed && <span>{item.label}</span>}
+                {!collapsed && <span className="truncate">{item.label}</span>}
+                {!collapsed && item.path === "/admin/kyc" && kycPendingCount > 0 ? (
+                  <span className="ml-auto rounded-full bg-[#f5a623] px-2 py-0.5 text-[11px] font-bold text-[#0f2a47]">
+                    {getBadgeLabel(kycPendingCount)}
+                  </span>
+                ) : null}
+                {!collapsed && item.path === "/admin/tools" && toolPendingCount > 0 ? (
+                  <span className="ml-auto rounded-full bg-white/16 px-2 py-0.5 text-[11px] font-bold text-white">
+                    {getBadgeLabel(toolPendingCount)}
+                  </span>
+                ) : null}
               </NavLink>
             );
           })}
@@ -128,8 +153,8 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       </aside>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[rgba(15,42,71,0.08)] bg-white/95 px-3 py-2 backdrop-blur md:hidden dark:border-gray-800 dark:bg-gray-900/95">
-        <div className="flex items-center gap-2">
-          {mobileNavItems.map((item) => {
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {navItems.map((item) => {
             const Icon = item.icon;
 
             return (
@@ -138,7 +163,19 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 to={item.path}
                 className={({ isActive }) => getMobileLinkClasses(isActive)}
               >
-                <Icon className="h-5 w-5" />
+                <span className="relative">
+                  <Icon className="h-5 w-5" />
+                  {item.path === "/admin/kyc" && kycPendingCount > 0 ? (
+                    <span className="absolute -right-2 -top-2 rounded-full bg-[#f5a623] px-1.5 py-0.5 text-[9px] font-bold text-[#0f2a47]">
+                      {getBadgeLabel(kycPendingCount)}
+                    </span>
+                  ) : null}
+                  {item.path === "/admin/tools" && toolPendingCount > 0 ? (
+                    <span className="absolute -right-2 -top-2 rounded-full bg-primary px-1.5 py-0.5 text-[9px] font-bold text-white">
+                      {getBadgeLabel(toolPendingCount)}
+                    </span>
+                  ) : null}
+                </span>
                 <span>{item.label}</span>
               </NavLink>
             );

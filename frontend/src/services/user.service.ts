@@ -38,6 +38,45 @@ export interface AdminUserListResponse {
   totalPages: number;
 }
 
+export interface AdminKycQueueItem {
+  id: string;
+  docType: string;
+  docNumberMasked: string | null;
+  frontUrl: string;
+  backUrl: string | null;
+  selfieUrl: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  rejectionReason: string | null;
+  reviewedAt: string | null;
+  reviewedBy: {
+    id: string;
+    name: string;
+    email: string;
+  } | null;
+  createdAt: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    roles: string[];
+    registeredAt: string;
+  };
+}
+
+export interface AdminKycQueueResponse {
+  items: AdminKycQueueItem[];
+  summary: {
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export interface AdminUserDetail {
   id: string;
   name: string;
@@ -80,6 +119,16 @@ export async function getUsers(params: UserListParams) {
 
 export async function getUserById(id: string) {
   const { data } = await api.get<AdminUserDetail>(`/api/admin/users/${id}`);
+  return data;
+}
+
+export async function getAdminKycQueue(params: {
+  q?: string;
+  status?: "PENDING" | "APPROVED" | "REJECTED";
+  page?: number;
+  limit?: number;
+}) {
+  const { data } = await api.get<AdminKycQueueResponse>("/api/admin/kyc", { params });
   return data;
 }
 

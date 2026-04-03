@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import {
   ApprovalStatus,
   KycStatus,
+  NotificationType,
   PricingMode,
   Prisma,
   ToolCondition
@@ -12,6 +13,7 @@ import { estimateCoordinatesFromAddress, normalizePincode } from "../utils/locat
 import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis";
 import { logger } from "../utils/logger";
+import { createAdminNotifications, createUserNotifications } from "../utils/notifications";
 import { ServiceError } from "../utils/service-error";
 import { fetchToolImageSuggestion } from "../utils/unsplash";
 
@@ -544,6 +546,12 @@ async function getToolForMutation(toolId: string) {
       images: {
         orderBy: [{ isPrimary: "desc" }, { orderIndex: "asc" }]
       },
+      owner: {
+        select: {
+          id: true,
+          name: true
+        }
+      },
       category: {
         select: {
           id: true,
@@ -558,6 +566,51 @@ async function getToolForMutation(toolId: string) {
   }
 
   return tool;
+}
+
+async function notifyAdminsOfPendingToolReview(params: {
+  toolId: string;
+  toolName: string;
+  ownerId: string;
+  ownerName: string;
+  action: "created" | "updated";
+}) {
+  await createAdminNotifications({
+    type: NotificationType.SYSTEM,
+    title: params.action === "created" ? "New tool pending approval" : "Updated tool pending approval",
+    body:
+      params.action === "created"
+        ? `${params.ownerName} submitted "${params.toolName}" for marketplace approval.`
+        : `${params.ownerName} updated "${params.toolName}" and resubmitted it for review.`,
+    metadata: {
+      path: "/admin/tools",
+      toolId: params.toolId,
+      ownerId: params.ownerId
+    },
+    excludeUserId: params.ownerId
+  });
+}
+
+async function notifyOwnerOfToolDecision(params: {
+  ownerId: string;
+  toolId: string;
+  toolName: string;
+  approved: boolean;
+  reason?: string | null;
+}) {
+  await createUserNotifications({
+    userIds: [params.ownerId],
+    type: NotificationType.SYSTEM,
+    title: params.approved ? "Tool approved" : "Tool rejected",
+    body: params.approved
+      ? `"${params.toolName}" is now live on the marketplace.`
+      : `Your tool "${params.toolName}" was rejected. Reason: ${params.reason ?? "See admin feedback for details."}`,
+    metadata: {
+      path: "/owner/listings",
+      toolId: params.toolId,
+      status: params.approved ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED
+    }
+  });
 }
 
 function resolveToolCoordinates(input: {
@@ -972,7 +1025,7 @@ export async function createTool(actor: Actor, payload: unknown) {
       latitude: coordinates.latitude,
       longitude: coordinates.longitude,
       isAvailable: input.isAvailable ?? true,
-      approvalStatus: ApprovalStatus.APPROVED,
+      approvalStatus: ApprovalStatus.PENDING,
       rejectionReason: null,
       ...(resolvedImages.length
         ? {
@@ -990,6 +1043,12 @@ export async function createTool(actor: Actor, payload: unknown) {
       images: {
         orderBy: [{ isPrimary: "desc" }, { orderIndex: "asc" }]
       },
+      owner: {
+        select: {
+          id: true,
+          name: true
+        }
+      },
       category: {
         select: {
           id: true,
@@ -1000,8 +1059,15 @@ export async function createTool(actor: Actor, payload: unknown) {
   });
 
   await invalidateToolSearchCache();
+  await notifyAdminsOfPendingToolReview({
+    toolId: tool.id,
+    toolName: tool.name,
+    ownerId: actor.id,
+    ownerName: tool.owner.name,
+    action: "created"
+  });
 
-  logger.info("New tool listing auto-approved", {
+  logger.info("New tool listing submitted for admin approval", {
     toolId: tool.id,
     toolName: tool.name,
     ownerId: actor.id
@@ -1160,7 +1226,7 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
         ...(input.isAvailable !== undefined ? { isAvailable: input.isAvailable } : {}),
         ...(!isAdmin
           ? {
-              approvalStatus: ApprovalStatus.APPROVED,
+              approvalStatus: ApprovalStatus.PENDING,
               rejectionReason: null
             }
           : {}),
@@ -1190,6 +1256,15 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
   });
 
   await invalidateToolSearchCache();
+  if (!isAdmin) {
+    await notifyAdminsOfPendingToolReview({
+      toolId: updatedTool.id,
+      toolName: updatedTool.name,
+      ownerId: updatedTool.ownerId,
+      ownerName: tool.owner.name,
+      action: "updated"
+    });
+  }
 
   return {
     id: updatedTool.id,
@@ -1285,11 +1360,19 @@ export async function approveTool(
   });
 
   await invalidateToolSearchCache();
+  await notifyOwnerOfToolDecision({
+    ownerId: tool.ownerId,
+    toolId: updatedTool.id,
+    toolName: tool.name,
+    approved: true
+  });
 
   return {
     id: updatedTool.id,
     approvalStatus: updatedTool.approvalStatus,
-    rejectionReason: updatedTool.rejectionReason
+    rejectionReason: updatedTool.rejectionReason,
+    name: tool.name,
+    ownerName: tool.owner.name
   };
 }
 
@@ -1336,11 +1419,20 @@ export async function rejectTool(
   });
 
   await invalidateToolSearchCache();
+  await notifyOwnerOfToolDecision({
+    ownerId: tool.ownerId,
+    toolId: updatedTool.id,
+    toolName: tool.name,
+    approved: false,
+    reason: updatedTool.rejectionReason
+  });
 
   return {
     id: updatedTool.id,
     approvalStatus: updatedTool.approvalStatus,
-    rejectionReason: updatedTool.rejectionReason
+    rejectionReason: updatedTool.rejectionReason,
+    name: tool.name,
+    ownerName: tool.owner.name
   };
 }
 
@@ -1404,7 +1496,7 @@ export async function getAdminTools(actor: Actor, query: unknown) {
     ...(input.isAvailable !== undefined ? { isAvailable: input.isAvailable } : {})
   };
 
-  const [total, tools] = await Promise.all([
+  const [total, tools, pendingCount, approvedCount, rejectedCount] = await Promise.all([
     prisma.tool.count({ where }),
     prisma.tool.findMany({
       where,
@@ -1431,6 +1523,24 @@ export async function getAdminTools(actor: Actor, query: unknown) {
           }
         }
       }
+    }),
+    prisma.tool.count({
+      where: {
+        deletedAt: null,
+        approvalStatus: ApprovalStatus.PENDING
+      }
+    }),
+    prisma.tool.count({
+      where: {
+        deletedAt: null,
+        approvalStatus: ApprovalStatus.APPROVED
+      }
+    }),
+    prisma.tool.count({
+      where: {
+        deletedAt: null,
+        approvalStatus: ApprovalStatus.REJECTED
+      }
     })
   ]);
 
@@ -1445,14 +1555,19 @@ export async function getAdminTools(actor: Actor, query: unknown) {
       priceDaily: toNumber(tool.priceDaily),
       videoUrl: tool.videoUrl,
       primaryImage: getPrimaryImageUrl(tool.images),
-      owner: {
-        id: tool.owner.id,
-        name: tool.owner.name,
-        avatarUrl: tool.owner.avatarUrl
-      },
-      category: tool.category,
-      createdAt: tool.createdAt.toISOString()
-    })),
+        owner: {
+          id: tool.owner.id,
+          name: tool.owner.name,
+          avatarUrl: tool.owner.avatarUrl
+        },
+        category: tool.category,
+        createdAt: tool.createdAt.toISOString()
+      })),
+    summary: {
+      pending: pendingCount,
+      approved: approvedCount,
+      rejected: rejectedCount
+    },
     total,
     page: input.page,
     limit: input.limit,

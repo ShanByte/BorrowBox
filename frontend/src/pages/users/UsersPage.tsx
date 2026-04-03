@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { useNavigate } from "react-router-dom";
 
 import {
   freezeUser,
@@ -29,7 +30,6 @@ import {
   unfreezeUser
 } from "../../services/user.service";
 import { cn, downloadCsv, kycStatusClasses, maskPhone } from "../../utils/adminUi";
-import { KycModal } from "./KycModal";
 
 const columnHelper = createColumnHelper<AdminUserListItem>();
 
@@ -172,6 +172,7 @@ function UserProfileModal({
 
 export function UsersPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("");
   const [kycStatus, setKycStatus] = useState("");
@@ -179,7 +180,6 @@ export function UsersPage() {
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [kycUserId, setKycUserId] = useState<string | null>(null);
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
   const usersQuery = useQuery({
@@ -344,7 +344,7 @@ export function UsersPage() {
           </button>
           <button
             type="button"
-            onClick={() => setKycUserId(row.original.id)}
+            onClick={() => navigate("/admin/kyc")}
             disabled={!row.original.latestKyc}
             className="rounded-xl border border-gray-200 p-2 text-gray-600 transition hover:border-emerald-500 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
           >
@@ -389,7 +389,7 @@ export function UsersPage() {
         <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Admin Management</p>
         <h1 className="mt-2 text-3xl font-bold text-gray-900 dark:text-white">Users</h1>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          Review KYC submissions, freeze accounts, and export the current user view.
+          Manage accounts here, then use the dedicated KYC Review queue for moderation decisions.
         </p>
       </div>
 
@@ -596,7 +596,6 @@ export function UsersPage() {
         </div>
       </div>
 
-      <KycModal userId={kycUserId} onClose={() => setKycUserId(null)} />
       <UserProfileModal userId={profileUserId} onClose={() => setProfileUserId(null)} />
     </section>
   );

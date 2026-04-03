@@ -34,6 +34,11 @@ export interface AdminToolListItem {
 
 export interface AdminToolListResponse {
   items: AdminToolListItem[];
+  summary: {
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
   total: number;
   page: number;
   limit: number;

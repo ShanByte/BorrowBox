@@ -1,7 +1,8 @@
-import { KycStatus, Prisma, Role } from "@prisma/client";
+import { KycStatus, NotificationType, Prisma, Role } from "@prisma/client";
 import { z } from "zod";
 
 import { maskKycDocumentNumber } from "../utils/kyc-document";
+import { createUserNotifications } from "../utils/notifications";
 import { prisma } from "../utils/prisma";
 import { ServiceError } from "../utils/service-error";
 
@@ -42,6 +43,12 @@ const userIdSchema = z.string().uuid();
 const kycRejectSchema = z.object({
   reason: z.string().trim().min(10).max(500)
 });
+const kycQueueQuerySchema = z.object({
+  q: z.string().trim().min(1).optional(),
+  status: z.nativeEnum(KycStatus).default(KycStatus.PENDING),
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(12)
+});
 
 function ensureAdmin(actor: Actor): void {
   if (!actor.roles.includes("ADMIN")) {
@@ -58,6 +65,152 @@ function getKycStatusSummary(
 
   const [latest] = [...docs].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
   return latest.status;
+}
+
+function buildKycQueueItem(entry: {
+  id: string;
+  docType: string;
+  docNumberEncrypted: string | null;
+  frontUrl: string;
+  backUrl: string | null;
+  selfieUrl: string | null;
+  status: KycStatus;
+  rejectionReason: string | null;
+  reviewedAt: Date | null;
+  createdAt: Date;
+  reviewedBy: { id: string; name: string; email: string } | null;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    createdAt: Date;
+    roles: Array<{ role: Role }>;
+  };
+}) {
+  return {
+    id: entry.id,
+    docType: entry.docType,
+    docNumberMasked: maskKycDocumentNumber(entry.docNumberEncrypted),
+    frontUrl: entry.frontUrl,
+    backUrl: entry.backUrl,
+    selfieUrl: entry.selfieUrl,
+    status: entry.status,
+    rejectionReason: entry.rejectionReason,
+    reviewedAt: entry.reviewedAt?.toISOString() ?? null,
+    reviewedBy: entry.reviewedBy
+      ? {
+          id: entry.reviewedBy.id,
+          name: entry.reviewedBy.name,
+          email: entry.reviewedBy.email
+        }
+      : null,
+    createdAt: entry.createdAt.toISOString(),
+    user: {
+      id: entry.user.id,
+      name: entry.user.name,
+      email: entry.user.email,
+      phone: entry.user.phone,
+      roles: entry.user.roles.map((role) => role.role),
+      registeredAt: entry.user.createdAt.toISOString()
+    }
+  };
+}
+
+export async function getKycQueue(actor: Actor, query: unknown) {
+  ensureAdmin(actor);
+
+  const input = kycQueueQuerySchema.parse(query);
+  const users = await prisma.user.findMany({
+    where: {
+      deletedAt: null,
+      ...(input.q
+        ? {
+            OR: [
+              { name: { contains: input.q, mode: "insensitive" } },
+              { email: { contains: input.q, mode: "insensitive" } },
+              { phone: { contains: input.q, mode: "insensitive" } }
+            ]
+          }
+        : {})
+    },
+    orderBy: {
+      createdAt: "desc"
+    },
+    include: {
+      roles: {
+        where: { isActive: true },
+        orderBy: {
+          grantedAt: "asc"
+        }
+      },
+      kycDocuments: {
+        take: 1,
+        orderBy: {
+          createdAt: "desc"
+        },
+        include: {
+          reviewedBy: {
+            select: {
+              id: true,
+              name: true,
+              email: true
+            }
+          }
+        }
+      }
+    }
+  });
+
+  const latestEntries = users
+    .map((user) => {
+      const latestKyc = user.kycDocuments[0];
+      if (!latestKyc) {
+        return null;
+      }
+
+      return {
+        ...latestKyc,
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+          createdAt: user.createdAt,
+          roles: user.roles.map((role) => ({ role: role.role }))
+        }
+      };
+    })
+    .filter(
+      (
+        entry
+      ): entry is NonNullable<typeof entry> => entry !== null
+    );
+
+  const summary = latestEntries.reduce(
+    (accumulator, entry) => {
+      accumulator[entry.status.toLowerCase() as "pending" | "approved" | "rejected"] += 1;
+      return accumulator;
+    },
+    {
+      pending: 0,
+      approved: 0,
+      rejected: 0
+    }
+  );
+
+  const filteredEntries = latestEntries.filter((entry) => entry.status === input.status);
+  const total = filteredEntries.length;
+  const pagedEntries = filteredEntries.slice((input.page - 1) * input.limit, input.page * input.limit);
+
+  return {
+    items: pagedEntries.map(buildKycQueueItem),
+    summary,
+    total,
+    page: input.page,
+    limit: input.limit,
+    totalPages: Math.max(Math.ceil(total / input.limit), 1)
+  };
 }
 
 export async function getUsers(actor: Actor, query: unknown) {
@@ -266,7 +419,15 @@ export async function approveKyc(
 
   const id = userIdSchema.parse(kycId);
   const kyc = await prisma.kycDocument.findUnique({
-    where: { id }
+    where: { id },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true
+        }
+      }
+    }
   });
 
   if (!kyc) {
@@ -305,10 +466,23 @@ export async function approveKyc(
     return next;
   });
 
+  await createUserNotifications({
+    userIds: [kyc.user.id],
+    type: NotificationType.KYC,
+    title: "KYC approved",
+    body: "Your KYC has been approved! You can now access all platform features.",
+    metadata: {
+      path: "/app/kyc",
+      kycId: updated.id,
+      status: updated.status
+    }
+  });
+
   return {
     id: updated.id,
     status: updated.status,
-    reviewedAt: updated.reviewedAt?.toISOString() ?? null
+    reviewedAt: updated.reviewedAt?.toISOString() ?? null,
+    userName: kyc.user.name
   };
 }
 
@@ -324,7 +498,15 @@ export async function rejectKyc(
   const id = userIdSchema.parse(kycId);
   const { reason } = kycRejectSchema.parse(payload);
   const kyc = await prisma.kycDocument.findUnique({
-    where: { id }
+    where: { id },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true
+        }
+      }
+    }
   });
 
   if (!kyc) {
@@ -364,11 +546,24 @@ export async function rejectKyc(
     return next;
   });
 
+  await createUserNotifications({
+    userIds: [kyc.user.id],
+    type: NotificationType.KYC,
+    title: "KYC rejected",
+    body: `Your KYC submission was rejected. Reason: ${updated.rejectionReason}`,
+    metadata: {
+      path: "/app/kyc",
+      kycId: updated.id,
+      status: updated.status
+    }
+  });
+
   return {
     id: updated.id,
     status: updated.status,
     rejectionReason: updated.rejectionReason,
-    reviewedAt: updated.reviewedAt?.toISOString() ?? null
+    reviewedAt: updated.reviewedAt?.toISOString() ?? null,
+    userName: kyc.user.name
   };
 }
 

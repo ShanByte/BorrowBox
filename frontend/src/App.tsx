@@ -172,6 +172,9 @@ const DashboardPage = lazy(() =>
 const UsersPage = lazy(() =>
   import("./pages/users/UsersPage").then((module) => ({ default: module.UsersPage }))
 );
+const AdminKycPage = lazy(() =>
+  import("./pages/kyc/AdminKycPage").then((module) => ({ default: module.AdminKycPage }))
+);
 const ToolsPage = lazy(() =>
   import("./pages/tools/ToolsPage").then((module) => ({ default: module.ToolsPage }))
 );
@@ -556,6 +559,7 @@ function App() {
             >
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/users" element={<UsersPage />} />
+              <Route path="/admin/kyc" element={<AdminKycPage />} />
               <Route path="/admin/tools" element={<ToolsPage />} />
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/orders/:id" element={<OrderDetailPage />} />

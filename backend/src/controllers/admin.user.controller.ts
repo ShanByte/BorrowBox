@@ -3,6 +3,7 @@ import { Request, Response } from "express";
 import {
   approveKyc,
   freezeUser,
+  getKycQueue,
   getUserById,
   getUsers,
   rejectKyc,
@@ -24,6 +25,15 @@ function getActor(req: Request) {
 export async function getAdminUsers(req: Request, res: Response): Promise<void> {
   try {
     const result = await getUsers(getActor(req), req.query);
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getAdminKycQueue(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await getKycQueue(getActor(req), req.query);
     res.status(200).json(result);
   } catch (error) {
     handleControllerError(res, error);

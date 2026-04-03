@@ -1,9 +1,17 @@
-import { DeliveryStatus, KycDocType, KycStatus, OrderStatus, Prisma } from "@prisma/client";
+import {
+  DeliveryStatus,
+  KycDocType,
+  KycStatus,
+  NotificationType,
+  OrderStatus,
+  Prisma
+} from "@prisma/client";
 import { z } from "zod";
 
 import { getEffectivePlatformSettings } from "../utils/platform-settings";
 import { touchDeliveryPresence } from "../utils/delivery-presence";
 import { protectKycDocumentNumber } from "../utils/kyc-document";
+import { createAdminNotifications } from "../utils/notifications";
 import { prisma } from "../utils/prisma";
 import { generateOtp, hashOtp } from "../utils/otp";
 import { emitDeliveryUpdate } from "../utils/socket";
@@ -1793,6 +1801,16 @@ export async function submitMyKyc(
     throw new ServiceError(409, "Your KYC is already approved.");
   }
 
+  const submitter = await prisma.user.findUnique({
+    where: {
+      id: actor.id
+    },
+    select: {
+      name: true,
+      email: true
+    }
+  });
+
   const document = await prisma.$transaction(async (tx) => {
     const nextDocument = await tx.kycDocument.create({
       data: {
@@ -1802,9 +1820,9 @@ export async function submitMyKyc(
         frontUrl: input.frontUrl,
         backUrl: input.backUrl,
         selfieUrl: input.selfieUrl,
-        status: KycStatus.APPROVED,
+        status: KycStatus.PENDING,
         reviewedById: null,
-        reviewedAt: new Date(),
+        reviewedAt: null,
         rejectionReason: null
       }
     });
@@ -1831,6 +1849,19 @@ export async function submitMyKyc(
     });
 
     return nextDocument;
+  });
+
+  await createAdminNotifications({
+    type: NotificationType.KYC,
+    title: "KYC pending review",
+    body: `${submitter?.name ?? "A member"} submitted a new KYC document for review.`,
+    metadata: {
+      path: "/admin/kyc",
+      kycId: document.id,
+      userId: actor.id,
+      ...(submitter?.email ? { userEmail: submitter.email } : {})
+    },
+    excludeUserId: actor.id
   });
 
   return {

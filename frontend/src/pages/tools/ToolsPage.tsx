@@ -1,37 +1,77 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable
-} from "@tanstack/react-table";
 import { format } from "date-fns";
 import {
+  AlertTriangle,
   Check,
-  LayoutGrid,
-  List,
+  Eye,
   Loader2,
   Pencil,
   Search,
+  ShieldCheck,
+  Video,
   X
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
+import { ToolImage } from "../../components/media/ToolImage";
 import {
   approveTool,
   getAdminToolById,
   getAdminTools,
   getToolCategories,
   rejectTool,
+  type AdminToolDetail,
   type AdminToolListItem
 } from "../../services/toolAdmin.service";
 import { approvalStatusClasses, cn, currencyFormatter } from "../../utils/adminUi";
-import { ToolImage } from "../../components/media/ToolImage";
 import { EditToolModal } from "./EditToolModal";
 
-const VIEW_STORAGE_KEY = "admin-tools-view";
-const columnHelper = createColumnHelper<AdminToolListItem>();
+const TOOL_TABS = [
+  { key: "PENDING", label: "Pending" },
+  { key: "APPROVED", label: "Approved" },
+  { key: "REJECTED", label: "Rejected" }
+] as const;
+
+const TOOL_REJECTION_OPTIONS = [
+  {
+    value: "WRONG_CATEGORY",
+    label: "Wrong category",
+    message: "Wrong category selected. Please move this listing to the correct tool category."
+  },
+  {
+    value: "PROHIBITED_ITEM",
+    label: "Prohibited item",
+    message: "This item is not allowed on BorrowBox under the current marketplace rules."
+  },
+  {
+    value: "POOR_QUALITY_IMAGES",
+    label: "Poor quality images",
+    message: "Poor quality images. Please upload clearer images that show the tool properly."
+  },
+  {
+    value: "MISSING_INFO",
+    label: "Missing info",
+    message: "Missing information. Please complete the listing details before resubmitting."
+  },
+  { value: "OTHER", label: "Other", message: "" }
+] as const;
+
+type ToolTabKey = (typeof TOOL_TABS)[number]["key"];
+type ToolRejectReasonValue = (typeof TOOL_REJECTION_OPTIONS)[number]["value"];
+
+function buildToolRejectReason(reason: ToolRejectReasonValue, otherReason: string) {
+  const selected = TOOL_REJECTION_OPTIONS.find((option) => option.value === reason);
+  if (!selected) {
+    return "";
+  }
+
+  if (reason === "OTHER") {
+    return otherReason.trim();
+  }
+
+  return selected.message;
+}
 
 function ToolDetailModal({
   toolId,
@@ -42,7 +82,7 @@ function ToolDetailModal({
 }) {
   const [imageIndex, setImageIndex] = useState(0);
   const toolQuery = useQuery({
-    queryKey: ["admin", "tools", toolId],
+    queryKey: ["admin", "tools", "detail", toolId],
     queryFn: () => getAdminToolById(toolId!),
     enabled: Boolean(toolId)
   });
@@ -59,12 +99,12 @@ function ToolDetailModal({
   const activeImage = tool?.images[imageIndex] ?? null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/60 px-4 py-6">
-      <div className="relative max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl dark:bg-gray-900">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0d1b2a]/70 px-4 py-6">
+      <div className="relative max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-[30px] bg-white p-6 shadow-[0_28px_80px_-28px_rgba(15,42,71,0.55)]">
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-full p-2 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-white"
+          className="absolute right-4 top-4 rounded-full p-2 text-[#6b7a90] transition hover:bg-slate-100 hover:text-[#0d1b2a]"
           aria-label="Close tool detail modal"
         >
           <X className="h-5 w-5" />
@@ -72,120 +112,194 @@ function ToolDetailModal({
 
         {toolQuery.isPending ? (
           <div className="space-y-4">
-            <div className="h-8 w-56 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-            <div className="h-72 animate-pulse rounded-3xl bg-gray-100 dark:bg-gray-800" />
+            <div className="h-8 w-64 animate-pulse rounded bg-slate-200" />
+            <div className="h-80 animate-pulse rounded-[26px] bg-slate-100" />
           </div>
         ) : tool ? (
-          <>
-            <div className="mb-6">
-              <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-                Tool Detail
-              </p>
-              <h2 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
-                {tool.name}
-              </h2>
-            </div>
-
-            <div className="grid gap-6 xl:grid-cols-[1.2fr_minmax(0,1fr)]">
-              <div>
-                <div className="overflow-hidden rounded-3xl bg-gray-100 dark:bg-gray-800">
-                  <ToolImage
-                    src={activeImage?.url}
-                    alt={tool.name}
-                    categoryName={tool.category.name}
-                    containerClassName="h-80 w-full"
-                  />
-                </div>
-                {tool.images.length > 1 && (
-                  <div className="mt-3 flex gap-3 overflow-x-auto">
-                    {tool.images.map((image, index) => (
-                      <button
-                        key={image.id}
-                        type="button"
-                        onClick={() => setImageIndex(index)}
-                        className={cn(
-                          "overflow-hidden rounded-2xl border-2 transition",
-                          index === imageIndex
-                            ? "border-primary"
-                            : "border-transparent hover:border-gray-300 dark:hover:border-gray-700"
-                        )}
-                      >
-                        <ToolImage
-                          src={image.url}
-                          alt={`${tool.name} ${index + 1}`}
-                          categoryName={tool.category.name}
-                          containerClassName="h-16 w-20"
-                          iconClassName="h-4 w-4"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
-                  {[
-                    ["Owner", tool.owner.name],
-                    ["Category", tool.category.name],
-                    ["City", tool.city],
-                    ["Price / Day", currencyFormatter.format(tool.priceDaily)],
-                    ["Availability", tool.isAvailable ? "Available" : "Unavailable"],
-                    ["Status", tool.approvalStatus]
-                  ].map(([label, value]) => (
-                    <div key={label} className="rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
-                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
-                        {label}
-                      </p>
-                      <p className="mt-2 text-sm font-medium text-gray-900 dark:text-white">{value}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
-                    Description
-                  </p>
-                  <p className="mt-2 text-sm leading-6 text-gray-700 dark:text-gray-300">
-                    {tool.description ?? "No description available."}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
-              <p className="text-lg font-semibold text-gray-900 dark:text-white">Booking History</p>
-              <div className="mt-4 space-y-3">
-                {tool.bookingHistory.length === 0 ? (
-                  <p className="text-sm text-gray-500 dark:text-gray-400">No bookings recorded yet.</p>
-                ) : (
-                  tool.bookingHistory.map((booking) => (
-                    <div key={booking.id} className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800/80">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                            {booking.renter.name}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            {format(new Date(booking.startDatetime), "dd MMM")} to{" "}
-                            {format(new Date(booking.endDatetime), "dd MMM yyyy")}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                            {currencyFormatter.format(booking.totalAmount)}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            {booking.status}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </>
+          <ToolDetailContent tool={tool} activeImage={activeImage} imageIndex={imageIndex} onSelectImage={setImageIndex} />
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ToolDetailContent({
+  tool,
+  activeImage,
+  imageIndex,
+  onSelectImage
+}: {
+  tool: AdminToolDetail;
+  activeImage: AdminToolDetail["images"][number] | null;
+  imageIndex: number;
+  onSelectImage: (value: number) => void;
+}) {
+  return (
+    <>
+      <div className="mb-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#00c897]">Tool inspection</p>
+        <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#0d1b2a]">{tool.name}</h2>
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[1.15fr_minmax(0,1fr)]">
+        <div>
+          {tool.videoUrl ? (
+            <div className="mb-4 overflow-hidden rounded-[24px] border border-slate-200 bg-slate-950">
+              <video src={tool.videoUrl} controls preload="metadata" className="aspect-video w-full object-cover" />
+            </div>
+          ) : null}
+
+          <div className="overflow-hidden rounded-[24px] bg-slate-100">
+            <ToolImage
+              src={activeImage?.url}
+              alt={tool.name}
+              categoryName={tool.category.name}
+              containerClassName="h-80 w-full"
+            />
+          </div>
+
+          {tool.images.length > 1 ? (
+            <div className="mt-3 flex gap-3 overflow-x-auto">
+              {tool.images.map((image, index) => (
+                <button
+                  key={image.id}
+                  type="button"
+                  onClick={() => onSelectImage(index)}
+                  className={cn(
+                    "overflow-hidden rounded-2xl border-2 transition",
+                    index === imageIndex ? "border-[#00c897]" : "border-transparent hover:border-slate-300"
+                  )}
+                >
+                  <ToolImage
+                    src={image.url}
+                    alt={`${tool.name} ${index + 1}`}
+                    categoryName={tool.category.name}
+                    containerClassName="h-16 w-20"
+                    iconClassName="h-4 w-4"
+                  />
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
+            {[
+              ["Owner", tool.owner.name],
+              ["Category", tool.category.name],
+              ["City", tool.city],
+              ["Price / Day", currencyFormatter.format(tool.priceDaily)],
+              ["Deposit", currencyFormatter.format(tool.securityDeposit)],
+              ["Status", tool.approvalStatus]
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#6b7a90]">{label}</p>
+                <p className="mt-2 text-sm font-semibold text-[#0d1b2a]">{value}</p>
+              </div>
+            ))}
+          </div>
+
+          {tool.rejectionReason ? (
+            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-900">
+              <p className="font-semibold">Latest rejection reason</p>
+              <p className="mt-2 leading-6">{tool.rejectionReason}</p>
+            </div>
+          ) : null}
+
+          <div className="rounded-2xl border border-slate-200 px-4 py-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#6b7a90]">Description</p>
+            <p className="mt-2 text-sm leading-6 text-[#0d1b2a]">
+              {tool.description ?? "No description available."}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 rounded-2xl border border-slate-200 px-4 py-4">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#6b7a90]">Recent booking history</p>
+        <div className="mt-4 space-y-3">
+          {tool.bookingHistory.length === 0 ? (
+            <p className="text-sm text-[#6b7a90]">No bookings recorded yet.</p>
+          ) : (
+            tool.bookingHistory.map((booking) => (
+              <div key={booking.id} className="rounded-2xl bg-[#f7f9fc] px-4 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-[#0d1b2a]">{booking.renter.name}</p>
+                    <p className="mt-1 text-xs text-[#6b7a90]">
+                      {format(new Date(booking.startDatetime), "dd MMM")} to{" "}
+                      {format(new Date(booking.endDatetime), "dd MMM yyyy")}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-semibold text-[#0d1b2a]">
+                      {currencyFormatter.format(booking.totalAmount)}
+                    </p>
+                    <p className="mt-1 text-xs text-[#6b7a90]">{booking.status}</p>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function ApproveModal({
+  tool,
+  onClose,
+  onApprove,
+  isSubmitting
+}: {
+  tool: AdminToolListItem | null;
+  onClose: () => void;
+  onApprove: () => void;
+  isSubmitting: boolean;
+}) {
+  if (!tool) {
+    return null;
+  }
+
+  return (
+    <div className="fixed inset-0 z-[65] flex items-center justify-center bg-[#0d1b2a]/60 px-4 py-6">
+      <div className="w-full max-w-lg rounded-[28px] bg-white p-6 shadow-[0_30px_80px_-32px_rgba(15,42,71,0.5)]">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#38a169]">Approve listing</p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#0d1b2a]">
+              Approve {tool.name} by {tool.owner.name}?
+            </h2>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-full p-2 text-[#6b7a90] transition hover:bg-slate-100">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <p className="mt-4 text-sm leading-6 text-[#6b7a90]">
+          This will move the listing out of the pending queue and publish it live on the marketplace.
+        </p>
+
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-[#0f2a47] transition hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onApprove}
+            disabled={isSubmitting}
+            className="inline-flex items-center gap-2 rounded-2xl bg-[#38a169] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            Confirm approval
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -202,57 +316,81 @@ function RejectModal({
   onSubmit: (reason: string) => void;
   isSubmitting: boolean;
 }) {
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState<ToolRejectReasonValue>("WRONG_CATEGORY");
+  const [otherReason, setOtherReason] = useState("");
 
   useEffect(() => {
-    setReason(tool?.rejectionReason ?? "");
+    setReason("WRONG_CATEGORY");
+    setOtherReason("");
   }, [tool]);
 
   if (!tool) {
     return null;
   }
 
+  const finalReason = buildToolRejectReason(reason, otherReason);
+  const canSubmit = finalReason.trim().length >= 10 && !isSubmitting;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/60 px-4 py-6">
-      <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl dark:bg-gray-900">
+    <div className="fixed inset-0 z-[65] flex items-center justify-center bg-[#0d1b2a]/60 px-4 py-6">
+      <div className="w-full max-w-xl rounded-[28px] bg-white p-6 shadow-[0_30px_80px_-32px_rgba(15,42,71,0.5)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Reject Tool</p>
-            <h2 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
-              {tool.name}
-            </h2>
+            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#e53e3e]">Reject listing</p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#0d1b2a]">{tool.name}</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full p-2 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-white"
-          >
+          <button type="button" onClick={onClose} className="rounded-full p-2 text-[#6b7a90] transition hover:bg-slate-100">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <textarea
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          rows={4}
-          placeholder="Explain why this listing is being rejected"
-          className="mt-5 w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
-        />
-        <div className="mt-5 flex justify-end gap-3">
+
+        <div className="mt-6 space-y-4">
+          <label className="block">
+            <span className="text-sm font-semibold text-[#0d1b2a]">Reason</span>
+            <select
+              value={reason}
+              onChange={(event) => setReason(event.target.value as ToolRejectReasonValue)}
+              className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-[#0d1b2a] outline-none transition focus:border-[#00c897] focus:ring-4 focus:ring-[#00c897]/15"
+            >
+              {TOOL_REJECTION_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {reason === "OTHER" ? (
+            <textarea
+              value={otherReason}
+              onChange={(event) => setOtherReason(event.target.value)}
+              rows={4}
+              placeholder="Explain why this listing is being rejected."
+              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-[#0d1b2a] outline-none transition focus:border-[#00c897] focus:ring-4 focus:ring-[#00c897]/15"
+            />
+          ) : (
+            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+              {finalReason}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-6 flex justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+            className="rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-[#0f2a47] transition hover:bg-slate-50"
           >
             Cancel
           </button>
           <button
             type="button"
-            disabled={reason.trim().length < 10 || isSubmitting}
-            onClick={() => onSubmit(reason.trim())}
-            className="inline-flex items-center gap-2 rounded-2xl bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={!canSubmit}
+            onClick={() => onSubmit(finalReason)}
+            className="inline-flex items-center gap-2 rounded-2xl bg-[#e53e3e] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            Reject Tool
+            {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <AlertTriangle className="h-4 w-4" />}
+            Reject tool
           </button>
         </div>
       </div>
@@ -260,34 +398,163 @@ function RejectModal({
   );
 }
 
+function ToolCard({
+  tool,
+  activeTab,
+  isAnimating,
+  animationType,
+  onInspect,
+  onEdit,
+  onApprove,
+  onReject,
+  isBusy
+}: {
+  tool: AdminToolListItem;
+  activeTab: ToolTabKey;
+  isAnimating: boolean;
+  animationType: "approve" | "reject" | null;
+  onInspect: () => void;
+  onEdit: () => void;
+  onApprove: () => void;
+  onReject: () => void;
+  isBusy: boolean;
+}) {
+  return (
+    <article
+      className={cn(
+        "overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_4px_24px_rgba(0,0,0,0.08),0_1px_4px_rgba(0,0,0,0.04)] transition-all duration-300 ease-out",
+        activeTab === "PENDING" ? "border-l-4 border-l-[#00c897]" : "",
+        isAnimating && animationType === "approve" ? "scale-[0.97] opacity-0" : "",
+        isAnimating && animationType === "reject" ? "border-red-300 bg-red-50 opacity-0 scale-[0.96]" : ""
+      )}
+    >
+      <div className="relative">
+        <ToolImage
+          src={tool.primaryImage}
+          alt={tool.name}
+          categoryName={tool.category.name}
+          containerClassName="aspect-[16/9] w-full"
+        />
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0d1b2a]/75 via-[#0d1b2a]/35 to-transparent px-5 py-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="rounded-full bg-white px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#0f2a47]">
+              {currencyFormatter.format(tool.priceDaily)} / day
+            </span>
+            <span
+              className={cn(
+                "rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em]",
+                approvalStatusClasses[tool.approvalStatus]
+              )}
+            >
+              {tool.approvalStatus}
+            </span>
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <span className="rounded-full bg-[#00c897] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
+              {tool.category.name}
+            </span>
+            {tool.videoUrl ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
+                <Video className="h-3.5 w-3.5" />
+                Video
+              </span>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="p-6">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-extrabold tracking-tight text-[#0d1b2a]">{tool.name}</h2>
+            <p className="mt-2 text-sm text-[#6b7a90]">
+              {tool.owner.name} · {tool.city}
+            </p>
+          </div>
+          <span className="rounded-full bg-[#f7f9fc] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6b7a90]">
+            {format(new Date(tool.createdAt), "dd MMM")}
+          </span>
+        </div>
+
+        {tool.rejectionReason ? (
+          <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+            <p className="font-semibold">Latest rejection reason</p>
+            <p className="mt-2 leading-6">{tool.rejectionReason}</p>
+          </div>
+        ) : null}
+
+        <div className="mt-5 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={onInspect}
+            className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-[#0f2a47] transition hover:bg-slate-50"
+          >
+            <Eye className="h-4 w-4" />
+            Inspect
+          </button>
+          <button
+            type="button"
+            onClick={onEdit}
+            className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-[#0f2a47] transition hover:bg-slate-50"
+          >
+            <Pencil className="h-4 w-4" />
+            Edit
+          </button>
+
+          {activeTab === "PENDING" ? (
+            <>
+              <button
+                type="button"
+                onClick={onApprove}
+                disabled={isBusy}
+                className="inline-flex items-center gap-2 rounded-2xl bg-[#38a169] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Check className="h-4 w-4" />
+                Approve
+              </button>
+              <button
+                type="button"
+                onClick={onReject}
+                disabled={isBusy}
+                className="inline-flex items-center gap-2 rounded-2xl bg-[#e53e3e] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <X className="h-4 w-4" />
+                Reject
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export function ToolsPage() {
   const queryClient = useQueryClient();
-  const [viewMode, setViewMode] = useState<"grid" | "table">(() => {
-    const stored = window.localStorage.getItem(VIEW_STORAGE_KEY);
-    return stored === "table" ? "table" : "grid";
-  });
+  const [activeTab, setActiveTab] = useState<ToolTabKey>("PENDING");
   const [search, setSearch] = useState("");
-  const [approvalStatus, setApprovalStatus] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [city, setCity] = useState("");
   const [availability, setAvailability] = useState("");
-  const [categoryId, setCategoryId] = useState("");
   const [page, setPage] = useState(1);
   const [detailToolId, setDetailToolId] = useState<string | null>(null);
   const [editingToolId, setEditingToolId] = useState<string | null>(null);
+  const [approvingTool, setApprovingTool] = useState<AdminToolListItem | null>(null);
   const [rejectingTool, setRejectingTool] = useState<AdminToolListItem | null>(null);
+  const [exitingTools, setExitingTools] = useState<Record<string, "approve" | "reject">>({});
 
   useEffect(() => {
-    window.localStorage.setItem(VIEW_STORAGE_KEY, viewMode);
-  }, [viewMode]);
+    setPage(1);
+  }, [activeTab, search, categoryId, city, availability]);
 
   const toolsQuery = useQuery({
-    queryKey: ["admin", "tools", { search, approvalStatus, city, availability, categoryId, page }],
+    queryKey: ["admin", "tools", { activeTab, search, categoryId, city, availability, page }],
     queryFn: () =>
       getAdminTools({
-        q: search || undefined,
-        approvalStatus: approvalStatus || undefined,
-        city: city || undefined,
+        q: search.trim() || undefined,
+        approvalStatus: activeTab,
         categoryId: categoryId || undefined,
+        city: city.trim() || undefined,
         isAvailable:
           availability === ""
             ? undefined
@@ -295,384 +562,240 @@ export function ToolsPage() {
               ? true
               : false,
         page,
-        limit: 12
+        limit: 9
       })
   });
+
   const categoriesQuery = useQuery({
     queryKey: ["tool-categories"],
     queryFn: getToolCategories
   });
 
-  const approveMutation = useMutation({
-    mutationFn: (toolId: string) => approveTool(toolId),
-    onSuccess: () => {
-      toast.success("Tool approved");
+  const finishModerationCycle = (toolId: string, variant: "approve" | "reject") => {
+    setExitingTools((current) => ({ ...current, [toolId]: variant }));
+    window.setTimeout(() => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "tools"] });
+      setExitingTools((current) => {
+        const next = { ...current };
+        delete next[toolId];
+        return next;
+      });
+    }, 320);
+  };
+
+  const approveMutation = useMutation({
+    mutationFn: (tool: AdminToolListItem) => approveTool(tool.id),
+    onSuccess: (result, tool) => {
+      toast.success(`✓ ${result.name ?? tool.name} is now live on the marketplace`);
+      setApprovingTool(null);
+      finishModerationCycle(tool.id, "approve");
     },
-    onError: () => {
-      toast.error("Failed to approve tool");
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : "Failed to approve tool";
+      toast.error(message);
     }
   });
 
   const rejectMutation = useMutation({
-    mutationFn: ({ toolId, reason }: { toolId: string; reason: string }) => rejectTool(toolId, reason),
-    onSuccess: () => {
-      toast.success("Tool rejected");
+    mutationFn: ({ tool, reason }: { tool: AdminToolListItem; reason: string }) => rejectTool(tool.id, reason),
+    onSuccess: (_result, variables) => {
+      toast.error("Tool rejected. Owner has been notified.");
       setRejectingTool(null);
-      void queryClient.invalidateQueries({ queryKey: ["admin", "tools"] });
+      finishModerationCycle(variables.tool.id, "reject");
     },
-    onError: () => {
-      toast.error("Failed to reject tool");
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : "Failed to reject tool";
+      toast.error(message);
     }
   });
 
   const tools = toolsQuery.data?.items ?? [];
-  const categoryOptions = categoriesQuery.data ?? Array.from(
-    new Map(tools.map((tool) => [tool.category.id, tool.category])).values()
-  );
-
-  const columns = [
-    columnHelper.display({
-      id: "image",
-      header: "Image",
-      cell: ({ row }) => (
-        <ToolImage
-          src={row.original.primaryImage}
-          alt={row.original.name}
-          categoryName={row.original.category.name}
-          containerClassName="h-12 w-16 rounded-xl"
-          iconClassName="h-4 w-4"
-        />
-      )
-    }),
-    columnHelper.display({
-      id: "name",
-      header: "Tool Name",
-      cell: ({ row }) => (
-        <button
-          type="button"
-          onClick={() => setDetailToolId(row.original.id)}
-          className="font-medium text-primary transition hover:text-blue-700"
-        >
-          {row.original.name}
-        </button>
-      )
-    }),
-    columnHelper.display({
-      id: "owner",
-      header: "Owner",
-      cell: ({ row }) => row.original.owner.name
-    }),
-    columnHelper.display({
-      id: "category",
-      header: "Category",
-      cell: ({ row }) => row.original.category.name
-    }),
-    columnHelper.display({
-      id: "priceDaily",
-      header: "Price / Day",
-      cell: ({ row }) => currencyFormatter.format(row.original.priceDaily)
-    }),
-    columnHelper.display({
-      id: "city",
-      header: "City",
-      cell: ({ row }) => row.original.city
-    }),
-    columnHelper.display({
-      id: "status",
-      header: "Status",
-      cell: ({ row }) => (
-        <span
-          className={cn(
-            "rounded-full px-3 py-1 text-xs font-semibold",
-            approvalStatusClasses[row.original.approvalStatus] ?? approvalStatusClasses.PENDING
-          )}
-        >
-          {row.original.approvalStatus}
-        </span>
-      )
-    }),
-    columnHelper.display({
-      id: "created",
-      header: "Created",
-      cell: ({ row }) => format(new Date(row.original.createdAt), "dd MMM yyyy")
-    }),
-    columnHelper.display({
-      id: "actions",
-      header: "Actions",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => approveMutation.mutate(row.original.id)}
-            className="rounded-xl border border-emerald-200 p-2 text-emerald-600 transition hover:bg-emerald-50 dark:border-emerald-500/20 dark:hover:bg-emerald-500/10"
-          >
-            <Check className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setRejectingTool(row.original)}
-            className="rounded-xl border border-red-200 p-2 text-red-600 transition hover:bg-red-50 dark:border-red-500/20 dark:hover:bg-red-500/10"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditingToolId(row.original.id)}
-            className="rounded-xl border border-gray-200 p-2 text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-          >
-            <Pencil className="h-4 w-4" />
-          </button>
-        </div>
-      )
-    })
-  ];
-
-  const table = useReactTable({
-    data: tools,
-    columns,
-    getCoreRowModel: getCoreRowModel()
-  });
+  const summary = toolsQuery.data?.summary ?? { pending: 0, approved: 0, rejected: 0 };
 
   return (
-    <section className="py-6">
-      <div className="mb-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Admin Management</p>
-        <h1 className="mt-2 text-3xl font-bold text-gray-900 dark:text-white">Tools</h1>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          Review new listings, switch between grid and table view, and inspect booking history.
-        </p>
+    <section className="space-y-6 py-6">
+      <div className="rounded-[32px] bg-[linear-gradient(135deg,#0f2a47_0%,#173a5d_55%,#1d5670_100%)] px-6 py-7 text-white shadow-[0_20px_60px_-24px_rgba(15,42,71,0.55)] sm:px-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.28em] text-white/70">Marketplace moderation</p>
+        <div className="mt-4 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-3xl">
+            <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
+              Moderate tool listings before renters ever see them.
+            </h1>
+            <p className="mt-4 max-w-2xl text-sm leading-7 text-white/75 sm:text-base">
+              Review only pending tools by default, confirm approvals deliberately, and send structured feedback when a listing needs revision.
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {[
+              { label: "Pending", value: summary.pending, detail: "Awaiting decision" },
+              { label: "Approved", value: summary.approved, detail: "Live on marketplace" },
+              { label: "Rejected", value: summary.rejected, detail: "Need owner changes" }
+            ].map((stat) => (
+              <div key={stat.label} className="rounded-[24px] border border-white/10 bg-white/10 px-5 py-4 backdrop-blur">
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/55">{stat.label}</p>
+                <p className="mt-3 text-3xl font-extrabold text-white">{stat.value}</p>
+                <p className="mt-2 text-xs text-white/65">{stat.detail}</p>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
-      <div className="rounded-3xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="grid flex-1 gap-3 xl:grid-cols-[minmax(0,1.5fr)_repeat(4,minmax(0,1fr))]">
+      <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-[0_4px_24px_rgba(0,0,0,0.06)]">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap gap-3">
+            {TOOL_TABS.map((tab) => {
+              const count = summary[tab.key.toLowerCase() as "pending" | "approved" | "rejected"];
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition-all",
+                    activeTab === tab.key
+                      ? "border-[#00c897] bg-[#00c897] text-white shadow-lg"
+                      : "border-slate-200 bg-white text-[#0f2a47] hover:border-[#00c897]/40 hover:text-[#00c897]"
+                  )}
+                >
+                  {tab.label}
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-xs font-bold",
+                      activeTab === tab.key ? "bg-white/18 text-white" : "bg-[#f7f9fc] text-[#6b7a90]"
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
             <label className="relative block">
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b7a90]" />
               <input
                 value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search tools"
-                className="w-full rounded-2xl border border-gray-200 bg-white py-3 pl-11 pr-4 text-sm outline-none transition focus:border-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search tool name or description"
+                className="w-full rounded-2xl border border-slate-200 bg-[#f7f9fc] py-3 pl-11 pr-4 text-sm text-[#0d1b2a] outline-none transition focus:border-[#00c897] focus:ring-4 focus:ring-[#00c897]/15"
               />
             </label>
+
             <select
               value={categoryId}
-              onChange={(event) => {
-                setCategoryId(event.target.value);
-                setPage(1);
-              }}
-              className="rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+              onChange={(event) => setCategoryId(event.target.value)}
+              className="rounded-2xl border border-slate-200 bg-[#f7f9fc] px-4 py-3 text-sm text-[#0d1b2a] outline-none transition focus:border-[#00c897] focus:ring-4 focus:ring-[#00c897]/15"
             >
               <option value="">All categories</option>
-              {categoryOptions.map((category) => (
+              {(categoriesQuery.data ?? []).map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}
                 </option>
               ))}
             </select>
-            <select
-              value={approvalStatus}
-              onChange={(event) => {
-                setApprovalStatus(event.target.value);
-                setPage(1);
-              }}
-              className="rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
-            >
-              <option value="">All statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="APPROVED">Approved</option>
-              <option value="REJECTED">Rejected</option>
-            </select>
+
             <input
               value={city}
-              onChange={(event) => {
-                setCity(event.target.value);
-                setPage(1);
-              }}
+              onChange={(event) => setCity(event.target.value)}
               placeholder="City"
-              className="rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+              className="rounded-2xl border border-slate-200 bg-[#f7f9fc] px-4 py-3 text-sm text-[#0d1b2a] outline-none transition focus:border-[#00c897] focus:ring-4 focus:ring-[#00c897]/15"
             />
+
             <select
               value={availability}
-              onChange={(event) => {
-                setAvailability(event.target.value);
-                setPage(1);
-              }}
-              className="rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+              onChange={(event) => setAvailability(event.target.value)}
+              className="rounded-2xl border border-slate-200 bg-[#f7f9fc] px-4 py-3 text-sm text-[#0d1b2a] outline-none transition focus:border-[#00c897] focus:ring-4 focus:ring-[#00c897]/15"
             >
               <option value="">All availability</option>
               <option value="available">Available</option>
               <option value="unavailable">Unavailable</option>
             </select>
           </div>
+        </div>
+      </div>
 
-          <div className="flex items-center gap-2 rounded-2xl border border-gray-200 p-1 dark:border-gray-700">
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              className={cn(
-                "rounded-2xl px-3 py-2 text-sm font-medium transition",
-                viewMode === "grid"
-                  ? "bg-primary text-white"
-                  : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
-              )}
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("table")}
-              className={cn(
-                "rounded-2xl px-3 py-2 text-sm font-medium transition",
-                viewMode === "table"
-                  ? "bg-primary text-white"
-                  : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
-              )}
-            >
-              <List className="h-4 w-4" />
-            </button>
+      {toolsQuery.isPending ? (
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="h-[360px] animate-pulse rounded-[28px] bg-slate-200/80" />
+          ))}
+        </div>
+      ) : tools.length === 0 ? (
+        <div className="rounded-[28px] border border-dashed border-slate-300 bg-white px-6 py-12 text-center shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#f3fbf8] text-[#00c897]">
+            <ShieldCheck className="h-7 w-7" />
           </div>
-        </div>
-
-        <div className="mt-6">
-          {toolsQuery.isPending ? (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {Array.from({ length: 6 }, (_, index) => (
-                <div key={index} className="h-64 animate-pulse rounded-3xl bg-gray-100 dark:bg-gray-800" />
-              ))}
-            </div>
-          ) : viewMode === "grid" ? (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {tools.map((tool) => (
-                <article
-                  key={tool.id}
-                  className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950"
-                >
-                  <ToolImage
-                    src={tool.primaryImage}
-                    alt={tool.name}
-                    categoryName={tool.category.name}
-                    containerClassName="h-44 w-full"
-                  />
-                  <div className="p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{tool.name}</h2>
-                        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{tool.owner.name}</p>
-                      </div>
-                      <span
-                        className={cn(
-                          "rounded-full px-3 py-1 text-xs font-semibold",
-                          approvalStatusClasses[tool.approvalStatus] ?? approvalStatusClasses.PENDING
-                        )}
-                      >
-                        {tool.approvalStatus}
-                      </span>
-                    </div>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-primary dark:bg-blue-500/10 dark:text-blue-300">
-                        {tool.category.name}
-                      </span>
-                    </div>
-                    <p className="mt-4 text-lg font-semibold text-gray-900 dark:text-white">
-                      {currencyFormatter.format(tool.priceDaily)} / day
-                    </p>
-                    <div className="mt-5 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => approveMutation.mutate(tool.id)}
-                        className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-emerald-700"
-                      >
-                        <Check className="h-4 w-4" />
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRejectingTool(tool)}
-                        className="inline-flex items-center gap-2 rounded-2xl bg-red-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-red-700"
-                      >
-                        <X className="h-4 w-4" />
-                        Reject
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingToolId(tool.id)}
-                        className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                      >
-                        <Pencil className="h-4 w-4" />
-                        Edit
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-3xl border border-gray-200 dark:border-gray-800">
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
-                  <thead className="bg-gray-50 dark:bg-gray-950">
-                    {table.getHeaderGroups().map((headerGroup) => (
-                      <tr key={headerGroup.id}>
-                        {headerGroup.headers.map((header) => (
-                          <th
-                            key={header.id}
-                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
-                          >
-                            {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
-                          </th>
-                        ))}
-                      </tr>
-                    ))}
-                  </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                    {tools.map((row) => (
-                      <tr key={row.id} className="transition hover:bg-blue-50/60 dark:hover:bg-blue-500/10">
-                        {table.getRowModel().rows.find((item) => item.original.id === row.id)?.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="px-4 py-4 text-sm text-gray-600 dark:text-gray-300">
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="mt-5 flex items-center justify-between">
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Page {toolsQuery.data?.page ?? 1} of {toolsQuery.data?.totalPages ?? 1}
+          <h2 className="mt-5 text-2xl font-extrabold tracking-tight text-[#0d1b2a]">
+            {activeTab === "PENDING"
+              ? "No pending tools are waiting right now."
+              : activeTab === "APPROVED"
+                ? "No approved tools match this filter."
+                : "No rejected tools match this filter."}
+          </h2>
+          <p className="mt-3 text-sm leading-6 text-[#6b7a90]">
+            BorrowBox keeps this queue focused on real listing states, so approved and rejected tools never appear in the pending tab.
           </p>
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.max(current - 1, 1))}
-              disabled={page === 1 || toolsQuery.isPending}
-              className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.min(current + 1, toolsQuery.data?.totalPages ?? current))}
-              disabled={page >= (toolsQuery.data?.totalPages ?? 1) || toolsQuery.isPending}
-              className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              Next
-            </button>
-          </div>
+        </div>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {tools.map((tool) => (
+            <ToolCard
+              key={tool.id}
+              tool={tool}
+              activeTab={activeTab}
+              isAnimating={Boolean(exitingTools[tool.id])}
+              animationType={exitingTools[tool.id] ?? null}
+              onInspect={() => setDetailToolId(tool.id)}
+              onEdit={() => setEditingToolId(tool.id)}
+              onApprove={() => setApprovingTool(tool)}
+              onReject={() => setRejectingTool(tool)}
+              isBusy={approveMutation.isPending || rejectMutation.isPending}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-[#6b7a90]">
+          Page {toolsQuery.data?.page ?? 1} of {toolsQuery.data?.totalPages ?? 1}
+        </p>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => setPage((current) => Math.max(current - 1, 1))}
+            disabled={page === 1 || toolsQuery.isPending}
+            className="rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-[#0f2a47] transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            onClick={() => setPage((current) => Math.min(current + 1, toolsQuery.data?.totalPages ?? current))}
+            disabled={page >= (toolsQuery.data?.totalPages ?? 1) || toolsQuery.isPending}
+            className="rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-[#0f2a47] transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Next
+          </button>
         </div>
       </div>
 
       <ToolDetailModal toolId={detailToolId} onClose={() => setDetailToolId(null)} />
       <EditToolModal toolId={editingToolId} onClose={() => setEditingToolId(null)} />
+      <ApproveModal
+        tool={approvingTool}
+        onClose={() => setApprovingTool(null)}
+        isSubmitting={approveMutation.isPending}
+        onApprove={() => {
+          if (!approvingTool) {
+            return;
+          }
+
+          approveMutation.mutate(approvingTool);
+        }}
+      />
       <RejectModal
         tool={rejectingTool}
         onClose={() => setRejectingTool(null)}
@@ -682,7 +805,7 @@ export function ToolsPage() {
             return;
           }
 
-          rejectMutation.mutate({ toolId: rejectingTool.id, reason });
+          rejectMutation.mutate({ tool: rejectingTool, reason });
         }}
       />
     </section>
