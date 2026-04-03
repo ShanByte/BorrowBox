@@ -467,6 +467,50 @@ function buildToolSearchCacheKey(input: ToolSearchInput): string {
   return `${SEARCH_CACHE_PREFIX}${hash}`;
 }
 
+type ToolSearchInput = z.infer<typeof toolSearchSchema>;
+function toNumber(value: Prisma.Decimal | number | null | undefined): number {
+  if (value === null || value === undefined) {
+    return 0;
+  }
+
+  return Number(value);
+}
+
+function roundCurrency(value: number): number {
+  return Number(value.toFixed(2));
+}
+
+function haversineKm(
+  latitudeA: number,
+  longitudeA: number,
+  latitudeB: number,
+  longitudeB: number
+): number {
+  const earthRadiusKm = 6371;
+  const toRadians = (value: number) => (value * Math.PI) / 180;
+  const deltaLat = toRadians(latitudeB - latitudeA);
+  const deltaLng = toRadians(longitudeB - longitudeA);
+  const latA = toRadians(latitudeA);
+  const latB = toRadians(latitudeB);
+
+  const a =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(latA) * Math.cos(latB) * Math.sin(deltaLng / 2) ** 2;
+
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function buildToolSearchCacheKey(input: ToolSearchInput): string {
+  const normalized = {
+    ...input,
+    availableFrom: input.availableFrom?.toISOString() ?? null,
+    availableTo: input.availableTo?.toISOString() ?? null
+  };
+
+  const hash = createHash("sha1").update(JSON.stringify(normalized)).digest("hex");
+  return `${SEARCH_CACHE_PREFIX}${hash}`;
+}
+
 async function getCachedValue<T>(key: string): Promise<T | null> {
   try {
     const value = await redis.get(key);
@@ -486,10 +530,21 @@ async function setCachedValue(key: string, value: unknown): Promise<void> {
 
 async function invalidateToolSearchCache(): Promise<void> {
   try {
-    const keys = await redis.keys(`${SEARCH_CACHE_PREFIX}*`);
-    if (keys.length > 0) {
-      await redis.del(...keys);
-    }
+    const stream = redis.scanStream({
+      match: `${SEARCH_CACHE_PREFIX}*`,
+      count: 100
+    });
+
+    stream.on("data", (keys: string[]) => {
+      if (keys.length > 0) {
+        void redis.del(...keys);
+      }
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      stream.on("end", resolve);
+      stream.on("error", reject);
+    });
   } catch {
     // Ignore cache invalidation failures.
   }
