@@ -72,7 +72,7 @@ export function BrowseToolsPage() {
   const [draftQuery, setDraftQuery] = useState(searchParams.get("q") ?? "");
   const [draftCity, setDraftCity] = useState(searchParams.get("city") ?? "");
   const [showFilters, setShowFilters] = useState(false);
-  const [showMap, setShowMap] = useState(true);
+  const [showMap, setShowMap] = useState(false);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -428,7 +428,7 @@ export function BrowseToolsPage() {
             leadingIcon={<MapPinned className="h-4 w-4" />}
             onClick={() => setShowMap((current) => !current)}
           >
-            {showMap ? "Hide Map" : "Show Map"}
+            {showMap ? "Hide Map" : "View Map"}
           </Button>
         </div>
       </div>
