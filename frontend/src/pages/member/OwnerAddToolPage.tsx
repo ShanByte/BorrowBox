@@ -14,6 +14,7 @@ import {
   uploadToolImage,
   uploadToolVideo,
   updateOwnedTool,
+  type ToolImageSuggestion,
   type ToolMutationPayload
 } from "../../services/member.service";
 import { OwnerToolWizard } from "../../components/member/OwnerToolWizard";
@@ -69,6 +70,7 @@ export function OwnerAddToolPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<OwnerToolDraft>(buildEmptyOwnerToolDraft());
+  const [suggestedImage, setSuggestedImage] = useState<ToolImageSuggestion | null>(null);
   const uploadedImageUrls = useMemo(() => parseImageList(draft.images), [draft.images]);
   const deferredToolName = useDeferredValue(draft.name.trim());
 
@@ -93,33 +95,44 @@ export function OwnerAddToolPage() {
     [categoriesQuery.data, draft.categoryId]
   );
 
-  const suggestionQuery = useQuery({
-    queryKey: [
-      "member",
-      "tool-image-suggestion",
-      deferredToolName,
-      selectedCategoryName ?? "",
-      uploadedImageUrls.length
-    ],
-    queryFn: () => getToolImageSuggestion(deferredToolName, selectedCategoryName),
-    enabled: deferredToolName.length >= 3 && uploadedImageUrls.length === 0
-  });
+  const suggestionMutation = useMutation({
+    mutationFn: () => getToolImageSuggestion(deferredToolName, selectedCategoryName),
+    onSuccess: (result) => {
+      if (!result.suggestion) {
+        setSuggestedImage(null);
+        toast.error("BorrowBox could not find a matching image right now. Upload your own photo instead.");
+        return;
+      }
 
-  const suggestedImage =
-    suggestionQuery.data?.suggestion && uploadedImageUrls.length === 0
-      ? suggestionQuery.data.suggestion
-      : null;
+      setSuggestedImage(result.suggestion);
+      toast.success("Suggested image ready. Keep it only if it matches your listing.");
+    },
+    onError: (error: unknown) => {
+      setSuggestedImage(null);
+      toast.error(getApiErrorMessage(error, "Could not generate a suggested image right now"));
+    }
+  });
 
   useEffect(() => {
     if (toolQuery.data) {
       setDraft(buildOwnerToolDraftFromDetail(toolQuery.data));
+      setSuggestedImage(null);
+      suggestionMutation.reset();
       return;
     }
 
     if (!editToolId) {
       setDraft(buildEmptyOwnerToolDraft());
+      setSuggestedImage(null);
+      suggestionMutation.reset();
     }
   }, [editToolId, toolQuery.data]);
+
+  useEffect(() => {
+    if (uploadedImageUrls.length > 0) {
+      setSuggestedImage(null);
+    }
+  }, [uploadedImageUrls.length]);
 
   const saveMutation = useMutation({
     mutationFn: async (payload: ToolMutationPayload) => {
@@ -154,6 +167,7 @@ export function OwnerAddToolPage() {
         ...currentDraft,
         images: Array.from(new Set([...parseImageList(currentDraft.images), ...uploadedUrls])).join("\n")
       }));
+      setSuggestedImage(null);
       toast.success(uploadedUrls.length === 1 ? "Listing image uploaded" : "Listing images uploaded");
     },
     onError: (error: unknown) => {
@@ -323,8 +337,35 @@ export function OwnerAddToolPage() {
             videoUrl: ""
           }));
         }}
+        onGenerateSuggestedImage={() => {
+          if (uploadedImageUrls.length > 0) {
+            return;
+          }
+
+          if (deferredToolName.length < 3) {
+            toast.error("Add a clearer tool name before generating an image suggestion.");
+            return;
+          }
+
+          suggestionMutation.mutate();
+        }}
+        onUseSuggestedImage={() => {
+          if (!suggestedImage) {
+            return;
+          }
+
+          setDraft((currentDraft) => ({
+            ...currentDraft,
+            images: Array.from(new Set([...parseImageList(currentDraft.images), suggestedImage.imageUrl])).join("\n")
+          }));
+          setSuggestedImage(null);
+          toast.success("Suggested image added to the listing.");
+        }}
+        onDismissSuggestedImage={() => {
+          setSuggestedImage(null);
+        }}
         suggestedImage={suggestedImage}
-        suggestionLoading={suggestionQuery.isFetching}
+        suggestionLoading={suggestionMutation.isPending}
         categories={categoriesQuery.data ?? []}
         submitting={saveMutation.isPending}
         uploadingImages={imageUploadMutation.isPending}

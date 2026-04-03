@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { mkdirSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
 import path from "path";
 import type { Request, RequestHandler } from "express";
 import multer from "multer";
@@ -34,6 +34,20 @@ function sanitizeFileBaseName(originalName: string) {
     baseName: safeBaseName || "image",
     extension: extension || ".jpg"
   };
+}
+
+function getSafeVideoExtension(originalName: string, mimeType: string) {
+  const normalizedExtension = path.extname(originalName).toLowerCase();
+
+  if (normalizedExtension === ".mov") {
+    return ".mov";
+  }
+
+  if (normalizedExtension === ".mp4") {
+    return ".mp4";
+  }
+
+  return mimeType === "video/quicktime" ? ".mov" : ".mp4";
 }
 
 function createLocalImageUploader(scope: LocalUploadScope) {
@@ -151,4 +165,32 @@ export function buildUploadedFileUrl(req: Request, absoluteFilePath: string): st
   }
 
   return `${protocol}://${host}/uploads/${relativePath}`;
+}
+
+export function persistBufferedUpload(
+  req: Request,
+  scope: MemoryUploadScope,
+  file: Express.Multer.File
+) {
+  const userId = req.user?.id ?? "anonymous";
+  const destinationPath = path.join(uploadsRootPath, scope, userId);
+  mkdirSync(destinationPath, { recursive: true });
+
+  const { baseName, extension } = sanitizeFileBaseName(file.originalname);
+  const safeExtension =
+    scope === "tool-videos"
+      ? getSafeVideoExtension(file.originalname, file.mimetype)
+      : extension;
+  const uniqueSuffix = `${Date.now()}-${crypto.randomUUID()}`;
+  const fileName = `${baseName}-${uniqueSuffix}${safeExtension}`;
+  const absoluteFilePath = path.join(destinationPath, fileName);
+
+  writeFileSync(absoluteFilePath, file.buffer);
+
+  return {
+    url: buildUploadedFileUrl(req, absoluteFilePath),
+    fileName,
+    mimeType: file.mimetype,
+    size: file.size
+  };
 }

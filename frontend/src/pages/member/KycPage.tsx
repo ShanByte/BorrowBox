@@ -24,6 +24,7 @@ export function KycPage() {
   const [frontPreviewUrl, setFrontPreviewUrl] = useState<string | null>(null);
   const [backPreviewUrl, setBackPreviewUrl] = useState<string | null>(null);
   const [selfiePreviewUrl, setSelfiePreviewUrl] = useState<string | null>(null);
+  const [showNewSubmissionForm, setShowNewSubmissionForm] = useState(false);
 
   const kycQuery = useQuery({
     queryKey: ["member", "kyc", "page"],
@@ -80,7 +81,8 @@ export function KycPage() {
         docNumber: docNumber.trim(),
         frontUrl: frontUpload.url,
         backUrl: backUpload?.url,
-        selfieUrl: selfieUpload?.url
+        selfieUrl: selfieUpload?.url,
+        resubmit: kycQuery.data?.latestStatus === "APPROVED" && showNewSubmissionForm
       });
     },
     onSuccess: async () => {
@@ -89,6 +91,7 @@ export function KycPage() {
       setFrontFile(null);
       setBackFile(null);
       setSelfieFile(null);
+      setShowNewSubmissionForm(false);
       await queryClient.invalidateQueries({ queryKey: ["member", "kyc"] });
     },
     onError: (error: unknown) => {
@@ -102,7 +105,13 @@ export function KycPage() {
     !submitMutation.isPending &&
     docNumber.trim().length > 0 &&
     Boolean(frontFile) &&
-    kycQuery.data?.canSubmit !== false;
+    (
+      kycQuery.data?.latestStatus === "APPROVED"
+        ? showNewSubmissionForm
+        : kycQuery.data?.canSubmit !== false
+    );
+  const isApproved = kycQuery.data?.latestStatus === "APPROVED";
+  const shouldShowSubmissionForm = !isApproved || showNewSubmissionForm;
 
   function renderFileInput(
     label: string,
@@ -229,70 +238,103 @@ export function KycPage() {
           )}
         </WorkspacePanel>
 
-        <WorkspacePanel
-          kicker="New submission"
-          title="Submit your KYC"
-          description="Upload document images directly here. BorrowBox stores the uploaded image links for the admin review flow you already have in the backend and admin console."
-        >
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="block">
-              <span className="text-sm font-semibold text-ink">Document type</span>
-              <select
-                value={docType}
-                onChange={(event) => setDocType(event.target.value as (typeof documentTypes)[number]["value"])}
-                className="input-shell mt-2 bg-white text-sm text-ink outline-none"
-              >
-                {documentTypes.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="block">
-              <span className="text-sm font-semibold text-ink">Document number</span>
-              <div className="input-shell mt-2">
-                <input
-                  value={docNumber}
-                  onChange={(event) => setDocNumber(event.target.value)}
-                  className="w-full bg-transparent text-sm text-ink outline-none"
-                />
-              </div>
-            </label>
-
-            <div className="md:col-span-2">
-              {renderFileInput("Front image", frontFile, frontPreviewUrl, setFrontFile, true)}
-            </div>
-
-            {renderFileInput("Back image", backFile, backPreviewUrl, setBackFile)}
-            {renderFileInput("Selfie image", selfieFile, selfiePreviewUrl, setSelfieFile)}
-          </div>
-
-          <div className="mt-4 rounded-card border border-slate-200 bg-slate-50 p-4">
-            <div className="flex items-start gap-3">
-              <div className="rounded-2xl bg-white p-3 text-slate-500 ring-1 ring-inset ring-slate-200">
-                <FileImage className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-ink">What gets saved</p>
-                <p className="mt-1 text-sm leading-6 text-muted">
-                  BorrowBox uploads the selected images first, then stores those secure image links in the backend KYC record so admins can review them from the existing admin console.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={!canSubmit}
-            onClick={() => submitMutation.mutate()}
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
+        {shouldShowSubmissionForm ? (
+          <WorkspacePanel
+            kicker={isApproved ? "Create New KYC" : "New submission"}
+            title="Submit your KYC"
+            description="Upload document images directly here. BorrowBox stores the uploaded image links for the admin review flow you already have in the backend and admin console."
           >
-            {submitMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Submit KYC
-          </button>
-        </WorkspacePanel>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block">
+                <span className="text-sm font-semibold text-ink">Document type</span>
+                <select
+                  value={docType}
+                  onChange={(event) => setDocType(event.target.value as (typeof documentTypes)[number]["value"])}
+                  className="input-shell mt-2 bg-white text-sm text-ink outline-none"
+                >
+                  {documentTypes.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-sm font-semibold text-ink">Document number</span>
+                <div className="input-shell mt-2">
+                  <input
+                    value={docNumber}
+                    onChange={(event) => setDocNumber(event.target.value)}
+                    className="w-full bg-transparent text-sm text-ink outline-none"
+                  />
+                </div>
+              </label>
+
+              <div className="md:col-span-2">
+                {renderFileInput("Front image", frontFile, frontPreviewUrl, setFrontFile, true)}
+              </div>
+
+              {renderFileInput("Back image", backFile, backPreviewUrl, setBackFile)}
+              {renderFileInput("Selfie image", selfieFile, selfiePreviewUrl, setSelfieFile)}
+            </div>
+
+            <div className="mt-4 rounded-card border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-start gap-3">
+                <div className="rounded-2xl bg-white p-3 text-slate-500 ring-1 ring-inset ring-slate-200">
+                  <FileImage className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-ink">What gets saved</p>
+                  <p className="mt-1 text-sm leading-6 text-muted">
+                    BorrowBox uploads the selected images first, then stores those secure image links in the backend KYC record so admins can review them from the existing admin console.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={!canSubmit}
+                onClick={() => submitMutation.mutate()}
+                className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isApproved ? "Submit new KYC" : "Submit KYC"}
+              </button>
+              {isApproved ? (
+                <button
+                  type="button"
+                  onClick={() => setShowNewSubmissionForm(false)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-primary transition-all hover:border-primary"
+                >
+                  Cancel
+                </button>
+              ) : null}
+            </div>
+          </WorkspacePanel>
+        ) : (
+          <WorkspacePanel
+            kicker="Approved"
+            title="KYC already approved"
+            description="Your latest verification is approved, so the submit form is hidden until you explicitly start a new KYC submission."
+          >
+            <div className="rounded-card border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900">
+              Your current KYC is approved. Create a new submission only if you need to replace the
+              document on file.
+            </div>
+            {kycQuery.data?.canCreateNewSubmission ? (
+              <button
+                type="button"
+                onClick={() => setShowNewSubmissionForm(true)}
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-accent-700"
+              >
+                Create New KYC
+              </button>
+            ) : null}
+          </WorkspacePanel>
+        )}
       </div>
     </div>
   );

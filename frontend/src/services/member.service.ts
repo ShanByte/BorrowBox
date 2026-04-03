@@ -565,6 +565,7 @@ export interface MemberKycResponse {
   requiredForRenting: boolean;
   latestStatus: string;
   canSubmit: boolean;
+  canCreateNewSubmission: boolean;
   latestDocument: {
     id: string;
     docType: string;
@@ -724,6 +725,7 @@ export interface SubmitKycPayload {
   frontUrl: string;
   backUrl?: string;
   selfieUrl?: string;
+  resubmit?: boolean;
 }
 
 export interface UploadedMemberImage {

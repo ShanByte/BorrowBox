@@ -109,6 +109,28 @@ export interface RenterSubscriptionSummary {
     currency: string;
     renterFeePercentWaived: number;
   };
+  plans: {
+    monthly: {
+      key: "monthly";
+      name: string;
+      billingLabel: string;
+      price: number;
+      currency: string;
+      durationDays: number;
+      projectedSavings: number;
+      breakEvenBookings: number | null;
+    };
+    annual: {
+      key: "annual";
+      name: string;
+      billingLabel: string;
+      price: number;
+      currency: string;
+      durationDays: number;
+      projectedSavings: number;
+      breakEvenBookings: number | null;
+    };
+  };
   currentSubscription: {
     id: string;
     planName: string;
@@ -123,7 +145,9 @@ export interface RenterSubscriptionSummary {
     lifetimeBookings: number;
     platformFeesPaid: number;
     projectedAnnualSavings: number;
+    projectedMonthlySavings: number;
     breakEvenBookings: number | null;
+    monthlyBreakEvenBookings: number | null;
   };
 }
 
@@ -182,7 +206,9 @@ export interface PaymentInitiationResponse extends RazorpayCheckoutIntent {}
 
 export interface SubscriptionPaymentInitiationResponse
   extends Omit<RazorpayCheckoutIntent, "alreadyPaid"> {
+  planKey: "monthly" | "annual";
   planName: string;
+  price: number;
   durationDays: number;
 }
 
@@ -274,11 +300,15 @@ export async function initiateRenterPayment(orderId: string, renterId: string) {
   return data;
 }
 
-export async function initiateRenterSubscriptionPayment(renterId: string) {
+export async function initiateRenterSubscriptionPayment(
+  renterId: string,
+  planKey: "monthly" | "annual"
+) {
   const { data } = await api.post<SubscriptionPaymentInitiationResponse>(
     "/api/payments/subscription/initiate",
     {
-      renterId
+      renterId,
+      planKey
     }
   );
   return data;

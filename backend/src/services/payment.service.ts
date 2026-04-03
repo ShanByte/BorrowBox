@@ -13,7 +13,12 @@ import { createAdminNotifications, createUserNotifications } from "../utils/noti
 import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis";
 import { ServiceError } from "../utils/service-error";
-import { addBorrowBoxPlusDuration, BORROWBOX_PLUS_PLAN } from "../utils/subscription-plan";
+import {
+  addBorrowBoxPlusDuration,
+  DEFAULT_BORROWBOX_PLUS_PLAN_KEY,
+  getBorrowBoxPlusPlan,
+  type BorrowBoxPlusPlanKey
+} from "../utils/subscription-plan";
 
 const INR_CURRENCY = "INR";
 const IDP_LOCK_TTL_SECONDS = 5 * 60;
@@ -21,7 +26,7 @@ const REFUND_CATEGORY_GENERIC = "GENERIC_REFUND";
 const REFUND_CATEGORY_DEPOSIT_RELEASE = "SECURITY_DEPOSIT_RELEASE";
 const PAYMENT_CONTEXT_ADVANCE = "ORDER_ADVANCE";
 const PAYMENT_CONTEXT_DEPOSIT_DEDUCTION = "SECURITY_DEPOSIT_DEDUCTION";
-const PAYMENT_CONTEXT_SUBSCRIPTION = "BORROWBOX_PLUS_ANNUAL";
+const PAYMENT_CONTEXT_SUBSCRIPTION = "BORROWBOX_PLUS";
 
 type Actor = {
   id: string;
@@ -51,6 +56,7 @@ type RazorpayPaymentEntity = {
 };
 type SubscriptionPaymentResult = {
   id: string;
+  planKey: BorrowBoxPlusPlanKey;
   planName: string;
   price: number;
   currency: string;
@@ -74,6 +80,7 @@ const initiatePaymentSchema = z.object({
 
 const initiateSubscriptionPaymentSchema = z.object({
   renterId: z.string().uuid(),
+  planKey: z.enum(["monthly", "annual"]).default(DEFAULT_BORROWBOX_PLUS_PLAN_KEY),
   idempotencyKey: z.string().trim().min(6).max(120).optional()
 });
 
@@ -241,6 +248,17 @@ function getGatewayMetadata(value: Prisma.JsonValue | null | undefined): Gateway
   }
 
   return {} as GatewayMetadata;
+}
+
+function parseSubscriptionPlanKey(value: unknown): BorrowBoxPlusPlanKey {
+  return value === "monthly" || value === "annual"
+    ? value
+    : DEFAULT_BORROWBOX_PLUS_PLAN_KEY;
+}
+
+function getSubscriptionPlanFromMetadata(value: Prisma.JsonValue | null | undefined) {
+  const metadata = getGatewayMetadata(value);
+  return getBorrowBoxPlusPlan(parseSubscriptionPlanKey(metadata.planKey));
 }
 
 function mergeGatewayMetadata(
@@ -484,6 +502,7 @@ async function activateBorrowBoxPlusSubscription(
     userId: string;
     amount: Prisma.Decimal | number;
     currency: string;
+    gatewayResponse: Prisma.JsonValue | null;
   },
   {
     actorId,
@@ -497,6 +516,7 @@ async function activateBorrowBoxPlusSubscription(
     userAgent?: string;
   }
 ): Promise<SubscriptionPaymentResult> {
+  const plan = getSubscriptionPlanFromMetadata(payment.gatewayResponse);
   const existingSubscription = await tx.subscription.findUnique({
     where: {
       userId: payment.userId
@@ -507,7 +527,7 @@ async function activateBorrowBoxPlusSubscription(
     existingSubscription?.status === SubscriptionStatus.ACTIVE &&
     existingSubscription.expiresAt.getTime() >= now.getTime();
   const baseDate = isActiveExtension ? existingSubscription!.expiresAt : now;
-  const nextExpiresAt = addBorrowBoxPlusDuration(baseDate);
+  const nextExpiresAt = addBorrowBoxPlusDuration(baseDate, plan.key);
   const startsAt = isActiveExtension && existingSubscription ? existingSubscription.startsAt : now;
   const action = isActiveExtension ? "extended" : "activated";
 
@@ -517,7 +537,7 @@ async function activateBorrowBoxPlusSubscription(
           userId: payment.userId
         },
         data: {
-          planName: BORROWBOX_PLUS_PLAN.name,
+          planName: plan.name,
           price: toNumber(payment.amount),
           currency: payment.currency,
           startsAt,
@@ -530,7 +550,7 @@ async function activateBorrowBoxPlusSubscription(
     : await tx.subscription.create({
         data: {
           userId: payment.userId,
-          planName: BORROWBOX_PLUS_PLAN.name,
+          planName: plan.name,
           price: toNumber(payment.amount),
           currency: payment.currency,
           startsAt,
@@ -565,6 +585,7 @@ async function activateBorrowBoxPlusSubscription(
 
   return {
     id: nextSubscription.id,
+    planKey: plan.key,
     planName: nextSubscription.planName,
     price: toNumber(nextSubscription.price),
     currency: nextSubscription.currency,
@@ -1131,23 +1152,27 @@ export async function initiateSubscriptionPayment(
   if (input.renterId !== actor.id) {
     throw new ServiceError(403, "Forbidden");
   }
+  const selectedPlan = getBorrowBoxPlusPlan(input.planKey);
 
   const derivedIdempotencyKey =
-    input.idempotencyKey ?? `subscription:${actor.id}:borrowbox-plus:annual`;
+    input.idempotencyKey ?? `subscription:${actor.id}:borrowbox-plus:${selectedPlan.key}`;
   const idempotencyLockKey = `payment:initiate:${derivedIdempotencyKey}`;
   const lockAcquired = await reserveIdempotencyLock(idempotencyLockKey);
 
   if (!lockAcquired) {
     const pendingPayment = await getPendingSubscriptionPaymentForUser(actor.id);
     if (pendingPayment?.razorpayOrderId) {
+      const pendingPlan = getSubscriptionPlanFromMetadata(pendingPayment.gatewayResponse);
       return {
         paymentId: pendingPayment.id,
         razorpayOrderId: pendingPayment.razorpayOrderId,
         keyId: requireEnv("RAZORPAY_KEY_ID"),
         amountPaise: toPaise(toNumber(pendingPayment.amount)),
         currency: pendingPayment.currency,
-        planName: BORROWBOX_PLUS_PLAN.name,
-        durationDays: BORROWBOX_PLUS_PLAN.durationDays
+        planKey: pendingPlan.key,
+        planName: pendingPlan.name,
+        price: toNumber(pendingPayment.amount),
+        durationDays: pendingPlan.durationDays
       };
     }
 
@@ -1157,49 +1182,69 @@ export async function initiateSubscriptionPayment(
   try {
     const existingPendingPayment = await getPendingSubscriptionPaymentForUser(actor.id);
     if (existingPendingPayment?.razorpayOrderId) {
+      const pendingPlan = getSubscriptionPlanFromMetadata(existingPendingPayment.gatewayResponse);
       return {
         paymentId: existingPendingPayment.id,
         razorpayOrderId: existingPendingPayment.razorpayOrderId,
         keyId: requireEnv("RAZORPAY_KEY_ID"),
         amountPaise: toPaise(toNumber(existingPendingPayment.amount)),
         currency: existingPendingPayment.currency,
-        planName: BORROWBOX_PLUS_PLAN.name,
-        durationDays: BORROWBOX_PLUS_PLAN.durationDays
+        planKey: pendingPlan.key,
+        planName: pendingPlan.name,
+        price: toNumber(existingPendingPayment.amount),
+        durationDays: pendingPlan.durationDays
       };
     }
 
-    const amountRupees = BORROWBOX_PLUS_PLAN.annualPrice;
+    const amountRupees = selectedPlan.price;
     const amountPaise = toPaise(amountRupees);
-    const razorpayOrder = (await getRazorpayClient().orders.create({
-      amount: amountPaise,
-      currency: BORROWBOX_PLUS_PLAN.currency,
-      receipt: `sub_${actor.id.slice(0, 8)}_${Date.now().toString().slice(-8)}`,
-      notes: {
-        renterId: actor.id,
-        planName: BORROWBOX_PLUS_PLAN.name,
-        durationDays: String(BORROWBOX_PLUS_PLAN.durationDays),
-        idempotencyKey: derivedIdempotencyKey
-      }
-    })) as {
+    let razorpayOrder: {
       id: string;
       amount: number;
       currency: string;
       status?: string;
       created_at?: number;
     };
+    try {
+      razorpayOrder = (await getRazorpayClient().orders.create({
+        amount: amountPaise,
+        currency: selectedPlan.currency,
+        receipt: `sub_${actor.id.slice(0, 8)}_${Date.now().toString().slice(-8)}`,
+        notes: {
+          renterId: actor.id,
+          planKey: selectedPlan.key,
+          planName: selectedPlan.name,
+          durationDays: String(selectedPlan.durationDays),
+          idempotencyKey: derivedIdempotencyKey
+        }
+      })) as {
+        id: string;
+        amount: number;
+        currency: string;
+        status?: string;
+        created_at?: number;
+      };
+    } catch (error) {
+      if (error instanceof ServiceError && error.statusCode < 500) {
+        throw error;
+      }
+
+      throw new ServiceError(503, "BorrowBox Plus checkout is temporarily unavailable. Please try again shortly.");
+    }
 
     const payment = await prisma.payment.create({
       data: {
         userId: actor.id,
         type: PaymentType.SUBSCRIPTION,
         amount: amountRupees,
-        currency: BORROWBOX_PLUS_PLAN.currency,
+        currency: selectedPlan.currency,
         razorpayOrderId: razorpayOrder.id,
         status: PaymentStatus.PENDING,
         gatewayResponse: {
           context: PAYMENT_CONTEXT_SUBSCRIPTION,
-          planName: BORROWBOX_PLUS_PLAN.name,
-          durationDays: BORROWBOX_PLUS_PLAN.durationDays,
+          planKey: selectedPlan.key,
+          planName: selectedPlan.name,
+          durationDays: selectedPlan.durationDays,
           idempotencyKey: derivedIdempotencyKey,
           snapshot: {
             id: razorpayOrder.id,
@@ -1223,7 +1268,8 @@ export async function initiateSubscriptionPayment(
         type: payment.type,
         amount: amountRupees,
         razorpayOrderId: razorpayOrder.id,
-        planName: BORROWBOX_PLUS_PLAN.name
+        planKey: selectedPlan.key,
+        planName: selectedPlan.name
       },
       ipAddress,
       userAgent
@@ -1234,9 +1280,11 @@ export async function initiateSubscriptionPayment(
       razorpayOrderId: razorpayOrder.id,
       keyId: requireEnv("RAZORPAY_KEY_ID"),
       amountPaise,
-      currency: BORROWBOX_PLUS_PLAN.currency,
-      planName: BORROWBOX_PLUS_PLAN.name,
-      durationDays: BORROWBOX_PLUS_PLAN.durationDays
+      currency: selectedPlan.currency,
+      planKey: selectedPlan.key,
+      planName: selectedPlan.name,
+      price: selectedPlan.price,
+      durationDays: selectedPlan.durationDays
     };
   } finally {
     await releaseIdempotencyLock(idempotencyLockKey);

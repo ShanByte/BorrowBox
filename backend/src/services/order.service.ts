@@ -97,7 +97,7 @@ type PreparedOrderQuote = {
 const orderPayloadBaseSchema = z.object({
   toolId: z.string().uuid(),
   quantity: z.coerce.number().int().positive().max(20).default(1),
-  deliveryAddress: z.string().trim().min(5).max(300),
+  deliveryAddress: z.string().trim().min(3).max(300),
   deliveryCity: z.string().trim().min(2).max(100),
   deliveryPincode: z.string().trim().min(4).max(12).transform((value) => normalizePincode(value)),
   deliveryNotes: z.string().trim().max(300).optional(),

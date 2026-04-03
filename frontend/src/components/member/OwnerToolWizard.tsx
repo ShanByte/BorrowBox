@@ -62,29 +62,20 @@ function parseImages(value: string) {
 }
 
 function getDraftMedia(
-  draft: OwnerToolDraft,
-  suggestedImage: ToolImageSuggestion | null | undefined
+  draft: OwnerToolDraft
 ) {
   const uploadedImages = parseImages(draft.images);
-  const effectiveImages =
-    uploadedImages.length > 0
-      ? uploadedImages
-      : suggestedImage
-        ? [suggestedImage.imageUrl]
-        : [];
 
   return {
     uploadedImages,
-    effectiveImages,
-    usingSuggestedImage: uploadedImages.length === 0 && Boolean(suggestedImage)
+    effectiveImages: uploadedImages
   };
 }
 
 function getDraftValidation(
-  draft: OwnerToolDraft,
-  suggestedImage: ToolImageSuggestion | null | undefined
+  draft: OwnerToolDraft
 ) {
-  const media = getDraftMedia(draft, suggestedImage);
+  const media = getDraftMedia(draft);
   const enabledModeCount = [
     draft.dayPricingEnabled,
     draft.hourlyPricingEnabled,
@@ -117,10 +108,9 @@ function getDraftValidation(
 }
 
 function buildPayload(
-  draft: OwnerToolDraft,
-  suggestedImage: ToolImageSuggestion | null | undefined
+  draft: OwnerToolDraft
 ): ToolMutationPayload {
-  const { effectiveImages } = getDraftMedia(draft, suggestedImage);
+  const { effectiveImages } = getDraftMedia(draft);
   const enabledRates = [
     draft.dayPricingEnabled && draft.dayRate ? Number(draft.dayRate) : null,
     draft.hourlyPricingEnabled && draft.hourlyRate ? Number(draft.hourlyRate) : null,
@@ -205,6 +195,9 @@ export function OwnerToolWizard({
   onUploadVideo,
   onRemoveImage,
   onRemoveVideo,
+  onGenerateSuggestedImage,
+  onUseSuggestedImage,
+  onDismissSuggestedImage,
   suggestedImage,
   suggestionLoading,
   categories,
@@ -223,6 +216,9 @@ export function OwnerToolWizard({
   onUploadVideo: (file: File | null) => void;
   onRemoveImage: (index: number) => void;
   onRemoveVideo: () => void;
+  onGenerateSuggestedImage: () => void;
+  onUseSuggestedImage: () => void;
+  onDismissSuggestedImage: () => void;
   suggestedImage?: ToolImageSuggestion | null;
   suggestionLoading?: boolean;
   categories: ToolCategoryOption[];
@@ -238,7 +234,7 @@ export function OwnerToolWizard({
   rejectionReason?: string | null;
 }) {
   const [step, setStep] = useState(0);
-  const validation = useMemo(() => getDraftValidation(draft, suggestedImage), [draft, suggestedImage]);
+  const validation = useMemo(() => getDraftValidation(draft), [draft]);
   const summaryRate = getDraftPrimaryRate(draft);
 
   const goNext = () => setStep((current) => Math.min(current + 1, stepDefinitions.length - 1));
@@ -741,8 +737,8 @@ export function OwnerToolWizard({
                         We found this image for your listing. You can keep it or upload your own.
                       </p>
                       <p className="mt-2 text-sm leading-6 text-muted">
-                        BorrowBox will use this image automatically if you submit without uploading
-                        another listing photo.
+                        Keep it to add it to this listing, or dismiss it and upload your own photos
+                        instead.
                       </p>
                       {suggestedImage.description ? (
                         <p className="mt-3 text-sm italic text-muted">
@@ -754,9 +750,20 @@ export function OwnerToolWizard({
                       </p>
 
                       <div className="mt-4 flex flex-wrap gap-3">
-                        <span className="inline-flex items-center rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white">
-                          Keeping this image
-                        </span>
+                        <button
+                          type="button"
+                          onClick={onUseSuggestedImage}
+                          className="inline-flex items-center rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-700"
+                        >
+                          Keep this image
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onDismissSuggestedImage}
+                          className="inline-flex items-center rounded-xl border border-[#8ad9c4] px-4 py-2.5 text-sm font-semibold text-primary transition hover:border-accent hover:text-accent"
+                        >
+                          Dismiss
+                        </button>
                         <a
                           href={suggestedImage.photoPageUrl}
                           target="_blank"
@@ -776,25 +783,38 @@ export function OwnerToolWizard({
                   <div>
                     <p className="text-sm font-semibold text-ink">Upload listing photos</p>
                     <p className="mt-1 text-sm leading-6 text-muted">
-                      Add clear listing images. If you skip this step, BorrowBox will use the
-                      suggested image when one is available.
+                      Add clear listing images. You can also generate one suggestion first, then
+                      decide whether to keep it.
                     </p>
                   </div>
-                  <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-700">
-                    <ImagePlus className="h-4 w-4" />
-                    {uploadingImages ? "Uploading..." : "Upload images"}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      multiple
-                      disabled={uploadingImages}
-                      onChange={(event) => {
-                        onUploadImages(event.target.files);
-                        event.currentTarget.value = "";
-                      }}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {validation.uploadedImages.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={onGenerateSuggestedImage}
+                        disabled={suggestionLoading}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-accent px-4 py-3 text-sm font-semibold text-accent transition hover:bg-accent hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <ImagePlus className="h-4 w-4" />
+                        {suggestionLoading ? "Generating..." : suggestedImage ? "Generate another image" : "Generate image"}
+                      </button>
+                    ) : null}
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-700">
+                      <ImagePlus className="h-4 w-4" />
+                      {uploadingImages ? "Uploading..." : "Upload images"}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        multiple
+                        disabled={uploadingImages}
+                        onChange={(event) => {
+                          onUploadImages(event.target.files);
+                          event.currentTarget.value = "";
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 {validation.uploadedImages.length > 0 ? (
@@ -824,14 +844,10 @@ export function OwnerToolWizard({
                       </div>
                     ))}
                   </div>
-                ) : suggestedImage ? (
-                  <div className="mt-4 rounded-3xl border border-dashed border-[#8ad9c4] bg-[#f4fcf9] p-5 text-sm text-muted">
-                    No custom listing image uploaded yet. BorrowBox will keep the suggested image
-                    above unless you replace it.
-                  </div>
                 ) : (
                   <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-muted">
-                    No listing images uploaded yet. Add at least one clear photo before submitting.
+                    No listing images uploaded yet. Upload at least one clear photo, or generate a
+                    suggestion and keep it before submitting.
                   </div>
                 )}
               </div>
@@ -954,7 +970,7 @@ export function OwnerToolWizard({
               <button
                 type="button"
                 disabled={isSubmitDisabled}
-                onClick={() => onSubmit(buildPayload(draft, suggestedImage))}
+                onClick={() => onSubmit(buildPayload(draft))}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {mode === "create" ? "Submit listing" : "Save listing"}
@@ -1024,7 +1040,7 @@ export function OwnerToolWizard({
                 {validation.effectiveImages.length} image{validation.effectiveImages.length === 1 ? "" : "s"} ready
               </p>
               <p className="mt-1 text-sm text-muted">
-                {validation.usingSuggestedImage ? "Using suggested marketplace image" : "Minimum required: 1"}
+                Minimum required: 1
               </p>
             </div>
 

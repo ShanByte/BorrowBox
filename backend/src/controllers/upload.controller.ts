@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 
 import { handleControllerError, ServiceError } from "../utils/service-error";
 import { uploadFileToSupabase, type SupabaseUploadScope } from "../utils/supabase-storage";
-import { buildUploadedFileUrl } from "../utils/uploads";
+import { buildUploadedFileUrl, persistBufferedUpload } from "../utils/uploads";
 
 function ensureFile(req: Request, fileTypeLabel: string) {
   if (!req.file) {
@@ -33,7 +33,7 @@ function serializeLocalUpload(req: Request, fileTypeLabel: string) {
   };
 }
 
-async function serializeSupabaseUpload(
+async function serializeResilientToolUpload(
   req: Request,
   fileTypeLabel: string,
   scope: SupabaseUploadScope
@@ -41,7 +41,12 @@ async function serializeSupabaseUpload(
   const file = ensureFile(req, fileTypeLabel);
   const userId = ensureAuthenticatedUserId(req);
 
-  return uploadFileToSupabase(scope, userId, file);
+  try {
+    return await uploadFileToSupabase(scope, userId, file);
+  } catch {
+    const localScope = scope === "tool-video" ? "tool-videos" : "tool-images";
+    return persistBufferedUpload(req, localScope, file);
+  }
 }
 
 export async function uploadKycImageHandler(req: Request, res: Response): Promise<void> {
@@ -54,7 +59,7 @@ export async function uploadKycImageHandler(req: Request, res: Response): Promis
 
 export async function uploadToolImageHandler(req: Request, res: Response): Promise<void> {
   try {
-    const payload = await serializeSupabaseUpload(req, "image", "tool-image");
+    const payload = await serializeResilientToolUpload(req, "image", "tool-image");
     res.status(201).json(payload);
   } catch (error) {
     handleControllerError(res, error);
@@ -63,7 +68,7 @@ export async function uploadToolImageHandler(req: Request, res: Response): Promi
 
 export async function uploadToolVideoHandler(req: Request, res: Response): Promise<void> {
   try {
-    const payload = await serializeSupabaseUpload(req, "video", "tool-video");
+    const payload = await serializeResilientToolUpload(req, "video", "tool-video");
     res.status(201).json(payload);
   } catch (error) {
     handleControllerError(res, error);

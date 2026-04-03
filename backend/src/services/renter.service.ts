@@ -5,7 +5,7 @@ import { estimateCoordinatesFromAddress, normalizePincode } from "../utils/locat
 import { getEffectivePlatformSettings } from "../utils/platform-settings";
 import { prisma } from "../utils/prisma";
 import { ServiceError } from "../utils/service-error";
-import { BORROWBOX_PLUS_PLAN } from "../utils/subscription-plan";
+import { BORROWBOX_PLUS_PLAN, BORROWBOX_PLUS_PLANS } from "../utils/subscription-plan";
 
 type Actor = {
   id: string;
@@ -21,7 +21,7 @@ const updateRenterProfileSchema = z.object({
 
 const savedAddressSchemaBase = z.object({
   label: z.string().trim().min(1).max(60),
-  addressText: z.string().trim().min(5).max(300),
+  addressText: z.string().trim().min(3).max(300),
   city: z.string().trim().min(2).max(100).optional(),
   pincode: z.string().trim().min(4).max(12).transform((value) => normalizePincode(value)).optional(),
   latitude: z.coerce.number().min(-90).max(90).optional(),
@@ -573,13 +573,39 @@ export async function getRenterSubscriptionSummary(actor: Actor) {
     ? Math.ceil(BORROWBOX_PLUS_PLAN.annualPrice / averageFeePerBooking)
     : null;
   const projectedAnnualSavings = roundCurrency(Math.max(totalPlatformFeesPaid, settings.platformFeeRenter * 400));
+  const projectedMonthlySavings = roundCurrency(projectedAnnualSavings / 12);
+  const monthlyBreakEvenBookings = averageFeePerBooking > 0
+    ? Math.ceil(BORROWBOX_PLUS_PLANS.monthly.price / averageFeePerBooking)
+    : null;
 
   return {
     plan: {
-      name: BORROWBOX_PLUS_PLAN.name,
+      name: BORROWBOX_PLUS_PLANS.annual.familyName,
       annualPrice: BORROWBOX_PLUS_PLAN.annualPrice,
       currency: BORROWBOX_PLUS_PLAN.currency,
       renterFeePercentWaived: settings.platformFeeRenter
+    },
+    plans: {
+      monthly: {
+        key: BORROWBOX_PLUS_PLANS.monthly.key,
+        name: BORROWBOX_PLUS_PLANS.monthly.name,
+        billingLabel: BORROWBOX_PLUS_PLANS.monthly.billingLabel,
+        price: BORROWBOX_PLUS_PLANS.monthly.price,
+        currency: BORROWBOX_PLUS_PLANS.monthly.currency,
+        durationDays: BORROWBOX_PLUS_PLANS.monthly.durationDays,
+        projectedSavings: projectedMonthlySavings,
+        breakEvenBookings: monthlyBreakEvenBookings
+      },
+      annual: {
+        key: BORROWBOX_PLUS_PLANS.annual.key,
+        name: BORROWBOX_PLUS_PLANS.annual.name,
+        billingLabel: BORROWBOX_PLUS_PLANS.annual.billingLabel,
+        price: BORROWBOX_PLUS_PLANS.annual.price,
+        currency: BORROWBOX_PLUS_PLANS.annual.currency,
+        durationDays: BORROWBOX_PLUS_PLANS.annual.durationDays,
+        projectedSavings: projectedAnnualSavings,
+        breakEvenBookings
+      }
     },
     currentSubscription: currentSubscription
       ? {
@@ -597,7 +623,9 @@ export async function getRenterSubscriptionSummary(actor: Actor) {
       lifetimeBookings: bookingCount,
       platformFeesPaid: totalPlatformFeesPaid,
       projectedAnnualSavings,
-      breakEvenBookings
+      projectedMonthlySavings,
+      breakEvenBookings,
+      monthlyBreakEvenBookings
     }
   };
 }

@@ -86,7 +86,8 @@ const submitKycSchema = z.object({
   docNumber: z.string().trim().min(4).max(50),
   frontUrl: z.string().url(),
   backUrl: z.string().url().optional(),
-  selfieUrl: z.string().url().optional()
+  selfieUrl: z.string().url().optional(),
+  resubmit: z.coerce.boolean().optional().default(false)
 });
 
 const toolImageSuggestionQuerySchema = z.object({
@@ -1817,6 +1818,7 @@ export async function getMyKyc(actor: Actor) {
     canSubmit:
       !latestDocument ||
       latestDocument.status === KycStatus.REJECTED,
+    canCreateNewSubmission: latestDocument?.status === KycStatus.APPROVED,
     latestDocument: latestDocument
       ? {
           id: latestDocument.id,
@@ -1875,7 +1877,7 @@ export async function submitMyKyc(
     throw new ServiceError(409, "Your previous KYC submission is still under review.");
   }
 
-  if (latestDocument?.status === KycStatus.APPROVED) {
+  if (latestDocument?.status === KycStatus.APPROVED && !input.resubmit) {
     throw new ServiceError(409, "Your KYC is already approved.");
   }
 

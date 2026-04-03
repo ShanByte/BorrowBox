@@ -227,7 +227,7 @@ export function BookToolPage() {
   }, [dayEndDate, dayStartDate, hourlyEndDatetime, hourlyStartDatetime, mode, slotEndDate, slotStartDate]);
 
   const deliveryReady =
-    deliveryAddress.trim().length >= 5 &&
+    deliveryAddress.trim().length >= 3 &&
     deliveryCity.trim().length >= 2 &&
     /^\d{6}$/.test(deliveryPincode.trim());
 
@@ -618,6 +618,11 @@ export function BookToolPage() {
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
+              {!deliveryReady ? (
+                <p className="mt-3 text-sm text-amber-700">
+                  Add a short delivery address, city, and 6-digit pincode to continue.
+                </p>
+              ) : null}
             </WorkspacePanel>
           ) : null}
 
