@@ -1,23 +1,35 @@
 import {
   ArrowLeftRight,
   BadgeCheck,
+  Bell,
   ClipboardList,
+  ChevronDown,
   LayoutDashboard,
   LogOut,
   PackagePlus,
   PlusCircle,
   Search,
+  Star,
   Truck,
   UserCog,
   Wallet
 } from "lucide-react";
-import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { formatDistanceToNow } from "date-fns";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
 import { Logo } from "../Logo";
 import { AddRoleDrawer } from "../member/AddRoleDrawer";
 import { logout } from "../../services/auth.service";
+import {
+  getMemberNotifications,
+  markAllMemberNotificationsRead,
+  markMemberNotificationRead
+} from "../../services/notificationMember.service";
+import { getRenterSubscriptionSummary } from "../../services/renter.service";
+import { getAppSocket } from "../../services/socket";
 import { useAuthStore } from "../../store/authStore";
 import {
   getAvailableWorkspaceRoles,
@@ -43,15 +55,22 @@ function navLinkClassName({ isActive }: { isActive: boolean }) {
 }
 
 export function MemberLayout() {
+  const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const activeRole = useAuthStore((state) => state.activeRole);
   const clearUser = useAuthStore((state) => state.clearUser);
   const [isAddRoleDrawerOpen, setIsAddRoleDrawerOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const workspaceRole = getMemberWorkspaceRole(user, activeRole);
   const availableRoles = getAvailableWorkspaceRoles(user);
+  const notificationsRef = useRef<HTMLDivElement | null>(null);
+  const profileRef = useRef<HTMLDivElement | null>(null);
 
   const hasAdminRole = user?.roles.includes("ADMIN") ?? false;
+  const hasRenterRole = user?.roles.includes("RENTER") ?? false;
   const homePath = workspaceRole ? getRoleHomePath(workspaceRole) : "/home";
   const profileAndSettingsPath =
     workspaceRole === "RENTER"
@@ -87,6 +106,48 @@ export function MemberLayout() {
     }
   } as const;
 
+  const notificationsQuery = useQuery({
+    queryKey: ["member", "notifications", "layout"],
+    queryFn: () =>
+      getMemberNotifications({
+        page: 1,
+        limit: 6
+      }),
+    enabled: Boolean(user)
+  });
+
+  const subscriptionQuery = useQuery({
+    queryKey: ["renter", "subscription", "layout"],
+    queryFn: getRenterSubscriptionSummary,
+    enabled: hasRenterRole
+  });
+
+  const markNotificationReadMutation = useMutation({
+    mutationFn: markMemberNotificationRead,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["member", "notifications"] });
+    }
+  });
+
+  const markAllNotificationsReadMutation = useMutation({
+    mutationFn: markAllMemberNotificationsRead,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["member", "notifications"] });
+    }
+  });
+
+  const displayName = user?.name?.trim() || "BorrowBox Member";
+  const initials = displayName
+    .split(/\s+/)
+    .map((part) => part.charAt(0))
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  const notifications = notificationsQuery.data?.items ?? [];
+  const unreadCount = notificationsQuery.data?.unreadCount ?? 0;
+  const hasActiveSubscription = Boolean(subscriptionQuery.data?.currentSubscription);
+  const memberSubscriptionPath = "/app/subscription";
+
   const navItems: NavItem[] =
     workspaceRole === "OWNER"
       ? [
@@ -121,6 +182,12 @@ export function MemberLayout() {
             visible: true
           },
           {
+            to: memberSubscriptionPath,
+            label: "Subscriptions",
+            icon: Wallet,
+            visible: true
+          },
+          {
             to: "/app/kyc",
             label: "KYC",
             icon: BadgeCheck,
@@ -146,6 +213,12 @@ export function MemberLayout() {
             label: "Earnings",
             icon: Wallet,
             visible: true
+          },
+          {
+            to: memberSubscriptionPath,
+            label: "Subscriptions",
+            icon: Wallet,
+            visible: true
           }
         ]
         : [
@@ -168,8 +241,8 @@ export function MemberLayout() {
               visible: true
             },
           {
-            to: "/subscription",
-            label: "Subscription",
+            to: memberSubscriptionPath,
+            label: "Subscriptions",
             icon: Wallet,
             visible: true
           },
@@ -201,6 +274,71 @@ export function MemberLayout() {
 
     clearUser();
     navigate("/login", { replace: true });
+  };
+
+  useEffect(() => {
+    setNotificationsOpen(false);
+    setProfileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+
+      if (notificationsRef.current && !notificationsRef.current.contains(target)) {
+        setNotificationsOpen(false);
+      }
+
+      if (profileRef.current && !profileRef.current.contains(target)) {
+        setProfileOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  useEffect(() => {
+    const socket = getAppSocket();
+    const handleNotification = () => {
+      void queryClient.invalidateQueries({ queryKey: ["member", "notifications"] });
+    };
+
+    socket.connect();
+    socket.on("notification:new", handleNotification);
+
+    return () => {
+      socket.off("notification:new", handleNotification);
+    };
+  }, [queryClient]);
+
+  const handleNotificationClick = async (notificationId: string, path: string | null) => {
+    try {
+      await markNotificationReadMutation.mutateAsync(notificationId);
+    } catch {
+      // Keep the notification UX moving even if read-state sync fails.
+    }
+
+    setNotificationsOpen(false);
+
+    if (path) {
+      navigate(path);
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (unreadCount === 0) {
+      return;
+    }
+
+    try {
+      await markAllNotificationsReadMutation.mutateAsync();
+    } catch {
+      toast.error("Notifications could not be marked as read right now.");
+    }
   };
 
   return (
@@ -324,19 +462,182 @@ export function MemberLayout() {
 
         <div className="flex-1">
           <header className="rounded-[32px] border border-[rgba(15,42,71,0.08)] bg-[linear-gradient(135deg,#ffffff_0%,#f2f8f7_100%)] px-6 py-6 shadow-card lg:px-8">
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-accent">
-              {workspaceRole ? workspaceCopy[workspaceRole].eyebrow : "Member workspace"}
-            </p>
-            <h1 className="mt-2 text-2xl font-extrabold text-ink">
-              {workspaceRole
-                ? workspaceCopy[workspaceRole].title
-                : "Owner, renter, and delivery workflows in one place"}
-            </h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
-              {workspaceRole
-                ? workspaceCopy[workspaceRole].description
-                : "This workspace changes based on your role, so owners can manage listings, renters can discover and book tools, and delivery agents can work through assigned jobs."}
-            </p>
+            <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
+              <div className="max-w-3xl">
+                <p className="text-sm font-semibold uppercase tracking-[0.24em] text-accent">
+                  {workspaceRole ? workspaceCopy[workspaceRole].eyebrow : "Member workspace"}
+                </p>
+                <h1 className="mt-2 text-2xl font-extrabold text-ink">
+                  {workspaceRole
+                    ? workspaceCopy[workspaceRole].title
+                    : "Owner, renter, and delivery workflows in one place"}
+                </h1>
+                <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
+                  {workspaceRole
+                    ? workspaceCopy[workspaceRole].description
+                    : "This workspace changes based on your role, so owners can manage listings, renters can discover and book tools, and delivery agents can work through assigned jobs."}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 xl:justify-end">
+                <Link
+                  to={memberSubscriptionPath}
+                  className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold text-white shadow-lg transition-all hover:scale-[1.03] ${
+                    hasActiveSubscription
+                      ? "bg-[linear-gradient(135deg,#00c897_0%,#0f2a47_100%)] shadow-[0_8px_22px_rgba(15,42,71,0.22)]"
+                      : "bg-[linear-gradient(135deg,#f5a623_0%,#ff6b35_100%)] shadow-[0_8px_22px_rgba(245,166,35,0.34)]"
+                  }`}
+                >
+                  <Star className="h-4 w-4" />
+                  <span>{hasActiveSubscription ? "Pro Member" : "Plus"}</span>
+                </Link>
+
+                <div className="relative" ref={notificationsRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotificationsOpen((current) => !current);
+                      setProfileOpen(false);
+                    }}
+                    className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[rgba(15,42,71,0.08)] bg-white text-muted transition hover:border-accent hover:text-accent"
+                    aria-label="Open notifications"
+                    aria-expanded={notificationsOpen}
+                  >
+                    <Bell className="h-5 w-5" />
+                    {unreadCount > 0 ? (
+                      <span className="absolute right-2 top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-white">
+                        {unreadCount}
+                      </span>
+                    ) : null}
+                  </button>
+
+                  {notificationsOpen ? (
+                    <div className="absolute right-0 z-20 mt-3 w-[360px] overflow-hidden rounded-[24px] border border-[rgba(15,42,71,0.08)] bg-white shadow-card-hover">
+                      <div className="flex items-center justify-between border-b border-[rgba(15,42,71,0.08)] px-5 py-4">
+                        <div>
+                          <p className="text-sm font-semibold text-ink">Notifications</p>
+                          <p className="text-xs text-muted">{unreadCount} unread updates</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleMarkAllNotificationsRead()}
+                          disabled={unreadCount === 0 || markAllNotificationsReadMutation.isPending}
+                          className="text-xs font-semibold uppercase tracking-[0.08em] text-accent transition hover:text-primary disabled:cursor-not-allowed disabled:text-slate-400"
+                        >
+                          Mark all as read
+                        </button>
+                      </div>
+
+                      <div className="max-h-[420px] divide-y divide-slate-100 overflow-y-auto">
+                        {notificationsQuery.isError ? (
+                          <div className="px-5 py-8 text-center text-sm text-muted">
+                            Notifications could not be loaded right now.
+                          </div>
+                        ) : notifications.length === 0 ? (
+                          <div className="px-5 py-8 text-center text-sm text-muted">
+                            No notifications yet.
+                          </div>
+                        ) : (
+                          notifications.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => void handleNotificationClick(item.id, item.path)}
+                              className="block w-full px-5 py-4 text-left transition hover:bg-[rgba(0,200,151,0.08)]"
+                            >
+                              <div className="flex items-start gap-3">
+                                <span
+                                  className={`mt-1 h-2.5 w-2.5 rounded-full ${
+                                    item.isRead ? "bg-slate-300" : "bg-accent"
+                                  }`}
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-ink">{item.title}</p>
+                                  <p className="mt-1 text-sm leading-6 text-muted">{item.body}</p>
+                                  <p className="mt-2 text-xs text-muted">
+                                    {formatDistanceToNow(new Date(item.createdAt), {
+                                      addSuffix: true
+                                    })}
+                                  </p>
+                                </div>
+                              </div>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="relative" ref={profileRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen((current) => !current);
+                      setNotificationsOpen(false);
+                    }}
+                    className="flex items-center gap-3 rounded-full border border-[rgba(15,42,71,0.08)] bg-white px-2 py-1.5 transition hover:border-accent"
+                    aria-label="Open account menu"
+                    aria-expanded={profileOpen}
+                  >
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
+                      {initials || "BB"}
+                    </span>
+                    <span className="hidden text-left sm:block">
+                      <span className="block text-sm font-semibold text-ink">{displayName}</span>
+                      <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+                        {workspaceRole ? getRoleLabel(workspaceRole) : "Member"}
+                      </span>
+                    </span>
+                    <ChevronDown className="hidden h-4 w-4 text-muted sm:block" />
+                  </button>
+
+                  {profileOpen ? (
+                    <div className="absolute right-0 z-20 mt-3 w-60 overflow-hidden rounded-[24px] border border-[rgba(15,42,71,0.08)] bg-white shadow-card-hover">
+                      <div className="border-b border-[rgba(15,42,71,0.08)] px-4 py-4">
+                        <p className="text-sm font-semibold text-ink">{displayName}</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+                          {workspaceRole ? getRoleLabel(workspaceRole) : "Member workspace"}
+                        </p>
+                      </div>
+
+                      <div className="p-2">
+                        <NavLink to={profileAndSettingsPath} className={navLinkClassName}>
+                          <UserCog className="h-4 w-4" />
+                          <span>Profile &amp; Settings</span>
+                        </NavLink>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfileOpen(false);
+                            handleSwitchWorkspace();
+                          }}
+                          className="mt-1 flex w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left text-sm font-semibold text-muted transition hover:bg-[rgba(15,42,71,0.04)] hover:text-primary"
+                        >
+                          <ArrowLeftRight className="h-4 w-4" />
+                          <span>Switch Workspace</span>
+                        </button>
+                      </div>
+
+                      <div className="border-t border-[rgba(15,42,71,0.08)] p-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfileOpen(false);
+                            void handleLogout();
+                          }}
+                          className="flex w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left text-sm font-semibold text-danger transition hover:bg-red-50"
+                        >
+                          <LogOut className="h-4 w-4" />
+                          <span>Log Out</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
           </header>
 
           <main id="main-content" className="mt-6">

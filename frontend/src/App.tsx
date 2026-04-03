@@ -99,6 +99,11 @@ const RenterSubscriptionPage = lazy(() =>
     default: module.RenterSubscriptionPage
   }))
 );
+const MemberSubscriptionPage = lazy(() =>
+  import("./pages/member/MemberSubscriptionPage").then((module) => ({
+    default: module.MemberSubscriptionPage
+  }))
+);
 const OwnerDashboardPage = lazy(() =>
   import("./pages/member/OwnerDashboardPage").then((module) => ({
     default: module.OwnerDashboardPage
@@ -488,9 +493,9 @@ function App() {
               <Route
                 path="/subscription"
                 element={
-                  <ProtectedRoute requiredRole="RENTER">
-                    <MemberRouteScope role="RENTER">
-                      <RenterSubscriptionPage />
+                  <ProtectedRoute requiredRoles={MEMBER_ROLES}>
+                    <MemberRouteScope>
+                      <Navigate to="/app/subscription" replace />
                     </MemberRouteScope>
                   </ProtectedRoute>
                 }
@@ -536,6 +541,14 @@ function App() {
                     <ProtectedRoute requiredRole="DELIVERY_AGENT">
                       <Navigate to="/delivery/dashboard" replace />
                     </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="subscription"
+                  element={
+                    <MemberRouteScope>
+                      <MemberSubscriptionPage />
+                    </MemberRouteScope>
                   }
                 />
                 <Route
