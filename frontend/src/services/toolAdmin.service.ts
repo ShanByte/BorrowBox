@@ -1,4 +1,5 @@
 import api from "./api";
+import type { PricingMode, ToolPricingConfig } from "../utils/rentalModes";
 
 export interface AdminToolListParams {
   q?: string;
@@ -17,7 +18,11 @@ export interface AdminToolListItem {
   isAvailable: boolean;
   approvalStatus: string;
   rejectionReason: string | null;
+  pricing: ToolPricingConfig;
+  pricingMode: PricingMode;
+  priceHourly: number | null;
   priceDaily: number;
+  slotLabel: string | null;
   videoUrl: string | null;
   primaryImage: string | null;
   owner: {
@@ -60,8 +65,11 @@ export interface AdminToolDetail {
   sizeDescription: string | null;
   weightKg: number | null;
   condition: string;
+  pricing: ToolPricingConfig;
+  pricingMode: PricingMode;
   priceHourly: number | null;
   priceDaily: number;
+  slotLabel: string | null;
   securityDeposit: number;
   videoUrl: string | null;
   addressText: string;
@@ -122,6 +130,14 @@ export interface UpdateAdminToolPayload {
   sizeDescription?: string;
   weightKg?: number;
   condition?: string;
+  pricingMode?: PricingMode;
+  dayPricingEnabled?: boolean;
+  hourlyPricingEnabled?: boolean;
+  slotPricingEnabled?: boolean;
+  dayRate?: number;
+  hourlyRate?: number;
+  slotRate?: number;
+  slotLabel?: string;
   priceHourly?: number;
   priceDaily?: number;
   securityDeposit?: number;

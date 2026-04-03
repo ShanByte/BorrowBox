@@ -189,7 +189,7 @@ function ToolDetailContent({
               ["Owner", tool.owner.name],
               ["Category", tool.category.name],
               ["City", tool.city],
-              ["Price / Day", currencyFormatter.format(tool.priceDaily)],
+              ["Starting Price", currencyFormatter.format(tool.pricing.startingPrice)],
               ["Deposit", currencyFormatter.format(tool.securityDeposit)],
               ["Status", tool.approvalStatus]
             ].map(([label, value]) => (
@@ -438,7 +438,7 @@ function ToolCard({
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0d1b2a]/75 via-[#0d1b2a]/35 to-transparent px-5 py-4">
           <div className="flex items-center justify-between gap-3">
             <span className="rounded-full bg-white px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#0f2a47]">
-              {currencyFormatter.format(tool.priceDaily)} / day
+              From {currencyFormatter.format(tool.pricing.startingPrice)}
             </span>
             <span
               className={cn(

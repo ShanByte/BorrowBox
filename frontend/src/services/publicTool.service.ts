@@ -1,4 +1,5 @@
 import api from "./api";
+import type { PricingMode, SlotKey, ToolPricingConfig } from "../utils/rentalModes";
 
 export interface PublicToolCategory {
   id: string;
@@ -33,6 +34,7 @@ export interface PublicToolListItem {
   description: string | null;
   city: string;
   condition: string;
+  pricing: ToolPricingConfig;
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
@@ -70,6 +72,39 @@ export interface PublicToolAvailabilityBlock {
   reason: string;
 }
 
+export interface PublicToolAvailabilityResponse {
+  selectedDate: string;
+  calendar: Array<{
+    date: string;
+    status: "AVAILABLE" | "PARTIAL" | "UNAVAILABLE";
+    reason: string | null;
+    bookable: boolean;
+  }>;
+  day: {
+    status: "AVAILABLE" | "PARTIAL" | "UNAVAILABLE";
+    reason: string | null;
+    bookable: boolean;
+  };
+  hourly: Array<{
+    label: string;
+    startDatetime: string;
+    endDatetime: string;
+    status: "AVAILABLE" | "UNAVAILABLE";
+    reason: string | null;
+    bookable: boolean;
+  }>;
+  slots: Array<{
+    key: SlotKey;
+    label: string;
+    startDatetime: string;
+    endDatetime: string;
+    status: "AVAILABLE" | "UNAVAILABLE";
+    reason: string | null;
+    bookable: boolean;
+  }>;
+  unavailableRanges: PublicToolAvailabilityBlock[];
+}
+
 export interface PublicToolReview {
   id: string;
   rating: number;
@@ -90,6 +125,7 @@ export interface PublicToolDetail {
   sizeDescription: string | null;
   weightKg: number | null;
   condition: string;
+  pricing: ToolPricingConfig;
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
@@ -149,10 +185,13 @@ export async function getPublicToolById(toolId: string) {
   return data;
 }
 
-export async function getPublicToolAvailability(toolId: string) {
-  const { data } = await api.get<PublicToolAvailabilityBlock[]>(
-    `/api/tools/${toolId}/availability`
-  );
+export async function getPublicToolAvailability(
+  toolId: string,
+  params?: { date?: string; lookaheadDays?: number }
+) {
+  const { data } = await api.get<PublicToolAvailabilityResponse>(`/api/tools/${toolId}/availability`, {
+    params
+  });
   return data;
 }
 

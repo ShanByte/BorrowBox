@@ -14,12 +14,16 @@ import { prisma } from "../utils/prisma";
 import { redis } from "../utils/redis";
 import { logger } from "../utils/logger";
 import { createAdminNotifications, createUserNotifications } from "../utils/notifications";
+import {
+  buildAvailabilityForDate,
+  normalizeToolPricing,
+  ORDER_BLOCK_REASON_PREFIX
+} from "../utils/rental-modes";
 import { ServiceError } from "../utils/service-error";
 import { fetchToolImageSuggestion } from "../utils/unsplash";
 
 const SEARCH_CACHE_PREFIX = "tool-search:";
 const SEARCH_CACHE_TTL_SECONDS = 120;
-const TOOL_BLOCK_REASON_PREFIX = "ORDER:";
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 const MIN_OWNER_TOOL_IMAGES = 1;
 const REQUIRED_TOOL_VIDEO_MESSAGE =
@@ -175,10 +179,16 @@ const toolWriteSchemaBase = z.object({
   sizeDescription: z.string().trim().max(200).optional(),
   weightKg: optionalNumber,
   condition: z.nativeEnum(ToolCondition).default(ToolCondition.GOOD),
-  pricingMode: z.nativeEnum(PricingMode).default(PricingMode.DAILY),
+  pricingMode: z.nativeEnum(PricingMode).optional(),
+  dayPricingEnabled: optionalBoolean,
+  hourlyPricingEnabled: optionalBoolean,
+  slotPricingEnabled: optionalBoolean,
+  dayRate: optionalNumber,
+  hourlyRate: optionalNumber,
+  slotRate: optionalNumber,
   slotLabel: z.string().trim().max(80).optional(),
   priceHourly: optionalNumber,
-  priceDaily: z.coerce.number().positive(),
+  priceDaily: optionalNumber,
   securityDeposit: z.coerce.number().nonnegative(),
   addressText: z.string().trim().min(5).max(300),
   city: z.string().trim().min(2).max(100),
@@ -190,6 +200,96 @@ const toolWriteSchemaBase = z.object({
   videoUrl: z.string().url().optional()
 });
 
+function normalizeToolPricingInput(value: {
+  pricingMode?: PricingMode;
+  dayPricingEnabled?: boolean;
+  hourlyPricingEnabled?: boolean;
+  slotPricingEnabled?: boolean;
+  dayRate?: number;
+  hourlyRate?: number;
+  slotRate?: number;
+  slotLabel?: string;
+  priceHourly?: number;
+  priceDaily?: number;
+}) {
+  const legacyHourlyRate = value.priceHourly;
+  const legacyDailyRate = value.priceDaily;
+  const dayRate = value.dayRate ?? legacyDailyRate;
+  const hourlyRate =
+    value.hourlyRate ??
+    (value.pricingMode === PricingMode.HOURLY || value.pricingMode === undefined
+      ? legacyHourlyRate
+      : value.hourlyRate);
+  const slotRate =
+    value.slotRate ??
+    (value.pricingMode === PricingMode.SLOT_BASED ? legacyHourlyRate : value.slotRate);
+  const dayEnabled =
+    value.dayPricingEnabled ??
+    (value.pricingMode === PricingMode.DAILY || dayRate !== undefined);
+  const hourlyEnabled =
+    value.hourlyPricingEnabled ??
+    (
+      value.pricingMode === PricingMode.HOURLY ||
+      (value.pricingMode !== PricingMode.SLOT_BASED && legacyHourlyRate !== undefined) ||
+      value.hourlyRate !== undefined
+    );
+  const slotEnabled =
+    value.slotPricingEnabled ??
+    (value.pricingMode === PricingMode.SLOT_BASED || value.slotRate !== undefined);
+  const preferredMode =
+    value.pricingMode ??
+    (dayEnabled ? PricingMode.DAILY : hourlyEnabled ? PricingMode.HOURLY : PricingMode.SLOT_BASED);
+  const enabledRates = [
+    dayEnabled && dayRate !== undefined ? dayRate : null,
+    hourlyEnabled && hourlyRate !== undefined ? hourlyRate : null,
+    slotEnabled && slotRate !== undefined ? slotRate : null
+  ].filter((rate): rate is number => rate !== null);
+
+  return {
+    preferredMode,
+    dayEnabled,
+    hourlyEnabled,
+    slotEnabled,
+    dayRate,
+    hourlyRate,
+    slotRate,
+    slotLabel: value.slotLabel?.trim() || "Morning / Afternoon / Evening",
+    startingPrice: enabledRates.length > 0 ? Math.min(...enabledRates) : undefined
+  };
+}
+
+function buildPersistedToolPricingData(value: {
+  pricingMode?: PricingMode;
+  dayPricingEnabled?: boolean;
+  hourlyPricingEnabled?: boolean;
+  slotPricingEnabled?: boolean;
+  dayRate?: number;
+  hourlyRate?: number;
+  slotRate?: number;
+  slotLabel?: string;
+  priceHourly?: number;
+  priceDaily?: number;
+}) {
+  const pricing = normalizeToolPricingInput(value);
+
+  if (!pricing.startingPrice) {
+    throw new ServiceError(400, "At least one pricing mode with a rate is required.");
+  }
+
+  return {
+    pricingMode: pricing.preferredMode,
+    dayPricingEnabled: pricing.dayEnabled,
+    hourlyPricingEnabled: pricing.hourlyEnabled,
+    slotPricingEnabled: pricing.slotEnabled,
+    dayRate: pricing.dayRate ?? null,
+    hourlyRate: pricing.hourlyRate ?? null,
+    slotRate: pricing.slotRate ?? null,
+    slotLabel: pricing.slotEnabled ? pricing.slotLabel : null,
+    priceDaily: pricing.dayRate ?? pricing.startingPrice,
+    priceHourly: pricing.hourlyRate ?? (pricing.slotEnabled ? pricing.slotRate ?? null : null)
+  };
+}
+
 const createToolSchema = toolWriteSchemaBase.superRefine((value, ctx) => {
   if (!value.videoUrl) {
     ctx.addIssue({
@@ -199,22 +299,37 @@ const createToolSchema = toolWriteSchemaBase.superRefine((value, ctx) => {
     });
   }
 
-  if (
-    (value.pricingMode === PricingMode.HOURLY || value.pricingMode === PricingMode.SLOT_BASED) &&
-    value.priceHourly === undefined
-  ) {
+  const pricing = normalizeToolPricingInput(value);
+
+  if (!pricing.dayEnabled && !pricing.hourlyEnabled && !pricing.slotEnabled) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ["priceHourly"],
-      message: "An hourly or slot rate is required for this pricing mode."
+      path: ["dayPricingEnabled"],
+      message: "At least one pricing mode must be enabled."
     });
   }
 
-  if (value.pricingMode === PricingMode.SLOT_BASED && !value.slotLabel?.trim()) {
+  if (pricing.dayEnabled && pricing.dayRate === undefined) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ["slotLabel"],
-      message: "A slot label is required when using slot-based pricing."
+      path: ["dayRate"],
+      message: "A day rate is required when day pricing is enabled."
+    });
+  }
+
+  if (pricing.hourlyEnabled && pricing.hourlyRate === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["hourlyRate"],
+      message: "An hourly rate is required when hourly pricing is enabled."
+    });
+  }
+
+  if (pricing.slotEnabled && pricing.slotRate === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["slotRate"],
+      message: "A slot rate is required when slot pricing is enabled."
     });
   }
 
@@ -298,6 +413,14 @@ const adminToolListSchema = z.object({
   }, z.boolean().optional()),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20)
+});
+
+const toolAvailabilityQuerySchema = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  lookaheadDays: z.coerce.number().int().positive().max(31).default(14)
 });
 
 type ToolSearchInput = z.infer<typeof toolSearchSchema>;
@@ -653,8 +776,37 @@ function serializeToolAvailability(
   return blocks.map((block) => ({
     startDate: block.startDate.toISOString(),
     endDate: block.endDate.toISOString(),
-    reason: block.reason?.startsWith(TOOL_BLOCK_REASON_PREFIX) ? "BOOKED" : block.reason ?? "BLOCKED"
+    reason: block.reason?.startsWith(ORDER_BLOCK_REASON_PREFIX) ? "BOOKED" : block.reason ?? "BLOCKED"
   }));
+}
+
+function serializePricingConfig(tool: {
+  pricingMode: PricingMode;
+  dayPricingEnabled: boolean;
+  hourlyPricingEnabled: boolean;
+  slotPricingEnabled: boolean;
+  dayRate: Prisma.Decimal | number | null;
+  hourlyRate: Prisma.Decimal | number | null;
+  slotRate: Prisma.Decimal | number | null;
+  slotLabel: string | null;
+  priceDaily: Prisma.Decimal | number;
+  priceHourly: Prisma.Decimal | number | null;
+}) {
+  const pricing = normalizeToolPricing(tool);
+
+  return {
+    preferredMode: pricing.preferredMode,
+    startingPrice: pricing.startingPrice,
+    day: pricing.day,
+    hour: pricing.hour,
+    slot: pricing.slot,
+    legacy: {
+      pricingMode: pricing.preferredMode,
+      priceDaily: pricing.day.rate ?? toNumber(tool.priceDaily),
+      priceHourly: pricing.hour.rate ?? toNumber(tool.priceHourly),
+      slotLabel: pricing.slot.slotLabel
+    }
+  };
 }
 
 export async function searchTools(query: unknown) {
@@ -678,14 +830,6 @@ export async function searchTools(query: unknown) {
           : {}),
       ...(input.city ? { city: { equals: input.city, mode: "insensitive" } } : {}),
       ...(input.condition ? { condition: input.condition } : {}),
-      ...(input.minPrice !== undefined || input.maxPrice !== undefined
-        ? {
-            priceDaily: {
-              ...(input.minPrice !== undefined ? { gte: input.minPrice } : {}),
-              ...(input.maxPrice !== undefined ? { lte: input.maxPrice } : {})
-            }
-          }
-        : {}),
       ...(input.q
         ? {
             OR: [
@@ -748,6 +892,7 @@ export async function searchTools(query: unknown) {
 
   const toolsWithMetadata = filteredTools
     .map((tool) => {
+      const pricing = serializePricingConfig(tool);
       const owner = ownerStats.get(tool.owner.id) ?? {
         avgRating: 0,
         totalReviews: 0,
@@ -776,8 +921,10 @@ export async function searchTools(query: unknown) {
         description: tool.description,
         city: tool.city,
         condition: tool.condition,
-        priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
-        priceDaily: toNumber(tool.priceDaily),
+        pricing,
+        pricingMode: pricing.legacy.pricingMode,
+        priceHourly: pricing.legacy.priceHourly,
+        priceDaily: pricing.legacy.priceDaily,
         securityDeposit: toNumber(tool.securityDeposit),
         videoUrl: tool.videoUrl,
         primaryImage: getPrimaryImageUrl(tool.images),
@@ -797,6 +944,17 @@ export async function searchTools(query: unknown) {
       };
     })
     .filter((tool) => {
+      if (input.minPrice !== undefined && tool.pricing.startingPrice < input.minPrice) {
+        return false;
+      }
+
+      if (input.maxPrice !== undefined && tool.pricing.startingPrice > input.maxPrice) {
+        return false;
+      }
+
+      return true;
+    })
+    .filter((tool) => {
       if (input.radiusKm === undefined || tool.distanceKm === null) {
         return true;
       }
@@ -813,7 +971,7 @@ export async function searchTools(query: unknown) {
 
   toolsWithMetadata.sort((left, right) => {
     if (input.sort === "price_desc") {
-      return right.priceDaily - left.priceDaily;
+      return right.pricing.startingPrice - left.pricing.startingPrice;
     }
 
     if (input.sort === "distance") {
@@ -824,7 +982,7 @@ export async function searchTools(query: unknown) {
       return right.rating - left.rating;
     }
 
-    return left.priceDaily - right.priceDaily;
+    return left.pricing.startingPrice - right.pricing.startingPrice;
   });
 
   const total = toolsWithMetadata.length;
@@ -921,6 +1079,7 @@ export async function getToolById(toolId: string) {
     totalReviews: 0,
     ratingBreakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
   };
+  const pricing = serializePricingConfig(tool);
 
   return {
     id: tool.id,
@@ -930,8 +1089,10 @@ export async function getToolById(toolId: string) {
     sizeDescription: tool.sizeDescription,
     weightKg: tool.weightKg !== null ? toNumber(tool.weightKg) : null,
     condition: tool.condition,
-    priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
-    priceDaily: toNumber(tool.priceDaily),
+    pricing,
+    pricingMode: pricing.legacy.pricingMode,
+    priceHourly: pricing.legacy.priceHourly,
+    priceDaily: pricing.legacy.priceDaily,
     securityDeposit: toNumber(tool.securityDeposit),
     videoUrl: tool.videoUrl,
     addressText: tool.addressText,
@@ -997,6 +1158,7 @@ export async function createTool(actor: Actor, payload: unknown) {
     providedImages: input.images
   });
   const coordinates = resolveToolCoordinates(input);
+  const pricingData = buildPersistedToolPricingData(input);
 
   if (resolvedImages.length < MIN_OWNER_TOOL_IMAGES) {
     throw new ServiceError(400, getImageRequirementMessage());
@@ -1012,11 +1174,7 @@ export async function createTool(actor: Actor, payload: unknown) {
       sizeDescription: input.sizeDescription,
       weightKg: input.weightKg,
       condition: input.condition,
-      pricingMode: input.pricingMode,
-      slotLabel:
-        input.pricingMode === PricingMode.SLOT_BASED ? input.slotLabel?.trim() ?? null : null,
-      priceHourly: input.priceHourly,
-      priceDaily: input.priceDaily,
+      ...pricingData,
       securityDeposit: input.securityDeposit,
       videoUrl: input.videoUrl,
       addressText: input.addressText,
@@ -1077,8 +1235,9 @@ export async function createTool(actor: Actor, payload: unknown) {
     id: tool.id,
     name: tool.name,
     approvalStatus: tool.approvalStatus,
-    pricingMode: tool.pricingMode,
-    slotLabel: tool.slotLabel,
+    pricing: serializePricingConfig(tool),
+    pricingMode: pricingData.pricingMode,
+    slotLabel: pricingData.slotLabel,
     videoUrl: tool.videoUrl,
     category: tool.category,
     images: tool.images.map((image) => ({
@@ -1132,12 +1291,20 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
             toolName: nextToolName,
             categoryName: nextCategoryName
           });
+  const nextPricingData = buildPersistedToolPricingData({
+    pricingMode: input.pricingMode ?? tool.pricingMode,
+    dayPricingEnabled: input.dayPricingEnabled ?? tool.dayPricingEnabled,
+    hourlyPricingEnabled: input.hourlyPricingEnabled ?? tool.hourlyPricingEnabled,
+    slotPricingEnabled: input.slotPricingEnabled ?? tool.slotPricingEnabled,
+    dayRate: input.dayRate ?? toNumber(tool.dayRate) ?? undefined,
+    hourlyRate: input.hourlyRate ?? toNumber(tool.hourlyRate) ?? undefined,
+    slotRate: input.slotRate ?? toNumber(tool.slotRate) ?? undefined,
+    slotLabel: input.slotLabel ?? tool.slotLabel ?? undefined,
+    priceDaily: input.priceDaily ?? toNumber(tool.priceDaily),
+    priceHourly: input.priceHourly ?? toNumber(tool.priceHourly) ?? undefined
+  });
 
   if (!isAdmin) {
-    const nextPricingMode = input.pricingMode ?? tool.pricingMode;
-    const nextPriceHourly =
-      input.priceHourly !== undefined ? input.priceHourly : toNumber(tool.priceHourly);
-    const nextSlotLabel = input.slotLabel !== undefined ? input.slotLabel : tool.slotLabel ?? undefined;
     const nextImageCount = nextImageUrls.length;
     const nextVideoUrl = input.videoUrl !== undefined ? input.videoUrl : tool.videoUrl;
 
@@ -1147,17 +1314,6 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
 
     if (!nextVideoUrl) {
       throw new ServiceError(400, REQUIRED_TOOL_VIDEO_MESSAGE);
-    }
-
-    if (
-      (nextPricingMode === PricingMode.HOURLY || nextPricingMode === PricingMode.SLOT_BASED) &&
-      !nextPriceHourly
-    ) {
-      throw new ServiceError(400, "An hourly or slot rate is required for this pricing mode.");
-    }
-
-    if (nextPricingMode === PricingMode.SLOT_BASED && !nextSlotLabel?.trim()) {
-      throw new ServiceError(400, "A slot label is required when using slot-based pricing.");
     }
   }
 
@@ -1206,17 +1362,18 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
         ...(input.sizeDescription !== undefined ? { sizeDescription: input.sizeDescription } : {}),
         ...(input.weightKg !== undefined ? { weightKg: input.weightKg } : {}),
         ...(input.condition !== undefined ? { condition: input.condition } : {}),
-        ...(input.pricingMode !== undefined ? { pricingMode: input.pricingMode } : {}),
-        ...(input.slotLabel !== undefined
-          ? {
-              slotLabel:
-                (input.pricingMode ?? tool.pricingMode) === PricingMode.SLOT_BASED
-                  ? input.slotLabel
-                  : null
-            }
+        ...(input.pricingMode !== undefined ||
+        input.dayPricingEnabled !== undefined ||
+        input.hourlyPricingEnabled !== undefined ||
+        input.slotPricingEnabled !== undefined ||
+        input.dayRate !== undefined ||
+        input.hourlyRate !== undefined ||
+        input.slotRate !== undefined ||
+        input.slotLabel !== undefined ||
+        input.priceHourly !== undefined ||
+        input.priceDaily !== undefined
+          ? nextPricingData
           : {}),
-        ...(input.priceHourly !== undefined ? { priceHourly: input.priceHourly } : {}),
-        ...(input.priceDaily !== undefined ? { priceDaily: input.priceDaily } : {}),
         ...(input.securityDeposit !== undefined ? { securityDeposit: input.securityDeposit } : {}),
         ...(input.videoUrl !== undefined ? { videoUrl: input.videoUrl } : {}),
         ...(input.addressText !== undefined ? { addressText: input.addressText } : {}),
@@ -1272,8 +1429,9 @@ export async function updateTool(toolId: string, actor: Actor, payload: unknown)
     approvalStatus: updatedTool.approvalStatus,
     rejectionReason: updatedTool.rejectionReason,
     isAvailable: updatedTool.isAvailable,
-    pricingMode: updatedTool.pricingMode,
-    slotLabel: updatedTool.slotLabel,
+    pricing: serializePricingConfig(updatedTool),
+    pricingMode: nextPricingData.pricingMode,
+    slotLabel: nextPricingData.slotLabel,
     videoUrl: updatedTool.videoUrl,
     category: updatedTool.category,
     images: updatedTool.images.map((image) => ({
@@ -1436,8 +1594,9 @@ export async function rejectTool(
   };
 }
 
-export async function getToolAvailability(toolId: string) {
+export async function getToolAvailability(toolId: string, query: unknown) {
   const id = z.string().uuid().parse(toolId);
+  const input = toolAvailabilityQuerySchema.parse(query);
   const tool = await prisma.tool.findFirst({
     where: {
       id,
@@ -1471,7 +1630,29 @@ export async function getToolAvailability(toolId: string) {
     }
   });
 
-  return serializeToolAvailability(blocks);
+  const selectedDate = input.date ? new Date(`${input.date}T00:00:00.000Z`) : now;
+  const selectedAvailability = buildAvailabilityForDate(blocks, selectedDate);
+  const calendar = Array.from({ length: input.lookaheadDays }, (_, index) => {
+    const date = new Date(now);
+    date.setUTCDate(date.getUTCDate() + index);
+    const dailyAvailability = buildAvailabilityForDate(blocks, date);
+
+    return {
+      date: dailyAvailability.date,
+      status: dailyAvailability.day.status,
+      reason: dailyAvailability.day.reason,
+      bookable: dailyAvailability.day.bookable
+    };
+  });
+
+  return {
+    selectedDate: selectedAvailability.date,
+    calendar,
+    day: selectedAvailability.day,
+    hourly: selectedAvailability.hourly,
+    slots: selectedAvailability.slots,
+    unavailableRanges: serializeToolAvailability(blocks)
+  };
 }
 
 export async function getAdminTools(actor: Actor, query: unknown) {
@@ -1545,16 +1726,23 @@ export async function getAdminTools(actor: Actor, query: unknown) {
   ]);
 
   return {
-    items: tools.map((tool) => ({
-      id: tool.id,
-      name: tool.name,
-      city: tool.city,
-      isAvailable: tool.isAvailable,
-      approvalStatus: tool.approvalStatus,
-      rejectionReason: tool.rejectionReason,
-      priceDaily: toNumber(tool.priceDaily),
-      videoUrl: tool.videoUrl,
-      primaryImage: getPrimaryImageUrl(tool.images),
+    items: tools.map((tool) => {
+      const pricing = serializePricingConfig(tool);
+
+      return {
+        pricing,
+        id: tool.id,
+        name: tool.name,
+        city: tool.city,
+        isAvailable: tool.isAvailable,
+        approvalStatus: tool.approvalStatus,
+        rejectionReason: tool.rejectionReason,
+        pricingMode: pricing.legacy.pricingMode,
+        priceHourly: pricing.legacy.priceHourly,
+        priceDaily: pricing.legacy.priceDaily,
+        slotLabel: pricing.legacy.slotLabel,
+        videoUrl: tool.videoUrl,
+        primaryImage: getPrimaryImageUrl(tool.images),
         owner: {
           id: tool.owner.id,
           name: tool.owner.name,
@@ -1562,7 +1750,8 @@ export async function getAdminTools(actor: Actor, query: unknown) {
         },
         category: tool.category,
         createdAt: tool.createdAt.toISOString()
-      })),
+      };
+    }),
     summary: {
       pending: pendingCount,
       approved: approvedCount,
@@ -1666,6 +1855,7 @@ export async function getAdminToolById(actor: Actor, toolId: string) {
     totalReviews: 0,
     ratingBreakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
   };
+  const pricing = serializePricingConfig(tool);
 
   return {
     id: tool.id,
@@ -1675,8 +1865,11 @@ export async function getAdminToolById(actor: Actor, toolId: string) {
     sizeDescription: tool.sizeDescription,
     weightKg: tool.weightKg !== null ? toNumber(tool.weightKg) : null,
     condition: tool.condition,
-    priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
-    priceDaily: toNumber(tool.priceDaily),
+    pricing,
+    pricingMode: pricing.legacy.pricingMode,
+    priceHourly: pricing.legacy.priceHourly,
+    priceDaily: pricing.legacy.priceDaily,
+    slotLabel: pricing.legacy.slotLabel,
     securityDeposit: toNumber(tool.securityDeposit),
     videoUrl: tool.videoUrl,
     addressText: tool.addressText,

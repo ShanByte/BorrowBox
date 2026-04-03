@@ -227,6 +227,12 @@ model Tool {
   qualityRating    Int?
   condition        ToolCondition  @default(GOOD)
   pricingMode      PricingMode    @default(DAILY)
+  dayPricingEnabled Boolean       @default(true)
+  hourlyPricingEnabled Boolean    @default(false)
+  slotPricingEnabled Boolean      @default(false)
+  dayRate          Decimal?
+  hourlyRate       Decimal?
+  slotRate         Decimal?
   slotLabel        String?
   priceHourly      Decimal?
   priceDaily       Decimal
@@ -286,6 +292,9 @@ model Order {
   ownerId             String
   toolId              String
   quantity            Int         @default(1)
+  pricingMode         PricingMode @default(DAILY)
+  slotKey             String?
+  slotLabelSnapshot   String?
   startDatetime       DateTime
   endDatetime         DateTime
   actualReturnDatetime DateTime?

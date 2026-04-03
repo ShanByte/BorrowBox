@@ -111,7 +111,7 @@ export async function rejectToolHandler(req: Request, res: Response): Promise<vo
 
 export async function getToolAvailabilityHandler(req: Request, res: Response): Promise<void> {
   try {
-    const blocks = await getToolAvailability(req.params.id);
+    const blocks = await getToolAvailability(req.params.id, req.query);
     res.status(200).json(blocks);
   } catch (error) {
     handleControllerError(res, error);

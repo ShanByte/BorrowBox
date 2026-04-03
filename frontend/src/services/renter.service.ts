@@ -1,4 +1,5 @@
 import api from "./api";
+import type { PricingMode, RentalOrderPayload, SlotKey } from "../utils/rentalModes";
 
 export interface SavedAddress {
   id: string;
@@ -55,10 +56,8 @@ export interface SavedAddressPayload {
   deliveryNotes?: string;
 }
 
-export interface RentalOrderPreviewPayload {
+export type RentalOrderPreviewPayload = RentalOrderPayload & {
   toolId: string;
-  startDatetime: string;
-  endDatetime: string;
   quantity: number;
   deliveryAddress: string;
   deliveryCity: string;
@@ -66,13 +65,16 @@ export interface RentalOrderPreviewPayload {
   deliveryNotes?: string;
   deliveryLat?: number;
   deliveryLng?: number;
-}
+};
 
 export interface RentalOrderPreview {
   tool: {
     id: string;
     name: string;
   };
+  pricingMode: PricingMode;
+  slotKey: SlotKey | null;
+  slotLabel: string | null;
   rentalWindow: {
     startDatetime: string;
     endDatetime: string;
@@ -91,8 +93,12 @@ export interface RentalOrderPreview {
     totalAmount: number;
     distanceKm: number;
     subscriberDiscountApplied: boolean;
+    pricingMode: PricingMode;
+    unitRate: number;
+    unitLabel: string;
     rentalHours: number;
     rentalDays: number;
+    slotCount: number;
   };
 }
 

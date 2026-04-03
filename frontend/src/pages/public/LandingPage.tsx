@@ -257,7 +257,7 @@ export function LandingPage() {
                               {tool.category.name}
                             </div>
                             <div className="absolute right-5 top-5 rounded-full bg-white px-3 py-1.5 text-sm font-extrabold text-primary shadow-sm">
-                              {formatCompactCurrency(tool.priceDaily)}
+                              {formatCompactCurrency(tool.pricing.startingPrice)}
                             </div>
                             {tool.owner.kycVerified && (
                               <div className="absolute bottom-5 right-5 inline-flex items-center gap-1 rounded-full bg-white/96 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-success">

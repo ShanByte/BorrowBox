@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { PublicToolListItem } from "../../services/publicTool.service";
 import { cn } from "../../utils/adminUi";
 import { formatCompactCurrency, formatDistance, formatRating } from "../../utils/publicSite";
+import { formatPricingModeLabel } from "../../utils/rentalModes";
 import { ToolImage } from "../media/ToolImage";
 import { Badge } from "../ui/Badge";
 
@@ -29,7 +30,7 @@ export function PublicToolCard({ tool, featured = false }: PublicToolCardProps) 
           <div className="absolute inset-x-0 bottom-0 h-1/3 bg-[linear-gradient(180deg,rgba(13,27,42,0)_0%,rgba(13,27,42,0.86)_100%)]" />
 
           <div className="absolute right-4 top-4 rounded-full bg-white px-3 py-1.5 text-sm font-extrabold text-primary shadow-sm">
-            {formatCompactCurrency(tool.priceDaily)}
+            {formatCompactCurrency(tool.pricing.startingPrice)}
           </div>
 
           {tool.videoUrl ? (
@@ -84,6 +85,9 @@ export function PublicToolCard({ tool, featured = false }: PublicToolCardProps) 
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(0,200,151,0.08)] px-3 py-1.5 font-semibold text-accent">
             {tool.distanceKm === null ? "Citywide" : formatDistance(tool.distanceKm)}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(15,42,71,0.06)] px-3 py-1.5 font-semibold text-primary">
+            From {formatPricingModeLabel(tool.pricing.preferredMode)}
           </span>
         </div>
 

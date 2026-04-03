@@ -1,4 +1,4 @@
-import { DeliveryStatus, NotificationType, OrderStatus, Prisma, SubscriptionStatus } from "@prisma/client";
+import { DeliveryStatus, NotificationType, OrderStatus, PricingMode, Prisma, SubscriptionStatus } from "@prisma/client";
 import { z } from "zod";
 
 import {
@@ -9,10 +9,20 @@ import {
 import { createUserNotifications } from "../utils/notifications";
 import { getEffectivePlatformSettings } from "../utils/platform-settings";
 import { prisma } from "../utils/prisma";
+import {
+  buildDailyRentalWindows,
+  buildHourlyRentalWindows,
+  buildSlotRentalWindows,
+  countInclusiveUtcDays,
+  getOrderBlockReason,
+  getSelectedRentalDurationHours,
+  getSlotDefinitionByKey,
+  normalizeToolPricing,
+  parseDateOnlyUtc,
+  type SlotKey
+} from "../utils/rental-modes";
 import { ServiceError } from "../utils/service-error";
 import { emitOrderChatMessage, emitOrderDisputeUpdate } from "../utils/socket";
-
-const ORDER_BLOCK_REASON_PREFIX = "ORDER:";
 
 type Actor = {
   id: string;
@@ -29,11 +39,35 @@ type PreparedOrderQuote = {
     id: string;
     ownerId: string;
     name: string;
+    pricingMode: PricingMode;
+    dayPricingEnabled: boolean;
+    hourlyPricingEnabled: boolean;
+    slotPricingEnabled: boolean;
+    dayRate: Prisma.Decimal | null;
+    hourlyRate: Prisma.Decimal | null;
+    slotRate: Prisma.Decimal | null;
+    slotLabel: string | null;
     priceHourly: Prisma.Decimal | null;
     priceDaily: Prisma.Decimal;
     securityDeposit: Prisma.Decimal;
     latitude: Prisma.Decimal;
     longitude: Prisma.Decimal;
+  };
+  selection: {
+    pricingMode: PricingMode;
+    slotKey: SlotKey | null;
+    slotLabel: string | null;
+    blockWindows: Array<{
+      start: Date;
+      end: Date;
+    }>;
+    startDatetime: Date;
+    endDatetime: Date;
+    rentalHours: number;
+    rentalDays: number;
+    slotCount: number;
+    unitRate: number;
+    unitLabel: string;
   };
   subscription: {
     active: boolean;
@@ -51,30 +85,65 @@ type PreparedOrderQuote = {
     totalAmount: number;
     distanceKm: number;
     subscriberDiscountApplied: boolean;
+    pricingMode: PricingMode;
+    unitRate: number;
+    unitLabel: string;
     rentalHours: number;
     rentalDays: number;
+    slotCount: number;
   };
 };
 
+const orderPayloadBaseSchema = z.object({
+  toolId: z.string().uuid(),
+  quantity: z.coerce.number().int().positive().max(20).default(1),
+  deliveryAddress: z.string().trim().min(5).max(300),
+  deliveryCity: z.string().trim().min(2).max(100),
+  deliveryPincode: z.string().trim().min(4).max(12).transform((value) => normalizePincode(value)),
+  deliveryNotes: z.string().trim().max(300).optional(),
+  deliveryLat: z.coerce.number().min(-90).max(90).optional(),
+  deliveryLng: z.coerce.number().min(-180).max(180).optional()
+});
+
 const createOrderSchema = z
-  .object({
-    toolId: z.string().uuid(),
-    startDatetime: z.coerce.date(),
-    endDatetime: z.coerce.date(),
-    quantity: z.coerce.number().int().positive().max(20).default(1),
-    deliveryAddress: z.string().trim().min(5).max(300),
-    deliveryCity: z.string().trim().min(2).max(100),
-    deliveryPincode: z.string().trim().min(4).max(12).transform((value) => normalizePincode(value)),
-    deliveryNotes: z.string().trim().max(300).optional(),
-    deliveryLat: z.coerce.number().min(-90).max(90).optional(),
-    deliveryLng: z.coerce.number().min(-180).max(180).optional()
-  })
+  .intersection(
+    orderPayloadBaseSchema,
+    z.discriminatedUnion("pricingMode", [
+      z.object({
+        pricingMode: z.literal(PricingMode.DAILY),
+        startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+      }),
+      z.object({
+        pricingMode: z.literal(PricingMode.HOURLY),
+        startDatetime: z.coerce.date(),
+        endDatetime: z.coerce.date()
+      }),
+      z.object({
+        pricingMode: z.literal(PricingMode.SLOT_BASED),
+        startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        slotKey: z.enum(["MORNING", "AFTERNOON", "EVENING"])
+      })
+    ])
+  )
   .superRefine((value, ctx) => {
-    if (value.endDatetime <= value.startDatetime) {
+    if (value.pricingMode === PricingMode.HOURLY && value.endDatetime <= value.startDatetime) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["endDatetime"],
         message: "endDatetime must be after startDatetime."
+      });
+    }
+
+    if (
+      (value.pricingMode === PricingMode.DAILY || value.pricingMode === PricingMode.SLOT_BASED) &&
+      parseDateOnlyUtc(value.endDate) < parseDateOnlyUtc(value.startDate)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "endDate must be on or after startDate."
       });
     }
 
@@ -268,8 +337,8 @@ function getDeliveryCharge(
   );
 }
 
-function getOrderBlockReason(orderId: string): string {
-  return `${ORDER_BLOCK_REASON_PREFIX}${orderId}`;
+function overlaps(left: { start: Date; end: Date }, right: { startDate: Date; endDate: Date }) {
+  return left.start < right.endDate && left.end > right.startDate;
 }
 
 function resolveDeliveryCoordinates(input: z.infer<typeof createOrderSchema>) {
@@ -296,6 +365,83 @@ function getStructuredDeliveryAddress(input: z.infer<typeof createOrderSchema>):
   });
 }
 
+function resolveRentalSelection(
+  tool: PreparedOrderQuote["tool"],
+  input: z.infer<typeof createOrderSchema>
+): PreparedOrderQuote["selection"] {
+  const pricing = normalizeToolPricing(tool);
+
+  if (input.pricingMode === PricingMode.DAILY) {
+    if (!pricing.day.enabled || pricing.day.rate === null) {
+      throw new ServiceError(400, "This listing does not offer day pricing.");
+    }
+
+    const startDate = parseDateOnlyUtc(input.startDate);
+    const endDate = parseDateOnlyUtc(input.endDate);
+    const rentalDays = countInclusiveUtcDays(startDate, endDate);
+    const blockWindows = buildDailyRentalWindows(startDate, endDate);
+
+    return {
+      pricingMode: PricingMode.DAILY,
+      slotKey: null,
+      slotLabel: null,
+      blockWindows,
+      startDatetime: blockWindows[0].start,
+      endDatetime: blockWindows[0].end,
+      rentalHours: getSelectedRentalDurationHours(blockWindows),
+      rentalDays,
+      slotCount: 0,
+      unitRate: pricing.day.rate,
+      unitLabel: "day"
+    };
+  }
+
+  if (input.pricingMode === PricingMode.HOURLY) {
+    if (!pricing.hour.enabled || pricing.hour.rate === null) {
+      throw new ServiceError(400, "This listing does not offer hourly pricing.");
+    }
+
+    const blockWindows = buildHourlyRentalWindows(input.startDatetime, input.endDatetime);
+
+    return {
+      pricingMode: PricingMode.HOURLY,
+      slotKey: null,
+      slotLabel: null,
+      blockWindows,
+      startDatetime: input.startDatetime,
+      endDatetime: input.endDatetime,
+      rentalHours: Number(getSelectedRentalDurationHours(blockWindows).toFixed(2)),
+      rentalDays: 0,
+      slotCount: 0,
+      unitRate: pricing.hour.rate,
+      unitLabel: "hour"
+    };
+  }
+
+  if (!pricing.slot.enabled || pricing.slot.rate === null) {
+    throw new ServiceError(400, "This listing does not offer slot pricing.");
+  }
+
+  const startDate = parseDateOnlyUtc(input.startDate);
+  const endDate = parseDateOnlyUtc(input.endDate);
+  const blockWindows = buildSlotRentalWindows(startDate, endDate, input.slotKey);
+  const slotDefinition = getSlotDefinitionByKey(input.slotKey);
+
+  return {
+    pricingMode: PricingMode.SLOT_BASED,
+    slotKey: input.slotKey,
+    slotLabel: slotDefinition.label,
+    blockWindows,
+    startDatetime: blockWindows[0].start,
+    endDatetime: blockWindows[blockWindows.length - 1].end,
+    rentalHours: Number(getSelectedRentalDurationHours(blockWindows).toFixed(2)),
+    rentalDays: countInclusiveUtcDays(startDate, endDate),
+    slotCount: blockWindows.length,
+    unitRate: pricing.slot.rate,
+    unitLabel: "slot"
+  };
+}
+
 async function prepareOrderQuote(
   tx: Prisma.TransactionClient,
   actor: Actor,
@@ -319,6 +465,14 @@ async function prepareOrderQuote(
       id: true,
       ownerId: true,
       name: true,
+      pricingMode: true,
+      dayPricingEnabled: true,
+      hourlyPricingEnabled: true,
+      slotPricingEnabled: true,
+      dayRate: true,
+      hourlyRate: true,
+      slotRate: true,
+      slotLabel: true,
       priceHourly: true,
       priceDaily: true,
       securityDeposit: true,
@@ -363,52 +517,70 @@ async function prepareOrderQuote(
     throw new ServiceError(403, "Verified KYC is required before placing an order.");
   }
 
+  const selection = resolveRentalSelection(tool, input);
+  const minWindowStart = selection.blockWindows.reduce(
+    (current, window) => (window.start < current ? window.start : current),
+    selection.blockWindows[0].start
+  );
+  const maxWindowEnd = selection.blockWindows.reduce(
+    (current, window) => (window.end > current ? window.end : current),
+    selection.blockWindows[0].end
+  );
+
   if (options?.lockAvailability) {
     await tx.$queryRaw<Array<{ id: string }>>(
       Prisma.sql`SELECT id FROM "Tool" WHERE id = ${tool.id} FOR UPDATE`
     );
 
-    const overlappingBlocks = await tx.$queryRaw<Array<{ id: string }>>(
+    const overlappingBlocks = await tx.$queryRaw<
+      Array<{ id: string; startDate: Date; endDate: Date; reason: string | null }>
+    >(
       Prisma.sql`
-        SELECT id
+        SELECT id, "startDate", "endDate", reason
         FROM "ToolAvailabilityBlock"
         WHERE "toolId" = ${tool.id}
-          AND "startDate" < ${input.endDatetime}
-          AND "endDate" > ${input.startDatetime}
+          AND "startDate" < ${maxWindowEnd}
+          AND "endDate" > ${minWindowStart}
         FOR UPDATE
       `
     );
 
-    if (overlappingBlocks.length > 0) {
-      throw new ServiceError(409, "Tool is not available for the selected dates.");
+    if (
+      overlappingBlocks.some((block) =>
+        selection.blockWindows.some((window) => overlaps(window, block))
+      )
+    ) {
+      throw new ServiceError(409, "Tool is not available for the selected rental mode and time.");
     }
   } else {
-    const overlappingBlocks = await tx.toolAvailabilityBlock.count({
+    const overlappingBlocks = await tx.toolAvailabilityBlock.findMany({
       where: {
         toolId: tool.id,
         startDate: {
-          lt: input.endDatetime
+          lt: maxWindowEnd
         },
         endDate: {
-          gt: input.startDatetime
+          gt: minWindowStart
         }
       }
     });
 
-    if (overlappingBlocks > 0) {
-      throw new ServiceError(409, "Tool is not available for the selected dates.");
+    if (
+      overlappingBlocks.some((block) =>
+        selection.blockWindows.some((window) => overlaps(window, block))
+      )
+    ) {
+      throw new ServiceError(409, "Tool is not available for the selected rental mode and time.");
     }
   }
 
-  const durationHours = (input.endDatetime.getTime() - input.startDatetime.getTime()) / 3600000;
-  const rentalDays = Math.ceil(durationHours / 24);
-  const baseToolPrice =
-    durationHours >= 24
-      ? rentalDays * toNumber(tool.priceDaily)
-      : tool.priceHourly !== null
-        ? durationHours * toNumber(tool.priceHourly)
-        : toNumber(tool.priceDaily);
-  const toolPrice = roundCurrency(baseToolPrice * input.quantity);
+  const billableUnits =
+    selection.pricingMode === PricingMode.DAILY
+      ? selection.rentalDays
+      : selection.pricingMode === PricingMode.HOURLY
+        ? selection.rentalHours
+        : selection.slotCount;
+  const toolPrice = roundCurrency(selection.unitRate * billableUnits * input.quantity);
   const distanceKm = roundCurrency(
     haversineKm(
       toNumber(tool.latitude),
@@ -429,6 +601,7 @@ async function prepareOrderQuote(
 
   return {
     tool,
+    selection,
     subscription: {
       active: Boolean(subscription)
     },
@@ -445,8 +618,12 @@ async function prepareOrderQuote(
       totalAmount,
       distanceKm,
       subscriberDiscountApplied: Boolean(subscription),
-      rentalHours: Number(durationHours.toFixed(2)),
-      rentalDays
+      pricingMode: selection.pricingMode,
+      unitRate: selection.unitRate,
+      unitLabel: selection.unitLabel,
+      rentalHours: selection.rentalHours,
+      rentalDays: selection.rentalDays,
+      slotCount: selection.slotCount
     }
   };
 }
@@ -620,8 +797,11 @@ export async function createOrder(actor: Actor, payload: unknown) {
           ownerId: quote.tool.ownerId,
           toolId: quote.tool.id,
           quantity: input.quantity,
-          startDatetime: input.startDatetime,
-          endDatetime: input.endDatetime,
+          pricingMode: quote.selection.pricingMode,
+          slotKey: quote.selection.slotKey,
+          slotLabelSnapshot: quote.selection.slotLabel,
+          startDatetime: quote.selection.startDatetime,
+          endDatetime: quote.selection.endDatetime,
           deliveryAddress: getStructuredDeliveryAddress(input),
           deliveryLat: resolveDeliveryCoordinates(input).latitude,
           deliveryLng: resolveDeliveryCoordinates(input).longitude,
@@ -643,13 +823,13 @@ export async function createOrder(actor: Actor, payload: unknown) {
         }
       });
 
-      await tx.toolAvailabilityBlock.create({
-        data: {
+      await tx.toolAvailabilityBlock.createMany({
+        data: quote.selection.blockWindows.map((window) => ({
           toolId: quote.tool.id,
-          startDate: input.startDatetime,
-          endDate: input.endDatetime,
-          reason: getOrderBlockReason(order.id)
-        }
+          startDate: window.start,
+          endDate: window.end,
+          reason: getOrderBlockReason(order.id, quote.selection.pricingMode)
+        }))
       });
 
       return {
@@ -657,9 +837,16 @@ export async function createOrder(actor: Actor, payload: unknown) {
         status: order.status,
         quantity: order.quantity,
         tool: order.tool,
+        pricingMode: order.pricingMode,
+        slotKey: order.slotKey,
+        slotLabel: order.slotLabelSnapshot,
         startDatetime: order.startDatetime.toISOString(),
         endDatetime: order.endDatetime.toISOString(),
         deliveryAddress: order.deliveryAddress,
+        rentalWindow: {
+          startDatetime: quote.selection.startDatetime.toISOString(),
+          endDatetime: quote.selection.endDatetime.toISOString()
+        },
         priceBreakdown: quote.priceBreakdown,
         createdAt: order.createdAt.toISOString()
       };
@@ -686,9 +873,12 @@ export async function previewOrder(actor: Actor, payload: unknown) {
         id: quote.tool.id,
         name: quote.tool.name
       },
+      pricingMode: quote.selection.pricingMode,
+      slotKey: quote.selection.slotKey,
+      slotLabel: quote.selection.slotLabel,
       rentalWindow: {
-        startDatetime: input.startDatetime.toISOString(),
-        endDatetime: input.endDatetime.toISOString()
+        startDatetime: quote.selection.startDatetime.toISOString(),
+        endDatetime: quote.selection.endDatetime.toISOString()
       },
       quantity: input.quantity,
       kyc: quote.kyc,
@@ -795,6 +985,9 @@ export async function listOrders(actor: Actor, query: unknown) {
     items: orders.map((order) => ({
       id: order.id,
       status: order.status,
+      pricingMode: order.pricingMode,
+      slotKey: order.slotKey,
+      slotLabel: order.slotLabelSnapshot,
       quantity: order.quantity,
       toolPrice: toNumber(order.toolPrice),
       deliveryCharge: toNumber(order.deliveryCharge),
@@ -869,6 +1062,9 @@ export async function getOrderById(orderId: string, actor: Actor) {
   return {
     id: order.id,
     status: order.status,
+    pricingMode: order.pricingMode,
+    slotKey: order.slotKey,
+    slotLabel: order.slotLabelSnapshot,
     quantity: order.quantity,
     startDatetime: order.startDatetime.toISOString(),
     endDatetime: order.endDatetime.toISOString(),
@@ -1048,6 +1244,7 @@ export async function cancelOrder(orderId: string, actor: Actor, payload: unknow
         ownerId: true,
         renterId: true,
         toolId: true,
+        pricingMode: true,
         startDatetime: true,
         endDatetime: true,
         status: true
@@ -1081,9 +1278,14 @@ export async function cancelOrder(orderId: string, actor: Actor, payload: unknow
     await tx.toolAvailabilityBlock.deleteMany({
       where: {
         toolId: order.toolId,
-        startDate: order.startDatetime,
-        endDate: order.endDatetime,
-        reason: getOrderBlockReason(order.id)
+        OR: [
+          {
+            reason: getOrderBlockReason(order.id, order.pricingMode)
+          },
+          {
+            reason: `ORDER:${order.id}`
+          }
+        ]
       }
     });
 

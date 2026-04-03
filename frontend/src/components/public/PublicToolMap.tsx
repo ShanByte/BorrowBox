@@ -71,7 +71,7 @@ export function PublicToolMap({ tools }: PublicToolMapProps) {
                     </span>
                   </div>
                   <p className="text-sm font-semibold text-slate-950">
-                    {formatCompactCurrency(tool.priceDaily)} / day
+                    From {formatCompactCurrency(tool.pricing.startingPrice)}
                   </p>
                   <Link to={`/tools/${tool.id}`} className="text-sm font-semibold text-primary">
                     View details

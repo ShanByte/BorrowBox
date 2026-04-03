@@ -7,10 +7,9 @@ import {
   MapPin,
   ShieldCheck,
   Star,
-  Truck,
   Video
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { AvailabilityCalendar } from "../../components/public/AvailabilityCalendar";
@@ -20,23 +19,47 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { usePageMeta } from "../../hooks/usePageMeta";
-import { getPublicToolById, getPublicTools } from "../../services/publicTool.service";
+import { getPublicToolAvailability, getPublicToolById, getPublicTools } from "../../services/publicTool.service";
 import { useAuthStore } from "../../store/authStore";
 import { getWorkspaceHomePath } from "../../utils/authNavigation";
-import { formatCompactCurrency, calculateBookingDays, calculateDeliveryFee } from "../../utils/publicSite";
+import { calculateHourlyDuration, calculateInclusiveDays, formatPricingModeLabel, type PricingMode, type SlotKey } from "../../utils/rentalModes";
+import { formatCompactCurrency } from "../../utils/publicSite";
 
 function buildInitialDate(offsetDays: number) {
   return format(addDays(new Date(), offsetDays), "yyyy-MM-dd");
+}
+
+function buildInitialDateTime(offsetDays: number, hour: number) {
+  const value = addDays(new Date(), offsetDays);
+  value.setHours(hour, 0, 0, 0);
+  const offsetMs = value.getTimezoneOffset() * 60000;
+  return new Date(value.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function getEnabledPricingModes(pricing: {
+  day: { enabled: boolean };
+  hour: { enabled: boolean };
+  slot: { enabled: boolean };
+}) {
+  return [
+    pricing.day.enabled ? "DAILY" : null,
+    pricing.hour.enabled ? "HOURLY" : null,
+    pricing.slot.enabled ? "SLOT_BASED" : null
+  ].filter((value): value is PricingMode => value !== null);
 }
 
 export function ToolDetailPage() {
   const { id = "" } = useParams();
   const { user, activeRole } = useAuthStore();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const [bookingStart, setBookingStart] = useState(buildInitialDate(1));
-  const [bookingEnd, setBookingEnd] = useState(buildInitialDate(2));
-  const [needsDelivery, setNeedsDelivery] = useState(true);
-  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState(7);
+  const [selectedMode, setSelectedMode] = useState<PricingMode>("DAILY");
+  const [dayStartDate, setDayStartDate] = useState(buildInitialDate(1));
+  const [dayEndDate, setDayEndDate] = useState(buildInitialDate(2));
+  const [hourlyStartDatetime, setHourlyStartDatetime] = useState(buildInitialDateTime(1, 9));
+  const [hourlyEndDatetime, setHourlyEndDatetime] = useState(buildInitialDateTime(1, 13));
+  const [slotStartDate, setSlotStartDate] = useState(buildInitialDate(1));
+  const [slotEndDate, setSlotEndDate] = useState(buildInitialDate(1));
+  const [selectedSlotKey, setSelectedSlotKey] = useState<SlotKey>("MORNING");
 
   const toolQuery = useQuery({
     queryKey: ["public", "tool", id],
@@ -71,23 +94,87 @@ export function ToolDetailPage() {
   const canBookAsRenter = user?.roles.includes("RENTER") ?? false;
   const activeImage = tool?.images[activeImageIndex] ?? tool?.images[0] ?? null;
 
+  useEffect(() => {
+    if (!tool) {
+      return;
+    }
+
+    setSelectedMode(tool.pricing.preferredMode);
+  }, [tool]);
+
+  const enabledPricingModes = useMemo(
+    () => (tool ? getEnabledPricingModes(tool.pricing) : []),
+    [tool]
+  );
+
+  const selectedAvailabilityDate =
+    selectedMode === "HOURLY" ? hourlyStartDatetime.slice(0, 10) : selectedMode === "SLOT_BASED" ? slotStartDate : dayStartDate;
+
+  const availabilityQuery = useQuery({
+    queryKey: ["public", "tool", id, "availability", selectedAvailabilityDate],
+    queryFn: () => getPublicToolAvailability(id, { date: selectedAvailabilityDate, lookaheadDays: 10 }),
+    enabled: Boolean(id) && Boolean(selectedAvailabilityDate)
+  });
+
   const bookingSummary = useMemo(() => {
     if (!tool) {
       return null;
     }
 
-    const bookingDays = calculateBookingDays(bookingStart, bookingEnd);
-    const rentTotal = bookingDays * tool.priceDaily;
-    const deliveryFee = needsDelivery ? calculateDeliveryFee(deliveryDistanceKm) : 0;
+    if (selectedMode === "HOURLY") {
+      const hours = calculateHourlyDuration(hourlyStartDatetime, hourlyEndDatetime);
+      const rate = tool.pricing.hour.rate ?? 0;
+
+      return {
+        label: `${hours} hour${hours === 1 ? "" : "s"} x ${formatCompactCurrency(rate)}`,
+        rentTotal: hours * rate,
+        payableNow: hours * rate + tool.securityDeposit
+      };
+    }
+
+    if (selectedMode === "SLOT_BASED") {
+      const slotCount = calculateInclusiveDays(slotStartDate, slotEndDate);
+      const rate = tool.pricing.slot.rate ?? 0;
+
+      return {
+        label: `${slotCount} slot${slotCount === 1 ? "" : "s"} x ${formatCompactCurrency(rate)}`,
+        rentTotal: slotCount * rate,
+        payableNow: slotCount * rate + tool.securityDeposit
+      };
+    }
+
+    const bookingDays = calculateInclusiveDays(dayStartDate, dayEndDate);
+    const rate = tool.pricing.day.rate ?? 0;
 
     return {
-      bookingDays,
-      rentTotal,
-      deliveryFee,
-      totalBeforeDeposit: rentTotal + deliveryFee,
-      payableNow: rentTotal + deliveryFee + tool.securityDeposit
+      label: `${bookingDays} day${bookingDays === 1 ? "" : "s"} x ${formatCompactCurrency(rate)}`,
+      rentTotal: bookingDays * rate,
+      payableNow: bookingDays * rate + tool.securityDeposit
     };
-  }, [bookingEnd, bookingStart, deliveryDistanceKm, needsDelivery, tool]);
+  }, [dayEndDate, dayStartDate, hourlyEndDatetime, hourlyStartDatetime, selectedMode, slotEndDate, slotStartDate, tool]);
+
+  const bookingHref = useMemo(() => {
+    if (!tool) {
+      return "";
+    }
+
+    const params = new URLSearchParams();
+    params.set("mode", selectedMode);
+
+    if (selectedMode === "HOURLY") {
+      params.set("startDatetime", hourlyStartDatetime);
+      params.set("endDatetime", hourlyEndDatetime);
+    } else if (selectedMode === "SLOT_BASED") {
+      params.set("startDate", slotStartDate);
+      params.set("endDate", slotEndDate);
+      params.set("slotKey", selectedSlotKey);
+    } else {
+      params.set("startDate", dayStartDate);
+      params.set("endDate", dayEndDate);
+    }
+
+    return `/book/${tool.id}?${params.toString()}`;
+  }, [dayEndDate, dayStartDate, hourlyEndDatetime, hourlyStartDatetime, selectedMode, selectedSlotKey, slotEndDate, slotStartDate, tool]);
 
   if (toolQuery.isPending) {
     return (
@@ -161,8 +248,8 @@ export function ToolDetailPage() {
 
               <div className="rounded-[28px] bg-slate-950 px-5 py-4 text-white">
                 <p className="text-xs uppercase tracking-[0.18em] text-white/70">Starting at</p>
-                <p className="mt-2 text-3xl font-black">{formatCompactCurrency(tool.priceDaily)}</p>
-                <p className="text-sm text-white/75">per day</p>
+                <p className="mt-2 text-3xl font-black">{formatCompactCurrency(tool.pricing.startingPrice)}</p>
+                <p className="text-sm text-white/75">from the enabled rates</p>
               </div>
             </div>
 
@@ -295,12 +382,8 @@ export function ToolDetailPage() {
               <Card className="p-6">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">
-                      Booking Estimator
-                    </p>
-                    <h2 className="mt-2 text-2xl font-black text-slate-950">
-                      Plan the cost before you sign in.
-                    </h2>
+                    <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">Choose your rental mode</p>
+                    <h2 className="mt-2 text-2xl font-black text-slate-950">Plan the right pricing mode before you sign in.</h2>
                   </div>
                   <div className="rounded-2xl bg-blue-100 p-3 text-primary">
                     <CalendarDays className="h-5 w-5" />
@@ -308,72 +391,102 @@ export function ToolDetailPage() {
                 </div>
 
                 <div className="mt-6 space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <label className="block">
-                      <span className="text-sm font-semibold text-slate-700">Start date</span>
-                      <input
-                        type="date"
-                        value={bookingStart}
-                        min={buildInitialDate(1)}
-                        onChange={(event) => setBookingStart(event.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-sm font-semibold text-slate-700">End date</span>
-                      <input
-                        type="date"
-                        value={bookingEnd}
-                        min={bookingStart}
-                        onChange={(event) => setBookingEnd(event.target.value)}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary"
-                      />
-                    </label>
+                  <div className="grid gap-3">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {enabledPricingModes.map((modeOption) => (
+                        <button
+                          key={modeOption}
+                          type="button"
+                          onClick={() => setSelectedMode(modeOption)}
+                          className={`rounded-2xl border p-4 text-left transition-all ${
+                            selectedMode === modeOption
+                              ? "border-accent bg-[#eef8f5]"
+                              : "border-slate-200 bg-slate-50 hover:border-primary"
+                          }`}
+                        >
+                          <p className="text-sm font-semibold text-ink">{formatPricingModeLabel(modeOption)}</p>
+                          <p className="mt-2 text-sm text-muted">
+                            {formatCompactCurrency(
+                              modeOption === "HOURLY"
+                                ? tool.pricing.hour.rate ?? 0
+                                : modeOption === "SLOT_BASED"
+                                  ? tool.pricing.slot.rate ?? 0
+                                  : tool.pricing.day.rate ?? 0
+                            )}
+                            /{modeOption === "HOURLY" ? "hour" : modeOption === "SLOT_BASED" ? "slot" : "day"}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
-                  <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
-                    Need delivery support
-                    <input
-                      type="checkbox"
-                      checked={needsDelivery}
-                      onChange={(event) => setNeedsDelivery(event.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
-                    />
-                  </label>
+                  {selectedMode === "DAILY" ? (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-sm font-semibold text-slate-700">Start date</span>
+                        <input type="date" value={dayStartDate} min={buildInitialDate(1)} onChange={(event) => setDayStartDate(event.target.value)} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary" />
+                      </label>
+                      <label className="block">
+                        <span className="text-sm font-semibold text-slate-700">End date</span>
+                        <input type="date" value={dayEndDate} min={dayStartDate} onChange={(event) => setDayEndDate(event.target.value)} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary" />
+                      </label>
+                    </div>
+                  ) : null}
 
-                  {needsDelivery && (
-                    <label className="block">
-                      <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700">
-                        <Truck className="h-4 w-4 text-primary" />
-                        Estimated delivery distance
-                      </span>
-                      <select
-                        value={deliveryDistanceKm}
-                        onChange={(event) => setDeliveryDistanceKm(Number(event.target.value))}
-                        className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary"
-                      >
-                        <option value="5">Within 5 km</option>
-                        <option value="7">Within 7 km</option>
-                        <option value="10">Around 10 km</option>
-                        <option value="15">Around 15 km</option>
-                        <option value="20">Around 20 km</option>
-                      </select>
-                    </label>
-                  )}
+                  {selectedMode === "HOURLY" ? (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-sm font-semibold text-slate-700">Start time</span>
+                        <input type="datetime-local" value={hourlyStartDatetime} onChange={(event) => setHourlyStartDatetime(event.target.value)} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary" />
+                      </label>
+                      <label className="block">
+                        <span className="text-sm font-semibold text-slate-700">End time</span>
+                        <input type="datetime-local" value={hourlyEndDatetime} onChange={(event) => setHourlyEndDatetime(event.target.value)} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary" />
+                      </label>
+                    </div>
+                  ) : null}
+
+                  {selectedMode === "SLOT_BASED" ? (
+                    <>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <label className="block">
+                          <span className="text-sm font-semibold text-slate-700">Start date</span>
+                          <input type="date" value={slotStartDate} min={buildInitialDate(1)} onChange={(event) => setSlotStartDate(event.target.value)} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary" />
+                        </label>
+                        <label className="block">
+                          <span className="text-sm font-semibold text-slate-700">End date</span>
+                          <input type="date" value={slotEndDate} min={slotStartDate} onChange={(event) => setSlotEndDate(event.target.value)} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-primary" />
+                        </label>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        {tool.pricing.slot.slots.map((slot) => (
+                          <button
+                            key={slot.key}
+                            type="button"
+                            onClick={() => setSelectedSlotKey(slot.key)}
+                            className={`rounded-2xl border p-4 text-left transition ${selectedSlotKey === slot.key ? "border-accent bg-[#eef8f5]" : "border-slate-200 bg-slate-50 hover:border-primary"}`}
+                          >
+                            <p className="text-sm font-semibold text-ink">{slot.label}</p>
+                            <p className="mt-1 text-xs text-muted">
+                              {String(slot.startHour).padStart(2, "0")}:00 to {String(slot.endHour).padStart(2, "0")}:00
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : null}
                 </div>
 
                 {bookingSummary && (
                   <div className="mt-6 rounded-[28px] bg-slate-950 p-5 text-white">
                     <div className="space-y-3 text-sm">
                       <div className="flex items-center justify-between gap-3">
-                        <span>Rental ({bookingSummary.bookingDays} days)</span>
+                        <span>{bookingSummary.label}</span>
                         <span>{formatCompactCurrency(bookingSummary.rentTotal)}</span>
                       </div>
                       <div className="flex items-center justify-between gap-3">
-                        <span>Delivery fee</span>
-                        <span>
-                          {needsDelivery ? formatCompactCurrency(bookingSummary.deliveryFee) : "Included"}
-                        </span>
+                        <span>Current availability</span>
+                        <span>{availabilityQuery.data?.day.status ?? "Checking"}</span>
                       </div>
                       <div className="flex items-center justify-between gap-3">
                         <span>Refundable deposit</span>
@@ -383,7 +496,7 @@ export function ToolDetailPage() {
 
                     <div className="mt-5 border-t border-white/15 pt-4">
                       <div className="flex items-center justify-between gap-3 text-sm">
-                        <span>Total before deposit refund</span>
+                        <span>Total before delivery and platform fees</span>
                         <span>{formatCompactCurrency(bookingSummary.payableNow)}</span>
                       </div>
                     </div>
@@ -393,7 +506,7 @@ export function ToolDetailPage() {
                 <div className="mt-6 space-y-3">
                   {user ? (
                     canBookAsRenter ? (
-                      <Link to={`/book/${tool.id}`}>
+                      <Link to={bookingHref}>
                         <Button className="w-full">Continue to booking wizard</Button>
                       </Link>
                     ) : (
@@ -421,8 +534,7 @@ export function ToolDetailPage() {
                     <div>
                       <p className="text-sm font-semibold text-slate-950">Trust signals</p>
                       <p className="mt-1 text-sm leading-6 text-slate-600">
-                        Verified owners, visible deposit, and availability history are shown before
-                        the booking flow starts.
+                        Enabled rental modes, visible deposit, and translated cross-mode availability are shown before the booking flow starts.
                       </p>
                     </div>
                   </div>

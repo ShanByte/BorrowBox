@@ -20,7 +20,13 @@ import type {
 import type { ToolCategoryOption } from "../../services/toolAdmin.service";
 import { formatCurrency, formatStatusLabel } from "../../utils/memberUi";
 import type { OwnerToolDraft } from "../../utils/ownerToolDraft";
-import { getPricingModeLabel, getPrimaryRateCopy } from "../../utils/ownerWorkspace";
+import { getPricingModeLabel } from "../../utils/ownerWorkspace";
+import {
+  formatPricingModeDescription,
+  formatPricingModeLabel,
+  SLOT_DEFINITIONS,
+  type PricingMode
+} from "../../utils/rentalModes";
 
 const stepDefinitions = [
   {
@@ -79,23 +85,26 @@ function getDraftValidation(
   suggestedImage: ToolImageSuggestion | null | undefined
 ) {
   const media = getDraftMedia(draft, suggestedImage);
+  const enabledModeCount = [
+    draft.dayPricingEnabled,
+    draft.hourlyPricingEnabled,
+    draft.slotPricingEnabled
+  ].filter(Boolean).length;
   const stepErrors = {
     details:
       !draft.name.trim() ||
       !draft.categoryId ||
-      !draft.description.trim() ||
-      (draft.pricingMode === "SLOT_BASED" && !draft.slotLabel.trim()),
+      !draft.description.trim(),
     pricing:
-      !draft.priceDaily ||
+      enabledModeCount === 0 ||
       !draft.securityDeposit ||
-      ((draft.pricingMode === "HOURLY" || draft.pricingMode === "SLOT_BASED") &&
-        !draft.priceHourly),
+      (draft.dayPricingEnabled && !draft.dayRate) ||
+      (draft.hourlyPricingEnabled && !draft.hourlyRate) ||
+      (draft.slotPricingEnabled && !draft.slotRate),
     pickup:
       !draft.addressText.trim() ||
       !draft.city.trim() ||
-      !draft.pincode.trim() ||
-      !draft.latitude.trim() ||
-      !draft.longitude.trim(),
+      !draft.pincode.trim(),
     gallery: media.effectiveImages.length < 1 || !draft.videoUrl.trim()
   };
 
@@ -112,6 +121,20 @@ function buildPayload(
   suggestedImage: ToolImageSuggestion | null | undefined
 ): ToolMutationPayload {
   const { effectiveImages } = getDraftMedia(draft, suggestedImage);
+  const enabledRates = [
+    draft.dayPricingEnabled && draft.dayRate ? Number(draft.dayRate) : null,
+    draft.hourlyPricingEnabled && draft.hourlyRate ? Number(draft.hourlyRate) : null,
+    draft.slotPricingEnabled && draft.slotRate ? Number(draft.slotRate) : null
+  ].filter((value): value is number => value !== null);
+  const legacyDailyRate = draft.dayRate
+    ? Number(draft.dayRate)
+    : enabledRates[0] ?? undefined;
+  const legacyHourlyRate =
+    draft.hourlyRate && draft.pricingMode === "HOURLY"
+      ? Number(draft.hourlyRate)
+      : draft.slotRate && draft.pricingMode === "SLOT_BASED"
+        ? Number(draft.slotRate)
+        : undefined;
 
   return {
     categoryId: draft.categoryId,
@@ -122,19 +145,41 @@ function buildPayload(
     weightKg: draft.weightKg ? Number(draft.weightKg) : undefined,
     condition: draft.condition,
     pricingMode: draft.pricingMode,
-    slotLabel: draft.pricingMode === "SLOT_BASED" ? draft.slotLabel.trim() : undefined,
-    priceHourly: draft.priceHourly ? Number(draft.priceHourly) : undefined,
-    priceDaily: Number(draft.priceDaily),
+    dayPricingEnabled: draft.dayPricingEnabled,
+    hourlyPricingEnabled: draft.hourlyPricingEnabled,
+    slotPricingEnabled: draft.slotPricingEnabled,
+    dayRate: draft.dayRate ? Number(draft.dayRate) : undefined,
+    hourlyRate: draft.hourlyRate ? Number(draft.hourlyRate) : undefined,
+    slotRate: draft.slotRate ? Number(draft.slotRate) : undefined,
+    slotLabel: draft.slotLabel.trim() || "Morning / Afternoon / Evening",
+    priceHourly: legacyHourlyRate,
+    priceDaily: legacyDailyRate,
     securityDeposit: Number(draft.securityDeposit),
     videoUrl: draft.videoUrl.trim(),
     addressText: draft.addressText.trim(),
     city: draft.city.trim(),
     pincode: draft.pincode.trim(),
-    latitude: Number(draft.latitude),
-    longitude: Number(draft.longitude),
+    latitude: draft.latitude ? Number(draft.latitude) : undefined,
+    longitude: draft.longitude ? Number(draft.longitude) : undefined,
     isAvailable: draft.isAvailable,
     images: effectiveImages
   };
+}
+
+function getDraftPrimaryRate(draft: OwnerToolDraft) {
+  if (draft.pricingMode === "HOURLY" && draft.hourlyRate) {
+    return `${formatCurrency(Number(draft.hourlyRate))} / hour`;
+  }
+
+  if (draft.pricingMode === "SLOT_BASED" && draft.slotRate) {
+    return `${formatCurrency(Number(draft.slotRate))} / slot`;
+  }
+
+  if (draft.dayRate) {
+    return `${formatCurrency(Number(draft.dayRate))} / day`;
+  }
+
+  return "Add a rate";
 }
 
 function stepIcon(stepIndex: number) {
@@ -196,15 +241,7 @@ export function OwnerToolWizard({
 }) {
   const [step, setStep] = useState(0);
   const validation = useMemo(() => getDraftValidation(draft, suggestedImage), [draft, suggestedImage]);
-
-  const summaryRate = getPrimaryRateCopy({
-    approvalStatus: "APPROVED",
-    isAvailable: draft.isAvailable,
-    pricingMode: draft.pricingMode,
-    slotLabel: draft.slotLabel,
-    priceHourly: draft.priceHourly ? Number(draft.priceHourly) : null,
-    priceDaily: draft.priceDaily ? Number(draft.priceDaily) : 0
-  });
+  const summaryRate = getDraftPrimaryRate(draft);
 
   const goNext = () => setStep((current) => Math.min(current + 1, stepDefinitions.length - 1));
   const goBack = () => setStep((current) => Math.max(current - 1, 0));
@@ -382,93 +419,199 @@ export function OwnerToolWizard({
                 />
               </label>
 
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Primary pricing mode</span>
-                <select
-                  value={draft.pricingMode}
-                  onChange={(event) =>
-                    onChange({
-                      ...draft,
-                      pricingMode: event.target.value as OwnerToolDraft["pricingMode"],
-                      slotLabel:
-                        event.target.value === "SLOT_BASED" ? draft.slotLabel : ""
-                    })
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                >
-                  <option value="DAILY">Daily first</option>
-                  <option value="HOURLY">Hourly first</option>
-                  <option value="SLOT_BASED">Slot based</option>
-                </select>
-              </label>
-
-              {draft.pricingMode === "SLOT_BASED" && (
-                <label className="block md:col-span-2">
-                  <span className="text-sm font-medium text-slate-700">Slot label</span>
-                  <input
-                    value={draft.slotLabel}
-                    onChange={(event) => onChange({ ...draft, slotLabel: event.target.value })}
-                    placeholder="e.g. half-day slot, morning slot, 4-hour shift"
-                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                  />
-                </label>
-              )}
+              <div className="block rounded-card border border-[#d7ece7] bg-[#f4fbf8] p-4 md:col-span-2">
+                <p className="text-sm font-semibold text-ink">Pricing modes come next</p>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  In the next step you can enable day, hourly, and slot pricing together, set a
+                  rate for each mode, and choose which one renters see first.
+                </p>
+              </div>
             </div>
           )}
 
           {step === 1 && (
-            <div className="mt-6 grid gap-4 md:grid-cols-2">
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Size or kit details</span>
-                <input
-                  value={draft.sizeDescription}
-                  onChange={(event) => onChange({ ...draft, sizeDescription: event.target.value })}
-                  placeholder="Compact, 5-piece set, 18V battery bundle"
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Weight (kg)</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value={draft.weightKg}
-                  onChange={(event) => onChange({ ...draft, weightKg: event.target.value })}
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
-
-              {(draft.pricingMode === "HOURLY" || draft.pricingMode === "SLOT_BASED") && (
+            <div className="mt-6 space-y-6">
+              <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
-                  <span className="text-sm font-medium text-slate-700">
-                    {draft.pricingMode === "SLOT_BASED" ? "Slot rate" : "Hourly rate"}
-                  </span>
+                  <span className="text-sm font-medium text-slate-700">Size or kit details</span>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={draft.priceHourly}
-                    onChange={(event) => onChange({ ...draft, priceHourly: event.target.value })}
+                    value={draft.sizeDescription}
+                    onChange={(event) => onChange({ ...draft, sizeDescription: event.target.value })}
+                    placeholder="Compact, 5-piece set, 18V battery bundle"
                     className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
                   />
                 </label>
-              )}
+
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-700">Weight (kg)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={draft.weightKg}
+                    onChange={(event) => onChange({ ...draft, weightKg: event.target.value })}
+                    className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                  />
+                </label>
+              </div>
+
+              <div className="rounded-card border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-semibold text-ink">Pricing toggle section</p>
+                    <p className="mt-2 text-sm leading-6 text-muted">
+                      Enable every rental mode you want to offer. At least one mode must stay on.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[#eef8f5] px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-accent">
+                    Required
+                  </span>
+                </div>
+
+                <div className="mt-5 flex flex-wrap gap-3">
+                  {(["DAILY", "HOURLY", "SLOT_BASED"] as PricingMode[]).map((modeKey) => {
+                    const isActive = draft.pricingMode === modeKey;
+
+                    return (
+                      <button
+                        key={modeKey}
+                        type="button"
+                        onClick={() => onChange({ ...draft, pricingMode: modeKey })}
+                        className={`rounded-2xl border px-4 py-3 text-sm font-semibold transition ${
+                          isActive
+                            ? "border-accent bg-[#eef8f5] text-accent"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-primary"
+                        }`}
+                      >
+                        {formatPricingModeLabel(modeKey)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-5 grid gap-4 xl:grid-cols-3">
+                  <div
+                    className={`rounded-card border p-4 transition ${
+                      draft.pricingMode === "DAILY" ? "border-accent bg-[#f5fffb]" : "border-slate-200 bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-ink">Day Rate</p>
+                        <p className="mt-1 text-sm leading-6 text-muted">
+                          {formatPricingModeDescription("DAILY")}
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={draft.dayPricingEnabled}
+                        onChange={(event) =>
+                          onChange({ ...draft, dayPricingEnabled: event.target.checked })
+                        }
+                        className="mt-1 h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"
+                      />
+                    </div>
+                    <label className="mt-4 block">
+                      <span className="text-sm font-medium text-slate-700">₹ per day</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        disabled={!draft.dayPricingEnabled}
+                        value={draft.dayRate}
+                        onChange={(event) => onChange({ ...draft, dayRate: event.target.value })}
+                        className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary disabled:bg-slate-100"
+                      />
+                    </label>
+                  </div>
+
+                  <div
+                    className={`rounded-card border p-4 transition ${
+                      draft.pricingMode === "HOURLY" ? "border-accent bg-[#f5fffb]" : "border-slate-200 bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-ink">Hourly Rate</p>
+                        <p className="mt-1 text-sm leading-6 text-muted">
+                          {formatPricingModeDescription("HOURLY")}
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={draft.hourlyPricingEnabled}
+                        onChange={(event) =>
+                          onChange({ ...draft, hourlyPricingEnabled: event.target.checked })
+                        }
+                        className="mt-1 h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"
+                      />
+                    </div>
+                    <label className="mt-4 block">
+                      <span className="text-sm font-medium text-slate-700">₹ per hour</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        disabled={!draft.hourlyPricingEnabled}
+                        value={draft.hourlyRate}
+                        onChange={(event) => onChange({ ...draft, hourlyRate: event.target.value })}
+                        className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary disabled:bg-slate-100"
+                      />
+                    </label>
+                  </div>
+
+                  <div
+                    className={`rounded-card border p-4 transition ${
+                      draft.pricingMode === "SLOT_BASED" ? "border-accent bg-[#f5fffb]" : "border-slate-200 bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-ink">Slot Rate</p>
+                        <p className="mt-1 text-sm leading-6 text-muted">
+                          {formatPricingModeDescription("SLOT_BASED")}
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={draft.slotPricingEnabled}
+                        onChange={(event) =>
+                          onChange({ ...draft, slotPricingEnabled: event.target.checked })
+                        }
+                        className="mt-1 h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"
+                      />
+                    </div>
+                    <label className="mt-4 block">
+                      <span className="text-sm font-medium text-slate-700">₹ per slot</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        disabled={!draft.slotPricingEnabled}
+                        value={draft.slotRate}
+                        onChange={(event) => onChange({ ...draft, slotRate: event.target.value })}
+                        className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary disabled:bg-slate-100"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="mt-5 rounded-2xl border border-[#d7ece7] bg-[#f4fbf8] p-4">
+                  <p className="text-sm font-semibold text-ink">Fixed slot definition</p>
+                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                    {SLOT_DEFINITIONS.map((slot) => (
+                      <div key={slot.key} className="rounded-2xl bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">
+                        <p className="font-semibold text-ink">{slot.label}</p>
+                        <p className="mt-1">
+                          {slot.startHour}:00 - {slot.endHour}:00
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
 
               <label className="block">
-                <span className="text-sm font-medium text-slate-700">Daily fallback rate</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={draft.priceDaily}
-                  onChange={(event) => onChange({ ...draft, priceDaily: event.target.value })}
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
-
-              <label className="block md:col-span-2">
                 <span className="text-sm font-medium text-slate-700">Security deposit</span>
                 <input
                   type="number"
@@ -482,15 +625,27 @@ export function OwnerToolWizard({
                 />
               </label>
 
-              <div className="md:col-span-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
                 <p className="text-sm font-semibold text-ink">Pricing preview</p>
                 <div className="mt-3 flex flex-wrap gap-3 text-sm text-slate-600">
                   <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-800">
                     {getPricingModeLabel(draft.pricingMode, draft.slotLabel)}
                   </span>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-800">
-                    {summaryRate}
-                  </span>
+                  {draft.dayPricingEnabled && draft.dayRate ? (
+                    <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-800">
+                      {formatCurrency(Number(draft.dayRate))} / day
+                    </span>
+                  ) : null}
+                  {draft.hourlyPricingEnabled && draft.hourlyRate ? (
+                    <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-800">
+                      {formatCurrency(Number(draft.hourlyRate))} / hour
+                    </span>
+                  ) : null}
+                  {draft.slotPricingEnabled && draft.slotRate ? (
+                    <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-800">
+                      {formatCurrency(Number(draft.slotRate))} / slot
+                    </span>
+                  ) : null}
                   <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-800">
                     Deposit {formatCurrency(draft.securityDeposit ? Number(draft.securityDeposit) : 0)}
                   </span>
@@ -843,7 +998,24 @@ export function OwnerToolWizard({
                 Pricing
               </p>
               <p className="mt-2 text-sm font-semibold text-ink">{summaryRate}</p>
-              <p className="mt-1 text-sm text-muted">
+              <div className="mt-2 flex flex-wrap gap-2">
+                {draft.dayPricingEnabled ? (
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary shadow-sm">
+                    Day
+                  </span>
+                ) : null}
+                {draft.hourlyPricingEnabled ? (
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary shadow-sm">
+                    Hour
+                  </span>
+                ) : null}
+                {draft.slotPricingEnabled ? (
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary shadow-sm">
+                    Slot
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-2 text-sm text-muted">
                 {getPricingModeLabel(draft.pricingMode, draft.slotLabel)}
               </p>
             </div>

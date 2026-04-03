@@ -1,9 +1,10 @@
 import type { OwnedToolDetail, OwnedToolListItem } from "../services/member.service";
 import { formatCurrency } from "./memberUi";
+import { formatPricingModeLabel } from "./rentalModes";
 
 type OwnerToolLike = Pick<
   OwnedToolListItem,
-  "approvalStatus" | "isAvailable" | "pricingMode" | "slotLabel" | "priceHourly" | "priceDaily"
+  "approvalStatus" | "isAvailable" | "pricingMode" | "slotLabel" | "priceHourly" | "priceDaily" | "pricing"
 > &
   Partial<Pick<OwnedToolDetail, "slotLabel">>;
 
@@ -40,24 +41,20 @@ export function getPricingModeLabel(
   slotLabel?: string | null
 ): string {
   if (pricingMode === "SLOT_BASED") {
-    return slotLabel?.trim() ? `Slot based (${slotLabel.trim()})` : "Slot based";
+    return slotLabel?.trim() ? `${formatPricingModeLabel(pricingMode)} (${slotLabel.trim()})` : formatPricingModeLabel(pricingMode);
   }
 
-  if (pricingMode === "HOURLY") {
-    return "Hourly first";
-  }
-
-  return "Daily first";
+  return `${formatPricingModeLabel(pricingMode)} pricing`;
 }
 
 export function getPrimaryRateCopy(tool: OwnerToolLike): string {
-  if (tool.pricingMode === "SLOT_BASED" && tool.priceHourly !== null) {
-    return `${formatCurrency(tool.priceHourly)} / ${tool.slotLabel?.trim() || "slot"}`;
+  if (tool.pricing.slot.enabled && tool.pricing.slot.rate !== null && tool.pricingMode === "SLOT_BASED") {
+    return `${formatCurrency(tool.pricing.slot.rate)} / slot`;
   }
 
-  if (tool.pricingMode === "HOURLY" && tool.priceHourly !== null) {
-    return `${formatCurrency(tool.priceHourly)} / hour`;
+  if (tool.pricing.hour.enabled && tool.pricing.hour.rate !== null && tool.pricingMode === "HOURLY") {
+    return `${formatCurrency(tool.pricing.hour.rate)} / hour`;
   }
 
-  return `${formatCurrency(tool.priceDaily)} / day`;
+  return `${formatCurrency(tool.pricing.day.rate ?? tool.priceDaily)} / day`;
 }

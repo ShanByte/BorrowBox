@@ -1,6 +1,7 @@
 import api from "./api";
 import type { AdminOrderDetail, AdminOrderListItem, AdminOrdersResponse } from "./orderAdmin.service";
 import type { ToolCategoryOption } from "./toolAdmin.service";
+import type { PricingMode, RentalOrderPayload, SlotKey, ToolPricingConfig } from "../utils/rentalModes";
 
 export interface OwnedToolsParams {
   q?: string;
@@ -21,7 +22,8 @@ export interface OwnedToolListItem {
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   rejectionReason: string | null;
   isAvailable: boolean;
-  pricingMode: "DAILY" | "HOURLY" | "SLOT_BASED";
+  pricing: ToolPricingConfig;
+  pricingMode: PricingMode;
   slotLabel?: string | null;
   priceHourly: number | null;
   priceDaily: number;
@@ -56,7 +58,8 @@ export interface OwnedToolDetail {
   sizeDescription: string | null;
   weightKg: number | null;
   condition: string;
-  pricingMode: "DAILY" | "HOURLY" | "SLOT_BASED";
+  pricing: ToolPricingConfig;
+  pricingMode: PricingMode;
   slotLabel?: string | null;
   priceHourly: number | null;
   priceDaily: number;
@@ -105,10 +108,16 @@ export interface ToolMutationPayload {
   sizeDescription?: string;
   weightKg?: number;
   condition: string;
-  pricingMode?: "DAILY" | "HOURLY" | "SLOT_BASED";
+  pricingMode?: PricingMode;
+  dayPricingEnabled?: boolean;
+  hourlyPricingEnabled?: boolean;
+  slotPricingEnabled?: boolean;
+  dayRate?: number;
+  hourlyRate?: number;
+  slotRate?: number;
   slotLabel?: string;
   priceHourly?: number;
-  priceDaily: number;
+  priceDaily?: number;
   securityDeposit: number;
   videoUrl?: string;
   addressText: string;
@@ -135,6 +144,7 @@ export interface PublicToolListItem {
   description: string | null;
   city: string;
   condition: string;
+  pricing: ToolPricingConfig;
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
@@ -170,6 +180,7 @@ export interface PublicToolDetail {
   sizeDescription: string | null;
   weightKg: number | null;
   condition: string;
+  pricing: ToolPricingConfig;
   priceHourly: number | null;
   priceDaily: number;
   securityDeposit: number;
@@ -223,8 +234,6 @@ export interface PublicToolDetail {
 
 export interface CreateOrderPayload {
   toolId: string;
-  startDatetime: string;
-  endDatetime: string;
   quantity: number;
   deliveryAddress: string;
   deliveryCity: string;
@@ -234,13 +243,22 @@ export interface CreateOrderPayload {
   deliveryLng?: number;
 }
 
+export type CreateRentalOrderPayload = CreateOrderPayload & RentalOrderPayload;
+
 export interface CreateOrderResponse {
   id: string;
   status: string;
+  pricingMode: PricingMode;
+  slotKey: SlotKey | null;
+  slotLabel: string | null;
   quantity: number;
   tool: {
     id: string;
     name: string;
+  };
+  rentalWindow: {
+    startDatetime: string;
+    endDatetime: string;
   };
   startDatetime: string;
   endDatetime: string;
@@ -254,6 +272,12 @@ export interface CreateOrderResponse {
     totalAmount: number;
     distanceKm: number;
     subscriberDiscountApplied: boolean;
+    pricingMode: PricingMode;
+    unitRate: number;
+    unitLabel: string;
+    rentalHours: number;
+    rentalDays: number;
+    slotCount: number;
   };
   createdAt: string;
 }
@@ -593,7 +617,8 @@ export interface OwnerOverviewResponse {
     };
     approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
     isAvailable: boolean;
-    pricingMode: "DAILY" | "HOURLY" | "SLOT_BASED";
+    pricing: ToolPricingConfig;
+    pricingMode: PricingMode;
     slotLabel?: string | null;
     priceHourly: number | null;
     priceDaily: number;
@@ -764,7 +789,7 @@ export async function getPublicTool(id: string) {
   return data;
 }
 
-export async function createRentalOrder(payload: CreateOrderPayload) {
+export async function createRentalOrder(payload: CreateRentalOrderPayload) {
   const { data } = await api.post<CreateOrderResponse>("/api/orders", payload);
   return data;
 }

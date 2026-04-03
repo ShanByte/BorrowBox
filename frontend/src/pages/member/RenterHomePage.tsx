@@ -353,7 +353,7 @@ export function RenterHomePage() {
                   <WorkspaceChip tone="accent">{tool.category.name}</WorkspaceChip>
                 </div>
                 <div className="absolute right-4 top-4 rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary shadow-sm">
-                  {formatCurrency(tool.priceDaily)}/day
+                  From {formatCurrency(tool.pricing.startingPrice)}
                 </div>
               </div>
 

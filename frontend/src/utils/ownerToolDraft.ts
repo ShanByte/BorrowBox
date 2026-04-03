@@ -9,6 +9,12 @@ export type OwnerToolDraft = {
   weightKg: string;
   condition: string;
   pricingMode: "DAILY" | "HOURLY" | "SLOT_BASED";
+  dayPricingEnabled: boolean;
+  hourlyPricingEnabled: boolean;
+  slotPricingEnabled: boolean;
+  dayRate: string;
+  hourlyRate: string;
+  slotRate: string;
   slotLabel: string;
   priceHourly: string;
   priceDaily: string;
@@ -33,6 +39,12 @@ export function buildEmptyOwnerToolDraft(): OwnerToolDraft {
     weightKg: "",
     condition: "GOOD",
     pricingMode: "DAILY",
+    dayPricingEnabled: true,
+    hourlyPricingEnabled: false,
+    slotPricingEnabled: false,
+    dayRate: "",
+    hourlyRate: "",
+    slotRate: "",
     slotLabel: "",
     priceHourly: "",
     priceDaily: "",
@@ -58,7 +70,13 @@ export function buildOwnerToolDraftFromDetail(tool: OwnedToolDetail): OwnerToolD
     weightKg: tool.weightKg?.toString() ?? "",
     condition: tool.condition,
     pricingMode: tool.pricingMode,
-    slotLabel: tool.slotLabel ?? "",
+    dayPricingEnabled: tool.pricing.day.enabled,
+    hourlyPricingEnabled: tool.pricing.hour.enabled,
+    slotPricingEnabled: tool.pricing.slot.enabled,
+    dayRate: tool.pricing.day.rate?.toString() ?? "",
+    hourlyRate: tool.pricing.hour.rate?.toString() ?? "",
+    slotRate: tool.pricing.slot.rate?.toString() ?? "",
+    slotLabel: tool.pricing.slot.slotLabel ?? tool.slotLabel ?? "",
     priceHourly: tool.priceHourly?.toString() ?? "",
     priceDaily: tool.priceDaily.toString(),
     securityDeposit: tool.securityDeposit.toString(),

@@ -4,6 +4,7 @@ import {
   KycStatus,
   NotificationType,
   OrderStatus,
+  PricingMode,
   Prisma
 } from "@prisma/client";
 import { z } from "zod";
@@ -13,6 +14,7 @@ import { touchDeliveryPresence } from "../utils/delivery-presence";
 import { protectKycDocumentNumber } from "../utils/kyc-document";
 import { createAdminNotifications } from "../utils/notifications";
 import { prisma } from "../utils/prisma";
+import { normalizeToolPricing } from "../utils/rental-modes";
 import { generateOtp, hashOtp } from "../utils/otp";
 import { emitDeliveryUpdate } from "../utils/socket";
 import { ServiceError } from "../utils/service-error";
@@ -127,6 +129,35 @@ function toNumber(value: Prisma.Decimal | number | null | undefined): number {
 
 function roundCurrency(value: number): number {
   return Number(value.toFixed(2));
+}
+
+function serializeToolPricing(tool: {
+  pricingMode: PricingMode;
+  dayPricingEnabled: boolean;
+  hourlyPricingEnabled: boolean;
+  slotPricingEnabled: boolean;
+  dayRate: Prisma.Decimal | number | null;
+  hourlyRate: Prisma.Decimal | number | null;
+  slotRate: Prisma.Decimal | number | null;
+  slotLabel: string | null;
+  priceDaily: Prisma.Decimal | number;
+  priceHourly: Prisma.Decimal | number | null;
+}) {
+  const pricing = normalizeToolPricing(tool);
+
+  return {
+    preferredMode: pricing.preferredMode,
+    startingPrice: pricing.startingPrice,
+    day: pricing.day,
+    hour: pricing.hour,
+    slot: pricing.slot,
+    legacy: {
+      pricingMode: pricing.preferredMode,
+      priceDaily: pricing.day.rate ?? toNumber(tool.priceDaily),
+      priceHourly: pricing.hour.rate ?? toNumber(tool.priceHourly),
+      slotLabel: pricing.slot.slotLabel
+    }
+  };
 }
 
 function haversineKm(
@@ -326,29 +357,34 @@ export async function listOwnedTools(actor: Actor, query: unknown) {
   );
 
   return {
-    items: tools.map((tool) => ({
-      id: tool.id,
-      name: tool.name,
-      description: tool.description,
-      city: tool.city,
-      category: tool.category,
-      approvalStatus: tool.approvalStatus,
-      rejectionReason: tool.rejectionReason,
-      isAvailable: tool.isAvailable,
-      pricingMode: tool.pricingMode,
-      slotLabel: tool.slotLabel,
-      priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
-      priceDaily: toNumber(tool.priceDaily),
-      securityDeposit: toNumber(tool.securityDeposit),
-      videoUrl: tool.videoUrl,
-      primaryImage: tool.images[0]?.url ?? null,
-      activeOrdersCount: tool.orders.filter((order) =>
-        ["PENDING", "CONFIRMED", "ACTIVE", "DISPUTED"].includes(order.status)
-      ).length,
-      completedOrdersCount: tool.orders.filter((order) => order.status === "COMPLETED").length,
-      createdAt: tool.createdAt.toISOString(),
-      updatedAt: tool.updatedAt.toISOString()
-    })),
+    items: tools.map((tool) => {
+      const pricing = serializeToolPricing(tool);
+
+      return {
+        id: tool.id,
+        name: tool.name,
+        description: tool.description,
+        city: tool.city,
+        category: tool.category,
+        approvalStatus: tool.approvalStatus,
+        rejectionReason: tool.rejectionReason,
+        isAvailable: tool.isAvailable,
+        pricing,
+        pricingMode: pricing.legacy.pricingMode,
+        slotLabel: pricing.legacy.slotLabel,
+        priceHourly: pricing.legacy.priceHourly,
+        priceDaily: pricing.legacy.priceDaily,
+        securityDeposit: toNumber(tool.securityDeposit),
+        videoUrl: tool.videoUrl,
+        primaryImage: tool.images[0]?.url ?? null,
+        activeOrdersCount: tool.orders.filter((order) =>
+          ["PENDING", "CONFIRMED", "ACTIVE", "DISPUTED"].includes(order.status)
+        ).length,
+        completedOrdersCount: tool.orders.filter((order) => order.status === "COMPLETED").length,
+        createdAt: tool.createdAt.toISOString(),
+        updatedAt: tool.updatedAt.toISOString()
+      };
+    }),
     summary: {
       total,
       ...summary
@@ -401,6 +437,7 @@ export async function getOwnedTool(actor: Actor, toolId: string) {
   if (!tool) {
     throw new ServiceError(404, "Tool not found.");
   }
+  const pricing = serializeToolPricing(tool);
 
   return {
     id: tool.id,
@@ -410,10 +447,11 @@ export async function getOwnedTool(actor: Actor, toolId: string) {
     sizeDescription: tool.sizeDescription,
     weightKg: tool.weightKg !== null ? toNumber(tool.weightKg) : null,
     condition: tool.condition,
-    pricingMode: tool.pricingMode,
-    slotLabel: tool.slotLabel,
-    priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
-    priceDaily: toNumber(tool.priceDaily),
+    pricing,
+    pricingMode: pricing.legacy.pricingMode,
+    slotLabel: pricing.legacy.slotLabel,
+    priceHourly: pricing.legacy.priceHourly,
+    priceDaily: pricing.legacy.priceDaily,
     securityDeposit: toNumber(tool.securityDeposit),
     videoUrl: tool.videoUrl,
     addressText: tool.addressText,
@@ -614,24 +652,29 @@ export async function getOwnerOverview(actor: Actor) {
       net: roundCurrency(bucket.net),
       completedOrders: bucket.completedOrders
     })),
-    recentListings: tools.slice(0, 4).map((tool) => ({
-      id: tool.id,
-      name: tool.name,
-      city: tool.city,
-      category: tool.category,
-      approvalStatus: tool.approvalStatus,
-      isAvailable: tool.isAvailable,
-      pricingMode: tool.pricingMode,
-      slotLabel: tool.slotLabel,
-      priceHourly: tool.priceHourly !== null ? toNumber(tool.priceHourly) : null,
-      priceDaily: toNumber(tool.priceDaily),
-      videoUrl: tool.videoUrl,
-      primaryImage: tool.images[0]?.url ?? null,
-      activeOrdersCount: tool.orders.filter((order) =>
-        ["PENDING", "CONFIRMED", "ACTIVE", "DISPUTED"].includes(order.status)
-      ).length,
-      updatedAt: tool.updatedAt.toISOString()
-    })),
+    recentListings: tools.slice(0, 4).map((tool) => {
+      const pricing = serializeToolPricing(tool);
+
+      return {
+        id: tool.id,
+        name: tool.name,
+        city: tool.city,
+        category: tool.category,
+        approvalStatus: tool.approvalStatus,
+        isAvailable: tool.isAvailable,
+        pricing,
+        pricingMode: pricing.legacy.pricingMode,
+        slotLabel: pricing.legacy.slotLabel,
+        priceHourly: pricing.legacy.priceHourly,
+        priceDaily: pricing.legacy.priceDaily,
+        videoUrl: tool.videoUrl,
+        primaryImage: tool.images[0]?.url ?? null,
+        activeOrdersCount: tool.orders.filter((order) =>
+          ["PENDING", "CONFIRMED", "ACTIVE", "DISPUTED"].includes(order.status)
+        ).length,
+        updatedAt: tool.updatedAt.toISOString()
+      };
+    }),
     incomingRequests: incomingRequests.slice(0, 5).map((order) => ({
       id: order.id,
       status: order.status,

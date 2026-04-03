@@ -208,7 +208,7 @@ export function RenterBrowsePage() {
                           <h3 className="text-lg font-extrabold tracking-tight text-ink">{tool.name}</h3>
                           <p className="mt-1 text-sm text-muted">{`${tool.city} \u00b7 ${tool.owner.name}`}</p>
                         </div>
-                        <WorkspaceChip tone="navy">{formatCurrency(tool.priceDaily)}/day</WorkspaceChip>
+                        <WorkspaceChip tone="navy">From {formatCurrency(tool.pricing.startingPrice)}</WorkspaceChip>
                       </div>
 
                       <div className="mt-3 flex flex-wrap gap-2">
@@ -264,7 +264,7 @@ export function RenterBrowsePage() {
                     </WorkspaceChip>
                   </div>
                   <div className="absolute right-5 top-5 rounded-full bg-white px-4 py-1.5 text-sm font-semibold text-primary shadow-sm">
-                    {formatCurrency(selectedToolQuery.data.priceDaily)} / day
+                    From {formatCurrency(selectedToolQuery.data.pricing.startingPrice)}
                   </div>
                 </div>
 

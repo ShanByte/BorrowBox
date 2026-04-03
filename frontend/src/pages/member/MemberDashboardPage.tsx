@@ -181,7 +181,7 @@ export function MemberDashboardPage() {
                     <WorkspaceChip tone="navy">{formatStatusLabel(tool.approvalStatus)}</WorkspaceChip>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-3 text-sm text-muted">
-                    <WorkspaceChip>{formatCurrency(tool.priceDaily)}/day</WorkspaceChip>
+                    <WorkspaceChip>From {formatCurrency(tool.pricing.startingPrice)}</WorkspaceChip>
                     <WorkspaceChip tone="success">{tool.activeOrdersCount} active orders</WorkspaceChip>
                     <WorkspaceChip>{tool.completedOrdersCount} completed</WorkspaceChip>
                   </div>
@@ -215,7 +215,7 @@ export function MemberDashboardPage() {
                         {tool.city} · {tool.owner.name}
                       </p>
                     </div>
-                    <WorkspaceChip tone="gold">{formatCurrency(tool.priceDaily)}/day</WorkspaceChip>
+                    <WorkspaceChip tone="gold">From {formatCurrency(tool.pricing.startingPrice)}</WorkspaceChip>
                   </div>
                   <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted">
                     {tool.description || "This listing is ready to book."}
