@@ -1,16 +1,20 @@
-import { createHash, randomInt } from "crypto";
+import { createHmac, randomInt } from "crypto";
 
 import { redis } from "./redis";
 
 const OTP_TTL_SECONDS = 600;
 const MAX_ATTEMPTS = 3;
 
+function getHmacSecret(): string {
+  return process.env.JWT_SECRET || "borrowbox-otp-fallback-secret";
+}
+
 export function generateOtp(): string {
   return randomInt(100000, 999999).toString();
 }
 
 export function hashOtp(otp: string): string {
-  return createHash("sha256").update(otp).digest("hex");
+  return createHmac("sha256", getHmacSecret()).update(otp).digest("hex");
 }
 
 export async function storeOtp(
@@ -43,6 +47,7 @@ export async function verifyOtp(
     return false;
   }
 
+  await redis.del(key);
   return true;
 }
 

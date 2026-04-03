@@ -29,6 +29,15 @@ function safeCompare(left: string, right: string): boolean {
   return crypto.timingSafeEqual(leftBuffer, rightBuffer);
 }
 
+function setCsrfCookie(res: Response, token: string): void {
+  res.cookie(CSRF_COOKIE_NAME, token, {
+    httpOnly: false,
+    sameSite: "strict",
+    secure: isProduction(),
+    path: "/"
+  });
+}
+
 const csrfMiddleware: RequestHandler = (req, res, next) => {
   if (isWebhookRequest(req)) {
     next();
@@ -42,12 +51,7 @@ const csrfMiddleware: RequestHandler = (req, res, next) => {
         ? existingToken
         : createCsrfToken();
 
-    res.cookie(CSRF_COOKIE_NAME, csrfToken, {
-      httpOnly: false,
-      sameSite: "strict",
-      secure: isProduction(),
-      path: "/"
-    });
+    setCsrfCookie(res, csrfToken);
     res.locals.csrfToken = csrfToken;
     next();
     return;
@@ -57,10 +61,17 @@ const csrfMiddleware: RequestHandler = (req, res, next) => {
     const cookieToken = req.cookies?.[CSRF_COOKIE_NAME];
     const headerToken = req.get(CSRF_HEADER_NAME);
 
+    if (typeof cookieToken !== "string" || cookieToken.length === 0) {
+      const freshToken = createCsrfToken();
+      setCsrfCookie(res, freshToken);
+      res.status(403).json({
+        message: "CSRF token missing. A new token has been issued — please retry the request."
+      });
+      return;
+    }
+
     if (
-      typeof cookieToken !== "string" ||
       typeof headerToken !== "string" ||
-      cookieToken.length === 0 ||
       headerToken.length === 0 ||
       !safeCompare(cookieToken, headerToken)
     ) {

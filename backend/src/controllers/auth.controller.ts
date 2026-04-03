@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
 import bcrypt from "bcrypt";
-import { z } from "zod";
 import { createHash } from "crypto";
+import jwt from "jsonwebtoken";
+import { z } from "zod";
 import { NotificationType, Prisma, Role } from "@prisma/client";
 
 import {
@@ -941,10 +942,13 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
     }
   });
   if (user) {
-    const jwt = await import("jsonwebtoken");
+    const jwtSecret = process.env.JWT_SECRET;
+    if (!jwtSecret) {
+      throw new Error("JWT_SECRET is not configured");
+    }
     const token = jwt.sign(
       { userId: user.id, purpose: "reset" },
-      process.env.JWT_SECRET!,
+      jwtSecret,
       { expiresIn: "15m" }
     );
     const tokenHash = hashOtp(token);
@@ -1016,10 +1020,13 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
   }
   const { token, newPassword } = parsed.data;
 
-  const jwt = await import("jsonwebtoken");
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret) {
+    throw new Error("JWT_SECRET is not configured");
+  }
   let decoded: { userId: string; purpose?: string };
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string; purpose?: string };
+    decoded = jwt.verify(token, jwtSecret) as { userId: string; purpose?: string };
   } catch {
     res.status(400).json({ message: "Invalid or expired reset link" });
     return;

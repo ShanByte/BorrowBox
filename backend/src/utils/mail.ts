@@ -15,6 +15,18 @@ type RegistrationVerificationEmailInput = {
 
 let transporter: nodemailer.Transporter | null = null;
 
+const HTML_ESCAPE_MAP: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;"
+};
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => HTML_ESCAPE_MAP[char] || char);
+}
+
 function isPlaceholder(value: string | undefined): boolean {
   return !value || value === "REPLACE_ME";
 }
@@ -199,6 +211,8 @@ export async function sendPasswordResetEmail({
     return;
   }
 
+  const safeLink = escapeHtml(resetLink);
+
   await sendTransactionalMail({
     to: email,
     subject: "BorrowBox password reset",
@@ -212,7 +226,7 @@ export async function sendPasswordResetEmail({
     ].join("\n"),
     html: [
       "<p>You requested a password reset for BorrowBox.</p>",
-      `<p><a href="${resetLink}">Reset your password</a></p>`,
+      `<p><a href="${safeLink}">Reset your password</a></p>`,
       "<p>This link expires in 15 minutes.</p>",
       "<p>If you did not request this email, you can ignore it.</p>"
     ].join("")
@@ -230,6 +244,11 @@ export async function sendRegistrationVerificationEmail({
     return false;
   }
 
+  const safeName = escapeHtml(name);
+  const safeOtp = escapeHtml(otp);
+  const safePhone = escapeHtml(phone);
+  const safeVerificationUrl = escapeHtml(verificationUrl);
+
   return sendTransactionalMail({
     to: email,
     subject: "Welcome to BorrowBox - verify your account",
@@ -246,13 +265,14 @@ export async function sendRegistrationVerificationEmail({
       "If you did not sign up for BorrowBox, you can ignore this email."
     ].join("\n"),
     html: [
-      `<p>Hi ${name},</p>`,
+      `<p>Hi ${safeName},</p>`,
       "<p>Welcome to BorrowBox. Your account has been created successfully.</p>",
-      `<p><strong>Your verification code:</strong> ${otp}</p>`,
-      `<p><strong>Registered phone:</strong> ${phone}</p>`,
-      `<p><a href="${verificationUrl}">Open BorrowBox verification</a></p>`,
+      `<p><strong>Your verification code:</strong> ${safeOtp}</p>`,
+      `<p><strong>Registered phone:</strong> ${safePhone}</p>`,
+      `<p><a href="${safeVerificationUrl}">Open BorrowBox verification</a></p>`,
       "<p>The code expires in 10 minutes.</p>",
       "<p>If you did not sign up for BorrowBox, you can ignore this email.</p>"
     ].join("")
   });
 }
+
