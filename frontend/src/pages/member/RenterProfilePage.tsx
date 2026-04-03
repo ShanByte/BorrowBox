@@ -14,12 +14,14 @@ import {
   createSavedAddress,
   deleteSavedAddress,
   getRenterProfile,
-  updateRenterProfile,
   updateSavedAddress,
   type SavedAddressPayload
 } from "../../services/renter.service";
+import { updateMyAccountProfile } from "../../services/account.service";
 import { formatDateTime, formatStatusLabel } from "../../utils/memberUi";
 import { useAuthStore } from "../../store/authStore";
+import { getApiErrorMessage } from "../../utils/apiError";
+import type { BorrowBoxRole } from "../../utils/authNavigation";
 
 const emptyAddressForm: SavedAddressPayload = {
   label: "",
@@ -35,6 +37,8 @@ export function RenterProfilePage() {
   const setUser = useAuthStore((state) => state.setUser);
   const currentUser = useAuthStore((state) => state.user);
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [addressForm, setAddressForm] = useState<SavedAddressPayload>(emptyAddressForm);
@@ -50,24 +54,38 @@ export function RenterProfilePage() {
     }
 
     setName(profileQuery.data.name);
+    setEmail(profileQuery.data.email);
+    setPhone(profileQuery.data.phone);
     setAvatarUrl(profileQuery.data.avatarUrl ?? "");
   }, [profileQuery.data]);
 
   const profileMutation = useMutation({
-    mutationFn: () => updateRenterProfile({ name: name.trim(), avatarUrl: avatarUrl.trim() || undefined }),
+    mutationFn: () =>
+      updateMyAccountProfile({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        avatarUrl: avatarUrl.trim() || null
+      }),
     onSuccess: async (result) => {
       toast.success("Profile updated");
       if (currentUser) {
         setUser({
           ...currentUser,
-          name: result.name
+          name: result.name,
+          email: result.email,
+          roles: result.roles as BorrowBoxRole[],
+          isEmailVerified: result.isEmailVerified,
+          isPhoneVerified: result.isPhoneVerified
         });
       }
-      await queryClient.invalidateQueries({ queryKey: ["renter", "profile"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["renter", "profile"] }),
+        queryClient.invalidateQueries({ queryKey: ["account", "profile"] })
+      ]);
     },
     onError: (error: unknown) => {
-      const axiosError = error as { response?: { data?: { message?: string } } };
-      toast.error(axiosError.response?.data?.message || "Could not update your profile");
+      toast.error(getApiErrorMessage(error, "Could not update your profile"));
     }
   });
 
@@ -159,6 +177,26 @@ export function RenterProfilePage() {
                 </div>
               </label>
               <label className="block">
+                <span className="text-sm font-semibold text-ink">Email</span>
+                <div className="input-shell mt-2">
+                  <input
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    className="w-full bg-transparent text-sm text-ink outline-none"
+                  />
+                </div>
+              </label>
+              <label className="block">
+                <span className="text-sm font-semibold text-ink">Phone</span>
+                <div className="input-shell mt-2">
+                  <input
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    className="w-full bg-transparent text-sm text-ink outline-none"
+                  />
+                </div>
+              </label>
+              <label className="block md:col-span-2">
                 <span className="text-sm font-semibold text-ink">Avatar URL</span>
                 <div className="input-shell mt-2">
                   <input
@@ -169,18 +207,22 @@ export function RenterProfilePage() {
                 </div>
               </label>
               <div className="rounded-card bg-slate-50 p-4 text-sm text-muted">
-                <p className="font-semibold text-slate-500">Email</p>
-                <p className="mt-2 text-ink">{profileQuery.data.email}</p>
+                <p className="font-semibold text-slate-500">Email verification</p>
+                <p className="mt-2 text-ink">
+                  {profileQuery.data.isEmailVerified ? "Verified" : "Pending"}
+                </p>
               </div>
               <div className="rounded-card bg-slate-50 p-4 text-sm text-muted">
-                <p className="font-semibold text-slate-500">Phone</p>
-                <p className="mt-2 text-ink">{profileQuery.data.phone}</p>
+                <p className="font-semibold text-slate-500">Phone verification</p>
+                <p className="mt-2 text-ink">
+                  {profileQuery.data.isPhoneVerified ? "Verified" : "Pending"}
+                </p>
               </div>
             </div>
 
             <button
               type="button"
-              disabled={profileMutation.isPending || !name.trim()}
+              disabled={profileMutation.isPending || !name.trim() || !email.trim() || !phone.trim()}
               onClick={() => profileMutation.mutate()}
               className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
             >

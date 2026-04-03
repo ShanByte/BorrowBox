@@ -196,6 +196,11 @@ const PaymentsPage = lazy(() =>
     default: module.PaymentsPage
   }))
 );
+const OwnerPayoutsPage = lazy(() =>
+  import("./pages/payouts/OwnerPayoutsPage").then((module) => ({
+    default: module.OwnerPayoutsPage
+  }))
+);
 const DeliveryPage = lazy(() =>
   import("./pages/delivery/DeliveryPage").then((module) => ({ default: module.DeliveryPage }))
 );
@@ -577,6 +582,7 @@ function App() {
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/orders/:id" element={<OrderDetailPage />} />
               <Route path="/payments" element={<PaymentsPage />} />
+              <Route path="/admin/owner-payouts" element={<OwnerPayoutsPage />} />
               <Route path="/delivery" element={<DeliveryPage />} />
               <Route path="/subscriptions" element={<SubscriptionsPage />} />
               <Route path="/reports" element={<ReportsPage />} />

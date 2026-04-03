@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BadgeCheck, ClipboardList, PackagePlus, Wallet } from "lucide-react";
+import { ArrowRight, BadgeCheck, ClipboardList, CreditCard, PackagePlus, Wallet } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import {
@@ -173,6 +173,41 @@ export function OwnerDashboardPage() {
             <BadgeCheck className="h-4 w-4" />
             Manage KYC
           </Link>
+
+          <div className="mt-5 rounded-card border border-slate-200 bg-white p-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+                  Owner payout account
+                </p>
+                <p className="mt-2 text-lg font-extrabold tracking-tight text-ink">
+                  {overview?.payoutAccount.ready ? "Ready for settlement" : "Needs bank details"}
+                </p>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  {overview?.payoutAccount.ready
+                    ? `${overview.payoutAccount.bankName} · ${overview.payoutAccount.accountNumberMasked}`
+                    : "Add your bank details so admins can transfer your completed-order share without follow-up."}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-emerald-50 p-3 text-emerald-700">
+                <CreditCard className="h-5 w-5" />
+              </div>
+            </div>
+
+            {overview?.payoutAccount.updatedAt ? (
+              <p className="mt-3 text-sm text-muted">
+                Last updated {formatDateTime(overview.payoutAccount.updatedAt)}
+              </p>
+            ) : null}
+
+            <Link
+              to="/app/account#owner-bank-details"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl border-2 border-emerald-500 px-4 py-3 text-sm font-semibold text-emerald-600 transition-all hover:bg-emerald-500 hover:text-white"
+            >
+              <CreditCard className="h-4 w-4" />
+              Manage payout details
+            </Link>
+          </div>
         </WorkspacePanel>
       </div>
 

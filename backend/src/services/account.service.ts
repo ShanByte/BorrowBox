@@ -1,4 +1,4 @@
-import { NotificationType } from "@prisma/client";
+import { NotificationType, Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { createAdminNotifications } from "../utils/notifications";
@@ -362,7 +362,7 @@ export async function upsertMyOwnerBankDetails(
               branchName: existing.branchName,
               upiId: existing.upiId
             }
-          : null,
+          : Prisma.JsonNull,
         newValue: {
           accountHolderName: nextDetail.accountHolderName,
           bankName: nextDetail.bankName,

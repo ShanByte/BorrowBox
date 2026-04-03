@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-table";
 import { format } from "date-fns";
 import {
+  Building2,
   Download,
   Eye,
   Loader2,
@@ -129,6 +130,71 @@ function UserProfileModal({
                 </p>
               </div>
             </div>
+
+            {userQuery.data.ownerBankDetails ? (
+              <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-500/20 dark:bg-emerald-500/10">
+                <div className="flex items-start gap-3">
+                  <div className="rounded-2xl bg-white p-3 text-emerald-700 shadow-sm dark:bg-gray-950 dark:text-emerald-300">
+                    <Building2 className="h-5 w-5" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-800 dark:text-emerald-300">
+                      Owner payout details
+                    </p>
+                    <div className="mt-4 grid gap-4 md:grid-cols-2">
+                      <div className="rounded-2xl bg-white p-4 dark:bg-gray-950">
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                          Account holder
+                        </p>
+                        <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-white">
+                          {userQuery.data.ownerBankDetails.accountHolderName}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-white p-4 dark:bg-gray-950">
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                          Bank name
+                        </p>
+                        <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-white">
+                          {userQuery.data.ownerBankDetails.bankName}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-white p-4 dark:bg-gray-950">
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                          Account number
+                        </p>
+                        <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-white">
+                          {userQuery.data.ownerBankDetails.accountNumber}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-white p-4 dark:bg-gray-950">
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                          IFSC code
+                        </p>
+                        <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-white">
+                          {userQuery.data.ownerBankDetails.ifscCode}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-white p-4 dark:bg-gray-950">
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                          Branch
+                        </p>
+                        <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-white">
+                          {userQuery.data.ownerBankDetails.branchName ?? "Not set"}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-white p-4 dark:bg-gray-950">
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">
+                          UPI ID
+                        </p>
+                        <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-white">
+                          {userQuery.data.ownerBankDetails.upiId ?? "Not set"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : null}
 
             <div className="mt-6 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
@@ -310,6 +376,25 @@ export function UsersPage() {
       )
     }),
     columnHelper.display({
+      id: "payout",
+      header: "Payout",
+      cell: ({ row }) =>
+        row.original.roles.includes("OWNER") ? (
+          <span
+            className={cn(
+              "rounded-full px-3 py-1 text-xs font-semibold",
+              row.original.ownerPayoutReady
+                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+            )}
+          >
+            {row.original.ownerPayoutReady ? "Ready" : "Missing"}
+          </span>
+        ) : (
+          <span className="text-xs text-gray-400 dark:text-gray-500">Not owner</span>
+        )
+    }),
+    columnHelper.display({
       id: "accountStatus",
       header: "Account Status",
       cell: ({ row }) => (
@@ -389,7 +474,7 @@ export function UsersPage() {
         <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Admin Management</p>
         <h1 className="mt-2 text-3xl font-bold text-gray-900 dark:text-white">Users</h1>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          Manage accounts here, then use the dedicated KYC Review queue for moderation decisions.
+          Manage accounts here, then use the dedicated KYC Review and Owner Payouts queues for moderation and settlement operations.
         </p>
       </div>
 

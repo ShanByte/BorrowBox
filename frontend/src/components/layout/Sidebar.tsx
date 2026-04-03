@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Bell,
+  Building2,
   ChevronLeft,
   CreditCard,
   LayoutDashboard,
@@ -38,6 +39,7 @@ const navItems: NavItem[] = [
   { label: "Tools", path: "/admin/tools", icon: Wrench },
   { label: "Orders", path: "/orders", icon: ShoppingBag },
   { label: "Payments", path: "/payments", icon: CreditCard },
+  { label: "Owner Payouts", path: "/admin/owner-payouts", icon: Building2 },
   { label: "Delivery", path: "/delivery", icon: Truck },
   { label: "Subscriptions", path: "/subscriptions", icon: Star },
   { label: "Reports", path: "/reports", icon: BarChart3 },

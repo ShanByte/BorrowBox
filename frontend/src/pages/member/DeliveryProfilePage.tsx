@@ -1,21 +1,46 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MapPinned, ShieldCheck, Truck } from "lucide-react";
+import { Loader2, MapPinned, ShieldCheck, Truck, UserRound } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { getMyAccountProfile, updateMyAccountProfile } from "../../services/account.service";
 import { getDeliveryProfile, updateDeliveryProfile } from "../../services/member.service";
+import { useAuthStore } from "../../store/authStore";
+import type { BorrowBoxRole } from "../../utils/authNavigation";
+import { getApiErrorMessage } from "../../utils/apiError";
 import { formatDateTime, formatStatusLabel } from "../../utils/memberUi";
 
 export function DeliveryProfilePage() {
   const queryClient = useQueryClient();
+  const setUser = useAuthStore((state) => state.setUser);
+  const currentUser = useAuthStore((state) => state.user);
+  const accountQuery = useQuery({
+    queryKey: ["account", "profile"],
+    queryFn: getMyAccountProfile
+  });
   const profileQuery = useQuery({
     queryKey: ["member", "delivery", "profile"],
     queryFn: getDeliveryProfile
   });
 
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
   const [isOnline, setIsOnline] = useState(false);
   const [vehicleLabel, setVehicleLabel] = useState("");
   const [coverageKm, setCoverageKm] = useState("15");
+
+  useEffect(() => {
+    if (!accountQuery.data) {
+      return;
+    }
+
+    setName(accountQuery.data.name);
+    setEmail(accountQuery.data.email);
+    setPhone(accountQuery.data.phone);
+    setAvatarUrl(accountQuery.data.avatarUrl ?? "");
+  }, [accountQuery.data]);
 
   useEffect(() => {
     if (!profileQuery.data) {
@@ -26,6 +51,33 @@ export function DeliveryProfilePage() {
     setVehicleLabel(profileQuery.data.vehicleLabel);
     setCoverageKm(String(profileQuery.data.coverageKm));
   }, [profileQuery.data]);
+
+  const accountMutation = useMutation({
+    mutationFn: () =>
+      updateMyAccountProfile({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        avatarUrl: avatarUrl.trim() || null
+      }),
+    onSuccess: async (result) => {
+      toast.success("Account details updated");
+      if (currentUser) {
+        setUser({
+          ...currentUser,
+          name: result.name,
+          email: result.email,
+          roles: result.roles as BorrowBoxRole[],
+          isEmailVerified: result.isEmailVerified,
+          isPhoneVerified: result.isPhoneVerified
+        });
+      }
+      await queryClient.invalidateQueries({ queryKey: ["account", "profile"] });
+    },
+    onError: (error: unknown) => {
+      toast.error(getApiErrorMessage(error, "Could not update account details"));
+    }
+  });
 
   const updateMutation = useMutation({
     mutationFn: () =>
@@ -44,12 +96,11 @@ export function DeliveryProfilePage() {
       ]);
     },
     onError: (error: unknown) => {
-      const axiosError = error as { response?: { data?: { message?: string } } };
-      toast.error(axiosError.response?.data?.message || "Could not update delivery profile");
+      toast.error(getApiErrorMessage(error, "Could not update delivery profile"));
     }
   });
 
-  if (profileQuery.isPending) {
+  if (profileQuery.isPending || accountQuery.isPending) {
     return (
       <div className="space-y-6">
         <div className="h-32 animate-pulse rounded-[28px] bg-slate-100" />
@@ -79,9 +130,71 @@ export function DeliveryProfilePage() {
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[1fr_0.9fr]">
-        <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-          <h3 className="text-xl font-semibold text-slate-900">Operating details</h3>
-          <div className="mt-6 space-y-5">
+        <section className="space-y-6">
+          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-start gap-3">
+              <UserRound className="mt-1 h-5 w-5 text-primary" />
+              <div>
+                <h3 className="text-xl font-semibold text-slate-900">Editable account profile</h3>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  Keep your delivery identity current so admins and support always have the right contact details.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 grid gap-4 md:grid-cols-2">
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Full name</span>
+                <input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Email</span>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Phone</span>
+                <input
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Avatar URL</span>
+                <input
+                  value={avatarUrl}
+                  onChange={(event) => setAvatarUrl(event.target.value)}
+                  placeholder="https://..."
+                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
+                />
+              </label>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => accountMutation.mutate()}
+              disabled={
+                accountMutation.isPending || !name.trim() || !email.trim() || !phone.trim()
+              }
+              className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {accountMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Save account details
+            </button>
+          </article>
+
+          <article className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
+            <h3 className="text-xl font-semibold text-slate-900">Operating details</h3>
+            <div className="mt-6 space-y-5">
             <label className="flex items-center justify-between rounded-3xl border border-slate-200 bg-slate-50 px-5 py-4">
               <div>
                 <p className="font-medium text-slate-900">Online mode</p>
@@ -147,7 +260,8 @@ export function DeliveryProfilePage() {
               {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               Save delivery profile
             </button>
-          </div>
+            </div>
+          </article>
         </section>
 
         <section className="space-y-6">
@@ -163,8 +277,9 @@ export function DeliveryProfilePage() {
             </div>
 
             <div className="mt-5 space-y-3 rounded-3xl bg-slate-50 p-5 text-sm text-slate-600">
-              <p><span className="font-medium text-slate-900">Email:</span> {profile.email}</p>
-              <p><span className="font-medium text-slate-900">Phone:</span> {profile.phone}</p>
+              <p><span className="font-medium text-slate-900">Name:</span> {accountQuery.data?.name}</p>
+              <p><span className="font-medium text-slate-900">Email:</span> {accountQuery.data?.email}</p>
+              <p><span className="font-medium text-slate-900">Phone:</span> {accountQuery.data?.phone}</p>
               <p><span className="font-medium text-slate-900">Online:</span> {profile.isOnline ? "Yes" : "No"}</p>
               <p><span className="font-medium text-slate-900">Vehicle:</span> {profile.vehicleLabel || "Not set"}</p>
               <p><span className="font-medium text-slate-900">Coverage:</span> {profile.coverageKm} km</p>

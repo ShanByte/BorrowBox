@@ -477,17 +477,21 @@ export async function getOwnerPayouts(actor: Actor, query: unknown) {
             { phone: { contains: input.q, mode: "insensitive" } },
             {
               ownerBankDetail: {
-                bankName: {
-                  contains: input.q,
-                  mode: "insensitive"
+                is: {
+                  bankName: {
+                    contains: input.q,
+                    mode: "insensitive"
+                  }
                 }
               }
             },
             {
               ownerBankDetail: {
-                accountHolderName: {
-                  contains: input.q,
-                  mode: "insensitive"
+                is: {
+                  accountHolderName: {
+                    contains: input.q,
+                    mode: "insensitive"
+                  }
                 }
               }
             }
@@ -503,7 +507,9 @@ export async function getOwnerPayouts(actor: Actor, query: unknown) {
       : {}),
     ...(input.payoutStatus === "MISSING"
       ? {
-          ownerBankDetail: null
+          ownerBankDetail: {
+            is: null
+          }
         }
       : {})
   };
@@ -550,7 +556,9 @@ export async function getOwnerPayouts(actor: Actor, query: unknown) {
             isActive: true
           }
         },
-        ownerBankDetail: null
+        ownerBankDetail: {
+          is: null
+        }
       }
     })
   ]);
