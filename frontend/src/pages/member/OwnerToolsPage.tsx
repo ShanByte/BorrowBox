@@ -11,6 +11,7 @@ import {
   getToolCategories,
   updateOwnedTool
 } from "../../services/member.service";
+import { getApiErrorMessage } from "../../utils/apiError";
 import { formatCurrency, formatDateTime, formatStatusLabel } from "../../utils/memberUi";
 
 type EditorMode =
@@ -37,8 +38,6 @@ type ToolFormState = {
   addressText: string;
   city: string;
   pincode: string;
-  latitude: string;
-  longitude: string;
   isAvailable: boolean;
   images: string;
 };
@@ -58,8 +57,6 @@ function buildEmptyFormState(): ToolFormState {
     addressText: "",
     city: "",
     pincode: "",
-    latitude: "",
-    longitude: "",
     isAvailable: true,
     images: ""
   };
@@ -111,8 +108,6 @@ function ToolEditorDialog({
       addressText: toolQuery.data.addressText,
       city: toolQuery.data.city,
       pincode: toolQuery.data.pincode,
-      latitude: toolQuery.data.latitude.toString(),
-      longitude: toolQuery.data.longitude.toString(),
       isAvailable: toolQuery.data.isAvailable,
       images: toolQuery.data.images.map((image) => image.url).join("\n")
     });
@@ -139,8 +134,6 @@ function ToolEditorDialog({
         addressText: formState.addressText.trim(),
         city: formState.city.trim(),
         pincode: formState.pincode.trim(),
-        latitude: Number(formState.latitude),
-        longitude: Number(formState.longitude),
         isAvailable: formState.isAvailable,
         images: imageUrls.length > 0 ? imageUrls : undefined
       };
@@ -165,8 +158,7 @@ function ToolEditorDialog({
       onClose();
     },
     onError: (error: unknown) => {
-      const axiosError = error as { response?: { data?: { message?: string } } };
-      toast.error(axiosError.response?.data?.message || "Could not save listing");
+      toast.error(getApiErrorMessage(error, "Could not save listing"));
     }
   });
 
@@ -179,9 +171,7 @@ function ToolEditorDialog({
     !formState.securityDeposit ||
     !formState.addressText.trim() ||
     !formState.city.trim() ||
-    !formState.pincode.trim() ||
-    !formState.latitude ||
-    !formState.longitude;
+    !formState.pincode.trim();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-4 py-6">
@@ -387,31 +377,10 @@ function ToolEditorDialog({
                 />
               </label>
 
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Latitude</span>
-                <input
-                  type="number"
-                  step="0.000001"
-                  value={formState.latitude}
-                  onChange={(event) =>
-                    setFormState((current) => ({ ...current, latitude: event.target.value }))
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Longitude</span>
-                <input
-                  type="number"
-                  step="0.000001"
-                  value={formState.longitude}
-                  onChange={(event) =>
-                    setFormState((current) => ({ ...current, longitude: event.target.value }))
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
+              <div className="rounded-2xl border border-[#d7ece7] bg-[#f4fbf8] px-4 py-4 text-sm leading-6 text-slate-600 md:col-span-2">
+                BorrowBox now estimates the map coordinates from the pickup address, city, and
+                pincode. Owners do not need to enter latitude or longitude manually.
+              </div>
 
               <label className="block md:col-span-2">
                 <span className="text-sm font-medium text-slate-700">Image URLs</span>
@@ -498,8 +467,7 @@ export function OwnerToolsPage() {
       ]);
     },
     onError: (error: unknown) => {
-      const axiosError = error as { response?: { data?: { message?: string } } };
-      toast.error(axiosError.response?.data?.message || "Could not delete listing");
+      toast.error(getApiErrorMessage(error, "Could not delete listing"));
     }
   });
 

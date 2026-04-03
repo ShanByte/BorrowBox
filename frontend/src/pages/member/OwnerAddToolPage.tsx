@@ -22,6 +22,7 @@ import {
   buildOwnerToolDraftFromDetail,
   type OwnerToolDraft
 } from "../../utils/ownerToolDraft";
+import { getApiErrorMessage } from "../../utils/apiError";
 
 function parseImageList(value: string) {
   return value
@@ -139,8 +140,7 @@ export function OwnerAddToolPage() {
       navigate("/owner/listings", { replace: true });
     },
     onError: (error: unknown) => {
-      const axiosError = error as { response?: { data?: { message?: string } } };
-      toast.error(axiosError.response?.data?.message || "Could not save the owner listing");
+      toast.error(getApiErrorMessage(error, "Could not save the owner listing"));
     }
   });
 
@@ -157,8 +157,7 @@ export function OwnerAddToolPage() {
       toast.success(uploadedUrls.length === 1 ? "Listing image uploaded" : "Listing images uploaded");
     },
     onError: (error: unknown) => {
-      const axiosError = error as { response?: { data?: { message?: string } } };
-      toast.error(axiosError.response?.data?.message || "Could not upload the selected listing image");
+      toast.error(getApiErrorMessage(error, "Could not upload the selected listing image"));
     }
   });
 
@@ -186,8 +185,7 @@ export function OwnerAddToolPage() {
         return;
       }
 
-      const axiosError = error as { response?: { data?: { message?: string } } };
-      toast.error(axiosError.response?.data?.message || "Could not upload the demo video");
+      toast.error(getApiErrorMessage(error, "Could not upload the demo video"));
     }
   });
 

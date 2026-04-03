@@ -159,8 +159,6 @@ function buildPayload(
     addressText: draft.addressText.trim(),
     city: draft.city.trim(),
     pincode: draft.pincode.trim(),
-    latitude: draft.latitude ? Number(draft.latitude) : undefined,
-    longitude: draft.longitude ? Number(draft.longitude) : undefined,
     isAvailable: draft.isAvailable,
     images: effectiveImages
   };
@@ -684,27 +682,13 @@ export function OwnerToolWizard({
                 />
               </label>
 
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Latitude</span>
-                <input
-                  type="number"
-                  step="0.000001"
-                  value={draft.latitude}
-                  onChange={(event) => onChange({ ...draft, latitude: event.target.value })}
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Longitude</span>
-                <input
-                  type="number"
-                  step="0.000001"
-                  value={draft.longitude}
-                  onChange={(event) => onChange({ ...draft, longitude: event.target.value })}
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
+              <div className="md:col-span-2 rounded-card border border-[#d7ece7] bg-[#f4fbf8] p-4">
+                <p className="text-sm font-semibold text-ink">Exact coordinates are not required</p>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  BorrowBox estimates the pickup map position from the address, city, and pincode.
+                  Owners do not need to enter latitude or longitude manually.
+                </p>
+              </div>
 
               <label className="md:col-span-2 flex items-center justify-between rounded-card border border-slate-200 bg-white px-4 py-4 shadow-sm">
                 <div>

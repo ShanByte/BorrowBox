@@ -16,8 +16,6 @@ export function DeliveryProfilePage() {
   const [isOnline, setIsOnline] = useState(false);
   const [vehicleLabel, setVehicleLabel] = useState("");
   const [coverageKm, setCoverageKm] = useState("15");
-  const [currentLat, setCurrentLat] = useState("");
-  const [currentLng, setCurrentLng] = useState("");
 
   useEffect(() => {
     if (!profileQuery.data) {
@@ -27,8 +25,6 @@ export function DeliveryProfilePage() {
     setIsOnline(profileQuery.data.isOnline);
     setVehicleLabel(profileQuery.data.vehicleLabel);
     setCoverageKm(String(profileQuery.data.coverageKm));
-    setCurrentLat(profileQuery.data.currentLat !== null ? String(profileQuery.data.currentLat) : "");
-    setCurrentLng(profileQuery.data.currentLng !== null ? String(profileQuery.data.currentLng) : "");
   }, [profileQuery.data]);
 
   const updateMutation = useMutation({
@@ -37,8 +33,8 @@ export function DeliveryProfilePage() {
         isOnline,
         vehicleLabel: vehicleLabel.trim(),
         coverageKm: Number(coverageKm),
-        currentLat: currentLat.trim() ? Number(currentLat) : null,
-        currentLng: currentLng.trim() ? Number(currentLng) : null
+        currentLat: null,
+        currentLng: null
       }),
     onSuccess: async () => {
       toast.success("Delivery profile updated");
@@ -132,25 +128,10 @@ export function DeliveryProfilePage() {
               />
             </label>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Current latitude</span>
-                <input
-                  value={currentLat}
-                  onChange={(event) => setCurrentLat(event.target.value)}
-                  placeholder="18.5204"
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Current longitude</span>
-                <input
-                  value={currentLng}
-                  onChange={(event) => setCurrentLng(event.target.value)}
-                  placeholder="73.8567"
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary"
-                />
-              </label>
+            <div className="rounded-3xl border border-[#d7ece7] bg-[#f4fbf8] px-5 py-4 text-sm leading-6 text-muted">
+              BorrowBox no longer asks delivery agents for exact latitude and longitude. Keep
+              your online status and coverage radius updated, and the workspace will use live job
+              context instead of manual coordinates.
             </div>
 
             <button
@@ -225,7 +206,8 @@ export function DeliveryProfilePage() {
               <div>
                 <h3 className="text-xl font-semibold text-slate-900">Location note</h3>
                 <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Set a current latitude and longitude to improve how nearby job distances are ranked in the dashboard.
+                  Exact latitude and longitude are no longer required in this profile. Focus on
+                  keeping the coverage radius accurate so nearby delivery work is matched cleanly.
                 </p>
               </div>
             </div>

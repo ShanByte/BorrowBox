@@ -23,8 +23,6 @@ export type OwnerToolDraft = {
   addressText: string;
   city: string;
   pincode: string;
-  latitude: string;
-  longitude: string;
   isAvailable: boolean;
   images: string;
 };
@@ -53,8 +51,6 @@ export function buildEmptyOwnerToolDraft(): OwnerToolDraft {
     addressText: "",
     city: "",
     pincode: "",
-    latitude: "",
-    longitude: "",
     isAvailable: true,
     images: ""
   };
@@ -84,8 +80,6 @@ export function buildOwnerToolDraftFromDetail(tool: OwnedToolDetail): OwnerToolD
     addressText: tool.addressText,
     city: tool.city,
     pincode: tool.pincode,
-    latitude: tool.latitude.toString(),
-    longitude: tool.longitude.toString(),
     isAvailable: tool.isAvailable,
     images: tool.images.map((image) => image.url).join("\n")
   };
