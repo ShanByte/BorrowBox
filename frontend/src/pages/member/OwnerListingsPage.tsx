@@ -39,7 +39,7 @@ export function OwnerListingsPage() {
         q: search.trim() || undefined,
         approvalStatus: approvalStatus || undefined,
         page,
-        limit: 10
+        limit: 12
       })
   });
 
@@ -307,7 +307,7 @@ export function OwnerListingsPage() {
                 page={listingsQuery.data?.page ?? page}
                 totalPages={listingsQuery.data?.totalPages ?? 1}
                 totalItems={listingsQuery.data?.total}
-                pageSize={listingsQuery.data?.limit ?? 10}
+                pageSize={listingsQuery.data?.limit ?? 12}
                 onPageChange={setPage}
               />
             )}

@@ -41,7 +41,7 @@ export function RenterBrowsePage() {
         categoryId: categoryId || undefined,
         sort,
         page,
-        limit: 10
+        limit: 12
       })
   });
 

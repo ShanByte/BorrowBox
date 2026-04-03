@@ -87,7 +87,7 @@ export function BrowseToolsPage() {
       getPublicTools({
         ...filters,
         page,
-        limit: 10
+        limit: 12
       }),
   });
 
@@ -486,7 +486,7 @@ export function BrowseToolsPage() {
                 page={browseQuery.data?.page ?? page}
                 totalPages={browseQuery.data?.totalPages ?? 1}
                 totalItems={browseQuery.data?.total}
-                pageSize={browseQuery.data?.limit ?? 10}
+                pageSize={browseQuery.data?.limit ?? 12}
                 onPageChange={handlePageChange}
               />
             </>

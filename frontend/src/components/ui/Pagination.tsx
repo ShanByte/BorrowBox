@@ -43,7 +43,7 @@ export function Pagination({
   totalPages,
   onPageChange,
   totalItems,
-  pageSize = 10,
+  pageSize = 12,
   className
 }: PaginationProps) {
   if (totalPages <= 1) {
