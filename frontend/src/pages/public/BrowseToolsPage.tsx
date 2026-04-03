@@ -1,18 +1,12 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import {
-  ChevronDown,
-  Filter,
-  Loader2,
-  MapPinned,
-  Search,
-  SlidersHorizontal
-} from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, Filter, MapPinned, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { useSearchParams } from "react-router-dom";
 
 import { PublicToolCard } from "../../components/public/PublicToolCard";
 import { PublicToolMap } from "../../components/public/PublicToolMap";
+import { Pagination } from "../../components/ui/Pagination";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -73,7 +67,6 @@ export function BrowseToolsPage() {
   const [draftCity, setDraftCity] = useState(searchParams.get("city") ?? "");
   const [showFilters, setShowFilters] = useState(false);
   const [showMap, setShowMap] = useState(false);
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setDraftQuery(searchParams.get("q") ?? "");
@@ -81,47 +74,27 @@ export function BrowseToolsPage() {
   }, [searchParams]);
 
   const filters = useMemo(() => parseBrowseFilters(searchParams), [searchParams]);
+  const page = parseNumber(searchParams.get("page")) ?? 1;
 
   const categoriesQuery = useQuery({
     queryKey: ["public", "tool-categories", "browse"],
     queryFn: getPublicToolCategories
   });
 
-  const browseQuery = useInfiniteQuery({
-    queryKey: ["public", "tools", "browse", filters],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) =>
+  const browseQuery = useQuery({
+    queryKey: ["public", "tools", "browse", filters, page],
+    queryFn: () =>
       getPublicTools({
         ...filters,
-        page: pageParam,
-        limit: 9
+        page,
+        limit: 10
       }),
-    getNextPageParam: (lastPage) =>
-      lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined
   });
 
-  const tools = browseQuery.data?.pages.flatMap((page) => page.items) ?? [];
-  const total = browseQuery.data?.pages[0]?.total ?? 0;
+  const tools = browseQuery.data?.items ?? [];
+  const total = browseQuery.data?.total ?? 0;
   const minPrice = filters.minPrice ?? 0;
   const maxPrice = filters.maxPrice ?? 2500;
-
-  useEffect(() => {
-    if (!browseQuery.hasNextPage || !loadMoreRef.current) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting && !browseQuery.isFetchingNextPage) {
-          void browseQuery.fetchNextPage();
-        }
-      },
-      { rootMargin: "220px" }
-    );
-
-    observer.observe(loadMoreRef.current);
-    return () => observer.disconnect();
-  }, [browseQuery]);
 
   const updateSearchParams = (updates: Record<string, string | undefined>) => {
     const next = new URLSearchParams(searchParams);
@@ -134,12 +107,20 @@ export function BrowseToolsPage() {
       }
     });
 
-    next.delete("page");
+    if (!Object.prototype.hasOwnProperty.call(updates, "page")) {
+      next.delete("page");
+    }
     setSearchParams(next);
   };
 
   const updateSearchParam = (name: string, value?: string) => {
     updateSearchParams({ [name]: value });
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    const totalPages = browseQuery.data?.totalPages ?? 1;
+    const normalized = Math.max(1, Math.min(nextPage, totalPages));
+    updateSearchParam("page", normalized > 1 ? String(normalized) : undefined);
   };
 
   const updatePriceRange = (kind: "min" | "max", nextValue: number) => {
@@ -501,26 +482,13 @@ export function BrowseToolsPage() {
                 ))}
               </div>
 
-              <div ref={loadMoreRef} className="flex justify-center py-4">
-                {browseQuery.hasNextPage ? (
-                  <Button
-                    variant="secondary"
-                    onClick={() => void browseQuery.fetchNextPage()}
-                    disabled={browseQuery.isFetchingNextPage}
-                    leadingIcon={
-                      browseQuery.isFetchingNextPage ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : undefined
-                    }
-                  >
-                    {browseQuery.isFetchingNextPage ? "Loading more" : "Load more"}
-                  </Button>
-                ) : (
-                  <p className="text-sm text-muted">
-                    You have reached the end of the marketplace shortlist.
-                  </p>
-                )}
-              </div>
+              <Pagination
+                page={browseQuery.data?.page ?? page}
+                totalPages={browseQuery.data?.totalPages ?? 1}
+                totalItems={browseQuery.data?.total}
+                pageSize={browseQuery.data?.limit ?? 10}
+                onPageChange={handlePageChange}
+              />
             </>
           )}
         </div>

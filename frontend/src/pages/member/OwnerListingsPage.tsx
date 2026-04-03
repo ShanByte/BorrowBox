@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Edit3, Eye, PauseCircle, PlayCircle, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -12,6 +12,7 @@ import {
   WorkspacePanel
 } from "../../components/member/WorkspacePrimitives";
 import { ToolImage } from "../../components/media/ToolImage";
+import { Pagination } from "../../components/ui/Pagination";
 import { deleteOwnedTool, getOwnedTools, updateOwnedTool } from "../../services/member.service";
 import { formatDateTime } from "../../utils/memberUi";
 import {
@@ -23,16 +24,22 @@ import {
 export function OwnerListingsPage() {
   const [search, setSearch] = useState("");
   const [approvalStatus, setApprovalStatus] = useState<"" | "PENDING" | "APPROVED" | "REJECTED">("");
+  const [page, setPage] = useState(1);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, approvalStatus]);
+
   const listingsQuery = useQuery({
-    queryKey: ["member", "owned-tools", "owner-listings", { search, approvalStatus }],
+    queryKey: ["member", "owned-tools", "owner-listings", { search, approvalStatus, page }],
     queryFn: () =>
       getOwnedTools({
         q: search.trim() || undefined,
         approvalStatus: approvalStatus || undefined,
-        limit: 24
+        page,
+        limit: 10
       })
   });
 
@@ -295,7 +302,15 @@ export function OwnerListingsPage() {
                 title="No owner listings match these filters"
                 description="Create the first listing or clear the search to review everything already submitted."
               />
-            ) : null}
+            ) : (
+              <Pagination
+                page={listingsQuery.data?.page ?? page}
+                totalPages={listingsQuery.data?.totalPages ?? 1}
+                totalItems={listingsQuery.data?.total}
+                pageSize={listingsQuery.data?.limit ?? 10}
+                onPageChange={setPage}
+              />
+            )}
           </div>
         )}
       </WorkspacePanel>

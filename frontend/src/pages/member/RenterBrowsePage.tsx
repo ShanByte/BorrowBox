@@ -10,6 +10,7 @@ import {
   WorkspacePanel
 } from "../../components/member/WorkspacePrimitives";
 import { ToolImage } from "../../components/media/ToolImage";
+import { Pagination } from "../../components/ui/Pagination";
 import { getMyKyc, getPublicTool, getPublicTools, getToolCategories } from "../../services/member.service";
 import { formatCurrency, formatDateTime, formatStatusLabel } from "../../utils/memberUi";
 
@@ -24,16 +25,23 @@ export function RenterBrowsePage() {
   const [city, setCity] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [sort, setSort] = useState<"price_asc" | "price_desc" | "rating">("rating");
+  const [page, setPage] = useState(1);
   const [selectedToolId, setSelectedToolId] = useState<string | null>(null);
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, city, categoryId, sort]);
+
   const browseQuery = useQuery({
-    queryKey: ["member", "browse", { search, city, categoryId, sort }],
+    queryKey: ["member", "browse", { search, city, categoryId, sort, page }],
     queryFn: () =>
       getPublicTools({
         q: search.trim() || undefined,
         city: city.trim() || undefined,
         categoryId: categoryId || undefined,
-        sort
+        sort,
+        page,
+        limit: 10
       })
   });
 
@@ -99,7 +107,7 @@ export function RenterBrowsePage() {
         stats={[
           {
             label: "Results",
-            value: String(browseQuery.data?.items.length ?? 0),
+            value: String(browseQuery.data?.total ?? 0),
             detail: "Approved listings"
           },
           {
@@ -180,52 +188,63 @@ export function RenterBrowsePage() {
                 <div className="h-36 animate-pulse rounded-card bg-slate-200/80" />
               </>
             ) : browseQuery.data?.items.length ? (
-              browseQuery.data.items.map((tool) => (
-                <button
-                  key={tool.id}
-                  type="button"
-                  onClick={() => setSelectedToolId(tool.id)}
-                  className={`w-full overflow-hidden rounded-card border text-left shadow-card transition-all ${
-                    selectedToolId === tool.id
-                      ? "border-accent bg-[#eef8f5] shadow-card-hover"
-                      : "border-slate-200 bg-white hover:-translate-y-1 hover:shadow-card-hover"
-                  }`}
-                >
-                  <div className="flex gap-4 p-4">
-                    <div className="h-24 w-28 shrink-0 overflow-hidden rounded-3xl bg-slate-100">
-                      <ToolImage
-                        src={tool.primaryImage}
-                        alt={tool.name}
-                        categoryName={tool.category.name}
-                        containerClassName="h-full w-full"
-                        iconClassName="h-5 w-5"
-                      />
-                    </div>
+              <>
+                {browseQuery.data.items.map((tool) => (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    onClick={() => setSelectedToolId(tool.id)}
+                    className={`w-full overflow-hidden rounded-card border text-left shadow-card transition-all ${
+                      selectedToolId === tool.id
+                        ? "border-accent bg-[#eef8f5] shadow-card-hover"
+                        : "border-slate-200 bg-white hover:-translate-y-1 hover:shadow-card-hover"
+                    }`}
+                  >
+                    <div className="flex gap-4 p-4">
+                      <div className="h-24 w-28 shrink-0 overflow-hidden rounded-3xl bg-slate-100">
+                        <ToolImage
+                          src={tool.primaryImage}
+                          alt={tool.name}
+                          categoryName={tool.category.name}
+                          containerClassName="h-full w-full"
+                          iconClassName="h-5 w-5"
+                        />
+                      </div>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <h3 className="text-lg font-extrabold tracking-tight text-ink">{tool.name}</h3>
-                          <p className="mt-1 text-sm text-muted">{`${tool.city} \u00b7 ${tool.owner.name}`}</p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <h3 className="text-lg font-extrabold tracking-tight text-ink">{tool.name}</h3>
+                            <p className="mt-1 text-sm text-muted">{`${tool.city} \u00b7 ${tool.owner.name}`}</p>
+                          </div>
+                          <WorkspaceChip tone="navy">From {formatCurrency(tool.pricing.startingPrice)}</WorkspaceChip>
                         </div>
-                        <WorkspaceChip tone="navy">From {formatCurrency(tool.pricing.startingPrice)}</WorkspaceChip>
-                      </div>
 
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <WorkspaceChip tone="accent">{tool.category.name}</WorkspaceChip>
-                        <WorkspaceChip tone="gold">
-                          <Star className="h-3.5 w-3.5 fill-current" />
-                          {tool.rating.toFixed(1)}
-                        </WorkspaceChip>
-                      </div>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <WorkspaceChip tone="accent">{tool.category.name}</WorkspaceChip>
+                          <WorkspaceChip tone="gold">
+                            <Star className="h-3.5 w-3.5 fill-current" />
+                            {tool.rating.toFixed(1)}
+                          </WorkspaceChip>
+                        </div>
 
-                      <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted">
-                        {tool.description || "This tool is ready to book."}
-                      </p>
+                        <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted">
+                          {tool.description || "This tool is ready to book."}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                </button>
-              ))
+                  </button>
+                ))}
+
+                <Pagination
+                  page={browseQuery.data.page}
+                  totalPages={browseQuery.data.totalPages}
+                  totalItems={browseQuery.data.total}
+                  pageSize={browseQuery.data.limit}
+                  onPageChange={setPage}
+                  className="mt-2"
+                />
+              </>
             ) : (
               <WorkspaceEmptyState
                 title="No tools matched your current search"
