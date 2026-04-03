@@ -1,34 +1,68 @@
 import api from "./api";
 
-export interface TotpStatusResponse {
-  enabled: boolean;
-  pendingSetup: boolean;
+export interface AccountProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  avatarUrl: string | null;
+  isEmailVerified: boolean;
+  isPhoneVerified: boolean;
+  createdAt: string;
+  updatedAt: string;
+  roles: string[];
 }
 
-export interface TotpSetupResponse {
-  secret: string;
-  otpauthUrl: string;
-  expiresInSeconds: number;
+export interface UpdateAccountProfilePayload {
+  name: string;
+  email: string;
+  phone: string;
+  avatarUrl?: string | null;
 }
 
-export async function getTotpStatus() {
-  const { data } = await api.get<TotpStatusResponse>("/api/auth/totp");
+export interface OwnerBankDetails {
+  id: string;
+  accountHolderName: string;
+  bankName: string;
+  accountNumber: string;
+  accountNumberMasked: string | null;
+  ifscCode: string;
+  branchName: string | null;
+  upiId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OwnerBankDetailsResponse {
+  ready: boolean;
+  details: OwnerBankDetails | null;
+}
+
+export interface UpdateOwnerBankDetailsPayload {
+  accountHolderName: string;
+  bankName: string;
+  accountNumber: string;
+  ifscCode: string;
+  branchName?: string;
+  upiId?: string;
+}
+
+export async function getMyAccountProfile() {
+  const { data } = await api.get<AccountProfile>("/api/account/profile");
   return data;
 }
 
-export async function setupTotp() {
-  const { data } = await api.post<TotpSetupResponse>("/api/auth/totp/setup");
+export async function updateMyAccountProfile(payload: UpdateAccountProfilePayload) {
+  const { data } = await api.patch<AccountProfile>("/api/account/profile", payload);
   return data;
 }
 
-export async function verifyTotpSetup(code: string) {
-  const { data } = await api.post<{ message: string }>("/api/auth/totp/verify", { code });
+export async function getMyOwnerBankDetails() {
+  const { data } = await api.get<OwnerBankDetailsResponse>("/api/account/owner-bank-details");
   return data;
 }
 
-export async function disableTotp(code: string) {
-  const { data } = await api.delete<{ message: string }>("/api/auth/totp", {
-    data: { code }
-  });
+export async function updateMyOwnerBankDetails(payload: UpdateOwnerBankDetailsPayload) {
+  const { data } = await api.put<OwnerBankDetailsResponse>("/api/account/owner-bank-details", payload);
   return data;
 }

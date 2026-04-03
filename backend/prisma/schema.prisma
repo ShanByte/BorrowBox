@@ -158,6 +158,7 @@ model User {
   savedAddresses         SavedAddress[]
   notifications          Notification[]
   refreshTokens          RefreshToken[]
+  ownerBankDetail        OwnerBankDetail?
   auditLogsActed         AuditLog[]
   kycReviewedBy          KycDocument[]   @relation("KycReviewer")
   platformSettingsUpdated PlatformSetting[] @relation("PlatformSettingUpdatedBy")
@@ -402,6 +403,21 @@ model SavedAddress {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+model OwnerBankDetail {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  accountHolderName String
+  bankName          String
+  accountNumber     String
+  ifscCode          String
+  branchName        String?
+  upiId             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Subscription {

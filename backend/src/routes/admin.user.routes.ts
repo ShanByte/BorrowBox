@@ -4,6 +4,7 @@ import {
   approveKycHandler,
   freezeUserHandler,
   getAdminKycQueue,
+  getAdminOwnerPayouts,
   getAdminUser,
   getAdminUsers,
   rejectKycHandler,
@@ -16,6 +17,7 @@ const adminOnly = [authenticate, requireRole("ADMIN")] as const;
 
 router.get("/admin/users", ...adminOnly, getAdminUsers);
 router.get("/admin/users/:id", ...adminOnly, getAdminUser);
+router.get("/admin/owner-payouts", ...adminOnly, getAdminOwnerPayouts);
 router.get("/admin/kyc", ...adminOnly, getAdminKycQueue);
 router.patch("/admin/kyc/:id/approve", ...adminOnly, approveKycHandler);
 router.patch("/admin/kyc/:id/reject", ...adminOnly, rejectKycHandler);

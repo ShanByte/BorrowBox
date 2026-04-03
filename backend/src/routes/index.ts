@@ -8,6 +8,7 @@ import adminDeliveryRoutes from "./admin.delivery.routes";
 import adminNotificationRoutes from "./admin.notification.routes";
 import adminSettingsRoutes from "./admin.settings.routes";
 import adminSubscriptionRoutes from "./admin.subscription.routes";
+import accountRoutes from "./account.routes";
 import authRoutes from "./auth.routes";
 import memberNotificationRoutes from "./member.notification.routes";
 import memberRoutes from "./member.routes";
@@ -19,6 +20,7 @@ import toolRoutes from "./tool.routes";
 const router = Router();
 
 router.use(authRoutes);
+router.use(accountRoutes);
 router.use(adminDashboardRoutes);
 router.use(adminOrdersRoutes);
 router.use(adminPaymentsRoutes);

@@ -49,6 +49,12 @@ const kycQueueQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(12)
 });
+const ownerPayoutsQuerySchema = z.object({
+  q: z.string().trim().min(1).optional(),
+  payoutStatus: z.enum(["READY", "MISSING"]).optional(),
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20)
+});
 
 function ensureAdmin(actor: Actor): void {
   if (!actor.roles.includes("ADMIN")) {
@@ -65,6 +71,27 @@ function getKycStatusSummary(
 
   const [latest] = [...docs].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
   return latest.status;
+}
+
+function maskAccountNumber(value: string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const clean = value.trim();
+  if (clean.length <= 4) {
+    return clean;
+  }
+
+  return `${"*".repeat(Math.max(clean.length - 4, 0))}${clean.slice(-4)}`;
+}
+
+function toNumber(value: Prisma.Decimal | number | null | undefined): number {
+  if (value === null || value === undefined) {
+    return 0;
+  }
+
+  return Number(value);
 }
 
 function buildKycQueueItem(entry: {
@@ -274,6 +301,11 @@ export async function getUsers(actor: Actor, query: unknown) {
             grantedAt: "asc"
           }
         },
+        ownerBankDetail: {
+          select: {
+            id: true
+          }
+        },
         kycDocuments: {
           orderBy: {
             createdAt: "desc"
@@ -294,6 +326,7 @@ export async function getUsers(actor: Actor, query: unknown) {
         phone: user.phone,
         avatarUrl: user.avatarUrl,
         roles: user.roles.map((role) => role.role),
+        ownerPayoutReady: Boolean(user.ownerBankDetail),
         kycStatus: getKycStatusSummary(user.kycDocuments),
         latestKyc: latestKyc
           ? {
@@ -332,6 +365,7 @@ export async function getUserById(actor: Actor, userId: string) {
           grantedAt: "asc"
         }
       },
+      ownerBankDetail: true,
       kycDocuments: {
         orderBy: {
           createdAt: "desc"
@@ -388,6 +422,19 @@ export async function getUserById(actor: Actor, userId: string) {
       renterOrdersCount,
       ownerOrdersCount
     },
+    ownerBankDetails: user.ownerBankDetail
+      ? {
+          accountHolderName: user.ownerBankDetail.accountHolderName,
+          bankName: user.ownerBankDetail.bankName,
+          accountNumber: user.ownerBankDetail.accountNumber,
+          accountNumberMasked: maskAccountNumber(user.ownerBankDetail.accountNumber),
+          ifscCode: user.ownerBankDetail.ifscCode,
+          branchName: user.ownerBankDetail.branchName,
+          upiId: user.ownerBankDetail.upiId,
+          createdAt: user.ownerBankDetail.createdAt.toISOString(),
+          updatedAt: user.ownerBankDetail.updatedAt.toISOString()
+        }
+      : null,
     kycDocuments: user.kycDocuments.map((doc) => ({
       id: doc.id,
       docType: doc.docType,
@@ -406,6 +453,193 @@ export async function getUserById(actor: Actor, userId: string) {
         : null,
       createdAt: doc.createdAt.toISOString()
     }))
+  };
+}
+
+export async function getOwnerPayouts(actor: Actor, query: unknown) {
+  ensureAdmin(actor);
+
+  const input = ownerPayoutsQuerySchema.parse(query);
+
+  const where: Prisma.UserWhereInput = {
+    deletedAt: null,
+    roles: {
+      some: {
+        role: Role.OWNER,
+        isActive: true
+      }
+    },
+    ...(input.q
+      ? {
+          OR: [
+            { name: { contains: input.q, mode: "insensitive" } },
+            { email: { contains: input.q, mode: "insensitive" } },
+            { phone: { contains: input.q, mode: "insensitive" } },
+            {
+              ownerBankDetail: {
+                bankName: {
+                  contains: input.q,
+                  mode: "insensitive"
+                }
+              }
+            },
+            {
+              ownerBankDetail: {
+                accountHolderName: {
+                  contains: input.q,
+                  mode: "insensitive"
+                }
+              }
+            }
+          ]
+        }
+      : {}),
+    ...(input.payoutStatus === "READY"
+      ? {
+          ownerBankDetail: {
+            isNot: null
+          }
+        }
+      : {}),
+    ...(input.payoutStatus === "MISSING"
+      ? {
+          ownerBankDetail: null
+        }
+      : {})
+  };
+
+  const [total, owners, readyCount, missingCount] = await Promise.all([
+    prisma.user.count({ where }),
+    prisma.user.findMany({
+      where,
+      skip: (input.page - 1) * input.limit,
+      take: input.limit,
+      orderBy: {
+        updatedAt: "desc"
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        avatarUrl: true,
+        createdAt: true,
+        ownerBankDetail: true
+      }
+    }),
+    prisma.user.count({
+      where: {
+        deletedAt: null,
+        roles: {
+          some: {
+            role: Role.OWNER,
+            isActive: true
+          }
+        },
+        ownerBankDetail: {
+          isNot: null
+        }
+      }
+    }),
+    prisma.user.count({
+      where: {
+        deletedAt: null,
+        roles: {
+          some: {
+            role: Role.OWNER,
+            isActive: true
+          }
+        },
+        ownerBankDetail: null
+      }
+    })
+  ]);
+
+  const ownerIds = owners.map((owner) => owner.id);
+  const [toolCounts, completedOrderStats] = ownerIds.length
+    ? await Promise.all([
+        prisma.tool.groupBy({
+          by: ["ownerId"],
+          where: {
+            ownerId: {
+              in: ownerIds
+            },
+            deletedAt: null
+          },
+          _count: {
+            _all: true
+          }
+        }),
+        prisma.order.groupBy({
+          by: ["ownerId"],
+          where: {
+            ownerId: {
+              in: ownerIds
+            },
+            status: "COMPLETED"
+          },
+          _count: {
+            _all: true
+          },
+          _sum: {
+            toolPrice: true,
+            platformFeeOwner: true
+          }
+        })
+      ])
+    : [[], []];
+
+  const toolCountMap = new Map(
+    toolCounts.map((entry) => [entry.ownerId, entry._count._all])
+  );
+  const completedOrderMap = new Map(
+    completedOrderStats.map((entry) => [
+      entry.ownerId,
+      {
+        count: entry._count._all,
+        netAmount: toNumber(entry._sum.toolPrice) - toNumber(entry._sum.platformFeeOwner)
+      }
+    ])
+  );
+
+  return {
+    items: owners.map((owner) => {
+      const payoutStats = completedOrderMap.get(owner.id) ?? {
+        count: 0,
+        netAmount: 0
+      };
+
+      return {
+        id: owner.id,
+        name: owner.name,
+        email: owner.email,
+        phone: owner.phone,
+        avatarUrl: owner.avatarUrl,
+        createdAt: owner.createdAt.toISOString(),
+        toolsOwnedCount: toolCountMap.get(owner.id) ?? 0,
+        completedOrdersCount: payoutStats.count,
+        lifetimeNetEarnings: Number(payoutStats.netAmount.toFixed(2)),
+        payoutDetailsReady: Boolean(owner.ownerBankDetail),
+        payoutDetails: owner.ownerBankDetail
+          ? {
+              accountHolderName: owner.ownerBankDetail.accountHolderName,
+              bankName: owner.ownerBankDetail.bankName,
+              accountNumberMasked: maskAccountNumber(owner.ownerBankDetail.accountNumber),
+              ifscCode: owner.ownerBankDetail.ifscCode,
+              branchName: owner.ownerBankDetail.branchName,
+              updatedAt: owner.ownerBankDetail.updatedAt.toISOString()
+            }
+          : null
+      };
+    }),
+    summary: {
+      ready: readyCount,
+      missing: missingCount
+    },
+    total,
+    page: input.page,
+    limit: input.limit,
+    totalPages: Math.max(Math.ceil(total / input.limit), 1)
   };
 }
 

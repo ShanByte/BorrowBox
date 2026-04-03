@@ -131,6 +131,19 @@ function roundCurrency(value: number): number {
   return Number(value.toFixed(2));
 }
 
+function maskAccountNumber(value: string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const clean = value.trim();
+  if (clean.length <= 4) {
+    return clean;
+  }
+
+  return `${"*".repeat(Math.max(clean.length - 4, 0))}${clean.slice(-4)}`;
+}
+
 function serializeToolPricing(tool: {
   pricingMode: PricingMode;
   dayPricingEnabled: boolean;
@@ -497,7 +510,7 @@ export async function getToolImageSuggestion(actor: Actor, query: unknown) {
 export async function getOwnerOverview(actor: Actor) {
   ensureRole(actor, "OWNER");
 
-  const [latestKyc, tools, orders] = await Promise.all([
+  const [latestKyc, ownerBankDetail, tools, orders] = await Promise.all([
     prisma.kycDocument.findFirst({
       where: {
         userId: actor.id
@@ -511,6 +524,11 @@ export async function getOwnerOverview(actor: Actor) {
         rejectionReason: true,
         reviewedAt: true,
         createdAt: true
+      }
+    }),
+    prisma.ownerBankDetail.findUnique({
+      where: {
+        userId: actor.id
       }
     }),
     prisma.tool.findMany({
@@ -646,6 +664,23 @@ export async function getOwnerOverview(actor: Actor) {
       reviewedAt: latestKyc?.reviewedAt?.toISOString() ?? null,
       createdAt: latestKyc?.createdAt.toISOString() ?? null
     },
+    payoutAccount: ownerBankDetail
+      ? {
+          ready: true,
+          accountHolderName: ownerBankDetail.accountHolderName,
+          bankName: ownerBankDetail.bankName,
+          accountNumberMasked: maskAccountNumber(ownerBankDetail.accountNumber),
+          ifscCode: ownerBankDetail.ifscCode,
+          updatedAt: ownerBankDetail.updatedAt.toISOString()
+        }
+      : {
+          ready: false,
+          accountHolderName: null,
+          bankName: null,
+          accountNumberMasked: null,
+          ifscCode: null,
+          updatedAt: null
+        },
     monthlyTrend: monthlyBuckets.map((bucket) => ({
       month: bucket.label,
       gross: roundCurrency(bucket.gross),

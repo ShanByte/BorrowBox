@@ -4,6 +4,7 @@ import {
   approveKyc,
   freezeUser,
   getKycQueue,
+  getOwnerPayouts,
   getUserById,
   getUsers,
   rejectKyc,
@@ -43,6 +44,18 @@ export async function getAdminKycQueue(req: Request, res: Response): Promise<voi
 export async function getAdminUser(req: Request, res: Response): Promise<void> {
   try {
     const result = await getUserById(getActor(req), req.params.id);
+    res.status(200).json(result);
+  } catch (error) {
+    handleControllerError(res, error);
+  }
+}
+
+export async function getAdminOwnerPayouts(
+  req: Request,
+  res: Response
+): Promise<void> {
+  try {
+    const result = await getOwnerPayouts(getActor(req), req.query);
     res.status(200).json(result);
   } catch (error) {
     handleControllerError(res, error);

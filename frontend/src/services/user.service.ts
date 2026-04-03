@@ -17,6 +17,7 @@ export interface AdminUserListItem {
   phone: string;
   avatarUrl: string | null;
   roles: string[];
+  ownerPayoutReady: boolean;
   kycStatus: string;
   latestKyc: {
     id: string;
@@ -94,6 +95,17 @@ export interface AdminUserDetail {
     renterOrdersCount: number;
     ownerOrdersCount: number;
   };
+  ownerBankDetails: {
+    accountHolderName: string;
+    bankName: string;
+    accountNumber: string;
+    accountNumberMasked: string | null;
+    ifscCode: string;
+    branchName: string | null;
+    upiId: string | null;
+    createdAt: string;
+    updatedAt: string;
+  } | null;
   kycDocuments: Array<{
     id: string;
     docType: string;
@@ -110,6 +122,39 @@ export interface AdminUserDetail {
     } | null;
     createdAt: string;
   }>;
+}
+
+export interface AdminOwnerPayoutItem {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  avatarUrl: string | null;
+  createdAt: string;
+  toolsOwnedCount: number;
+  completedOrdersCount: number;
+  lifetimeNetEarnings: number;
+  payoutDetailsReady: boolean;
+  payoutDetails: {
+    accountHolderName: string;
+    bankName: string;
+    accountNumberMasked: string | null;
+    ifscCode: string;
+    branchName: string | null;
+    updatedAt: string;
+  } | null;
+}
+
+export interface AdminOwnerPayoutsResponse {
+  items: AdminOwnerPayoutItem[];
+  summary: {
+    ready: number;
+    missing: number;
+  };
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export async function getUsers(params: UserListParams) {
@@ -129,6 +174,18 @@ export async function getAdminKycQueue(params: {
   limit?: number;
 }) {
   const { data } = await api.get<AdminKycQueueResponse>("/api/admin/kyc", { params });
+  return data;
+}
+
+export async function getAdminOwnerPayouts(params: {
+  q?: string;
+  payoutStatus?: "READY" | "MISSING";
+  page?: number;
+  limit?: number;
+}) {
+  const { data } = await api.get<AdminOwnerPayoutsResponse>("/api/admin/owner-payouts", {
+    params
+  });
   return data;
 }
 

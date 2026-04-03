@@ -601,6 +601,14 @@ export interface OwnerOverviewResponse {
     reviewedAt: string | null;
     createdAt: string | null;
   };
+  payoutAccount: {
+    ready: boolean;
+    accountHolderName: string | null;
+    bankName: string | null;
+    accountNumberMasked: string | null;
+    ifscCode: string | null;
+    updatedAt: string | null;
+  };
   monthlyTrend: Array<{
     month: string;
     gross: number;
