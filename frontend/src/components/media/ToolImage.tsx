@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "../../utils/adminUi";
+import { resolveMediaUrl } from "../../utils/mediaUrl";
 import { Skeleton } from "../ui/Skeleton";
 
 type ToolImageProps = {
@@ -74,24 +75,25 @@ export function ToolImage({
   loading = "lazy",
   decoding = "async"
 }: ToolImageProps) {
+  const resolvedSrc = resolveMediaUrl(src);
   const [status, setStatus] = useState<"loading" | "loaded" | "error">(
-    src ? "loading" : "error"
+    resolvedSrc ? "loading" : "error"
   );
 
   useEffect(() => {
-    setStatus(src ? "loading" : "error");
-  }, [src]);
+    setStatus(resolvedSrc ? "loading" : "error");
+  }, [resolvedSrc]);
 
   const { Icon, className } = getToolImageFallback(categoryName);
-  const showFallback = !src || status === "error";
+  const showFallback = !resolvedSrc || status === "error";
 
   return (
     <div className={cn("relative overflow-hidden bg-slate-100", containerClassName)}>
-      {src && !showFallback ? (
+      {resolvedSrc && !showFallback ? (
         <>
           {status !== "loaded" ? <Skeleton className="absolute inset-0 rounded-none" /> : null}
           <img
-            src={src}
+            src={resolvedSrc}
             alt={alt}
             loading={loading}
             decoding={decoding}

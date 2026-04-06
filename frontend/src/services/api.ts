@@ -2,6 +2,7 @@ import axios from "axios";
 import type { AxiosError, InternalAxiosRequestConfig } from "axios";
 
 import { getBackendBaseUrl } from "./baseUrl";
+import { normalizeMediaUrls } from "../utils/mediaUrl";
 
 const api = axios.create({
   baseURL: getBackendBaseUrl(),
@@ -38,6 +39,10 @@ function attachCsrfToken(config: InternalAxiosRequestConfig) {
 
 api.interceptors.request.use((config) => attachCsrfToken(config));
 refreshClient.interceptors.request.use((config) => attachCsrfToken(config));
+refreshClient.interceptors.response.use((response) => {
+  response.data = normalizeMediaUrls(response.data);
+  return response;
+});
 
 let refreshPromise: Promise<void> | null = null;
 
@@ -61,7 +66,10 @@ async function refreshAccessToken() {
 }
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    response.data = normalizeMediaUrls(response.data);
+    return response;
+  },
   async (error: unknown) => {
     if (!axios.isAxiosError(error) || !shouldAttemptRefresh(error)) {
       return Promise.reject(error);

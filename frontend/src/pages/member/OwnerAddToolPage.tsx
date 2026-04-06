@@ -46,11 +46,13 @@ function validateToolVideoFile(file: File) {
 }
 
 function getVideoDuration(file: File) {
-  return new Promise<number>((resolve, reject) => {
+  return new Promise<number | null>((resolve) => {
     const objectUrl = URL.createObjectURL(file);
     const video = document.createElement("video");
 
     video.preload = "metadata";
+    video.muted = true;
+    video.playsInline = true;
     video.onloadedmetadata = () => {
       const duration = Number.isFinite(video.duration) ? video.duration : 0;
       URL.revokeObjectURL(objectUrl);
@@ -58,9 +60,10 @@ function getVideoDuration(file: File) {
     };
     video.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      reject(new Error("Could not read the selected video. Please try another file."));
+      resolve(null);
     };
     video.src = objectUrl;
+    video.load();
   });
 }
 
@@ -180,7 +183,7 @@ export function OwnerAddToolPage() {
       validateToolVideoFile(file);
       const duration = await getVideoDuration(file);
 
-      if (duration > MAX_TOOL_VIDEO_DURATION_SECONDS) {
+      if (duration !== null && duration > MAX_TOOL_VIDEO_DURATION_SECONDS) {
         throw new Error("Demo video must be 60 seconds or shorter.");
       }
 
