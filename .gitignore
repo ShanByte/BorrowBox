@@ -21,6 +21,35 @@ frontend/.env
 backend/dist/
 backend/coverage/
 backend/logs/
-backend/uploads/
 frontend/dist/
 frontend/build/
+
+# Security - ensure these never get committed
+*.pem
+*.key
+*.cert
+*.p12
+*.pfx
+secrets/
+.secrets
+backend/uploads/*
+!backend/uploads/.gitkeep
+prisma/migrations/*/data.sql
+*.sqlite
+*.db
+
+# Deployment internals
+LATER_DOCKER_CHECKLIST.md
+INTERNAL_*.md
+NOTES_*.md
+TODO_*.md
+*.local.yaml
+*.local.yml
+render.local.yaml
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/settings.json
+*.swp

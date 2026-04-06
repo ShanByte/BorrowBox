@@ -23,19 +23,19 @@ services:
     startCommand: cd backend && sh docker-start.sh
     envVars:
       - key: NODE_ENV
-        value: production
+        sync: false
       - key: SEED_DATABASE
-        value: "false"
+        sync: false
       - key: AUTH_DEBUG_LOGS
-        value: "false"
+        sync: false
       - key: AUTH_REQUIRE_OTP
-        value: "false"
+        sync: false
       - key: AUTH_ENABLE_2FA
-        value: "false"
+        sync: false
       - key: KEEP_ALIVE_ENABLED
-        value: "true"
+        sync: false
       - key: KEEP_ALIVE_INTERVAL_MINUTES
-        value: "14"
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: borrowbox-db
@@ -64,9 +64,9 @@ services:
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
-        value: "587"
+        sync: false
       - key: SMTP_SECURE
-        value: "false"
+        sync: false
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASS
@@ -84,9 +84,9 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: SUPABASE_STORAGE_BUCKET_TOOL_IMAGES
-        value: tool-images
+        sync: false
       - key: SUPABASE_STORAGE_BUCKET_TOOL_VIDEOS
-        value: tool-videos
+        sync: false
       - key: UNSPLASH_ACCESS_KEY
         sync: false
 
