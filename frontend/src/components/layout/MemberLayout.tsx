@@ -3,9 +3,11 @@ import {
   BadgeCheck,
   Bell,
   ClipboardList,
+  ChevronLeft,
   ChevronDown,
   LayoutDashboard,
   LogOut,
+  Menu,
   PackagePlus,
   PlusCircle,
   Search,
@@ -14,7 +16,7 @@ import {
   UserCog,
   Wallet
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -32,6 +34,7 @@ import { getRenterSubscriptionSummary } from "../../services/renter.service";
 import { getAppSocket } from "../../services/socket";
 import { useAuthStore } from "../../store/authStore";
 import {
+  type BorrowBoxRole,
   getAvailableWorkspaceRoles,
   getMemberWorkspaceRole,
   getRoleHomePath
@@ -46,12 +49,62 @@ type NavItem = {
   visible: boolean;
 };
 
-function navLinkClassName({ isActive }: { isActive: boolean }) {
-  return `flex items-center gap-3 rounded-[16px] px-4 py-3 text-sm font-semibold transition ${
+const MEMBER_SIDEBAR_STORAGE_PREFIX = "borrowbox:member-sidebar-collapsed:";
+const MEMBER_SIDEBAR_EXPANDED_WIDTH = 340;
+const MEMBER_SIDEBAR_COLLAPSED_WIDTH = 88;
+
+function getMemberSidebarStorageKey(role: BorrowBoxRole | null) {
+  return `${MEMBER_SIDEBAR_STORAGE_PREFIX}${role ?? "unknown"}`;
+}
+
+function getDefaultSidebarState(role: BorrowBoxRole | null) {
+  return role === "RENTER";
+}
+
+function readStoredSidebarState(role: BorrowBoxRole | null) {
+  if (typeof window === "undefined") {
+    return getDefaultSidebarState(role);
+  }
+
+  const raw = window.localStorage.getItem(getMemberSidebarStorageKey(role));
+  if (raw === "true") {
+    return true;
+  }
+
+  if (raw === "false") {
+    return false;
+  }
+
+  return getDefaultSidebarState(role);
+}
+
+function navLinkClassName({
+  isActive,
+  collapsed = false
+}: {
+  isActive: boolean;
+  collapsed?: boolean;
+}) {
+  return `flex items-center gap-3 rounded-[16px] py-3 text-sm font-semibold transition ${
+    collapsed ? "justify-center px-0" : "px-4"
+  } ${
     isActive
       ? "bg-accent text-white shadow-sm"
       : "text-muted hover:bg-[rgba(15,42,71,0.04)] hover:text-primary"
   }`;
+}
+
+function sidebarActionClassName(
+  collapsed: boolean,
+  tone: "default" | "danger" = "default"
+) {
+  return [
+    "flex w-full items-center rounded-[16px] py-3 text-left text-sm font-semibold transition",
+    collapsed ? "justify-center px-0" : "gap-3 px-4",
+    tone === "danger"
+      ? "text-muted hover:bg-red-50 hover:text-danger"
+      : "text-muted hover:bg-[rgba(15,42,71,0.04)] hover:text-primary"
+  ].join(" ");
 }
 
 export function MemberLayout() {
@@ -60,12 +113,17 @@ export function MemberLayout() {
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const activeRole = useAuthStore((state) => state.activeRole);
+  const setActiveRole = useAuthStore((state) => state.setActiveRole);
   const clearUser = useAuthStore((state) => state.clearUser);
+  const workspaceRole = getMemberWorkspaceRole(user, activeRole);
+  const availableRoles = getAvailableWorkspaceRoles(user);
   const [isAddRoleDrawerOpen, setIsAddRoleDrawerOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const workspaceRole = getMemberWorkspaceRole(user, activeRole);
-  const availableRoles = getAvailableWorkspaceRoles(user);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    readStoredSidebarState(workspaceRole)
+  );
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
 
@@ -78,6 +136,9 @@ export function MemberLayout() {
       : workspaceRole === "DELIVERY_AGENT"
         ? "/delivery/profile"
         : "/app/account";
+  const memberRoles = availableRoles.filter(
+    (role): role is Exclude<BorrowBoxRole, "ADMIN"> => role !== "ADMIN"
+  );
   usePageMeta({
     title: workspaceRole ? `${getRoleLabel(workspaceRole)} workspace` : "Member workspace",
     description:
@@ -279,6 +340,7 @@ export function MemberLayout() {
   useEffect(() => {
     setNotificationsOpen(false);
     setProfileOpen(false);
+    setMobileSidebarOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -300,6 +362,21 @@ export function MemberLayout() {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+
+  useEffect(() => {
+    setSidebarCollapsed(readStoredSidebarState(workspaceRole));
+  }, [workspaceRole]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    window.localStorage.setItem(
+      getMemberSidebarStorageKey(workspaceRole),
+      String(sidebarCollapsed)
+    );
+  }, [sidebarCollapsed, workspaceRole]);
 
   useEffect(() => {
     const socket = getAppSocket();
@@ -341,54 +418,122 @@ export function MemberLayout() {
     }
   };
 
+  const handleDirectWorkspaceSwitch = (role: Exclude<BorrowBoxRole, "ADMIN">) => {
+    if (workspaceRole === role) {
+      return;
+    }
+
+    setActiveRole(role);
+    setMobileSidebarOpen(false);
+    navigate(getRoleHomePath(role), { replace: true });
+  };
+
+  const sidebarWidth = sidebarCollapsed
+    ? MEMBER_SIDEBAR_COLLAPSED_WIDTH
+    : MEMBER_SIDEBAR_EXPANDED_WIDTH;
+  const layoutStyles = {
+    "--member-sidebar-width": `${sidebarWidth}px`
+  } as CSSProperties;
+
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f9fbfe_0%,#f7f9fc_100%)]">
+    <div
+      className="min-h-screen bg-[linear-gradient(180deg,#f9fbfe_0%,#f7f9fc_100%)]"
+      style={layoutStyles}
+    >
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <div className="mx-auto flex min-h-screen max-w-[1600px] flex-col gap-6 px-4 py-4 lg:flex-row lg:px-6 lg:py-6">
-        <aside className="lg:w-[340px]">
-          <div className="sticky top-4 rounded-[28px] border border-[rgba(15,42,71,0.08)] bg-white p-6 shadow-card">
+      <div className="mx-auto flex min-h-screen max-w-[1600px] flex-col gap-6 px-4 py-4 lg:grid lg:grid-cols-[var(--member-sidebar-width)_minmax(0,1fr)] lg:px-6 lg:py-6">
+        <aside className={mobileSidebarOpen ? "block" : "hidden lg:block"}>
+          <div
+            className={`sticky top-4 rounded-[28px] border border-[rgba(15,42,71,0.08)] bg-white shadow-card transition-all duration-200 ${
+              sidebarCollapsed ? "px-3 py-5" : "p-6"
+            }`}
+          >
             <Link
               to={homePath}
-              className="group flex items-center gap-3 rounded-3xl transition hover:text-accent"
+              className={`group flex items-center rounded-3xl transition hover:text-accent ${
+                sidebarCollapsed ? "justify-center" : "gap-3"
+              }`}
             >
               <Logo compact />
-              <div>
-                <p className="text-lg font-extrabold text-ink transition group-hover:text-accent">
-                  BorrowBox
-                </p>
-                <p className="text-sm font-medium text-muted">Open workspace home</p>
-              </div>
+              {!sidebarCollapsed ? (
+                <div>
+                  <p className="text-lg font-extrabold text-ink transition group-hover:text-accent">
+                    BorrowBox
+                  </p>
+                  <p className="text-sm font-medium text-muted">Open workspace home</p>
+                </div>
+              ) : null}
             </Link>
 
-            <div className="mt-6 rounded-[24px] bg-[linear-gradient(180deg,#f4fbf8_0%,#ffffff_100%)] p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-accent">
-                Signed in as
-              </p>
-              <h2 className="mt-2 text-lg font-extrabold text-ink">
-                {user?.name ?? "BorrowBox Member"}
-              </h2>
-              <p className="mt-1 text-sm text-muted">{user?.email ?? "No email available"}</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {(user?.roles ?? []).map((role) => (
-                  <span
-                    key={role}
-                    className="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.08em] text-accent ring-1 ring-inset ring-[rgba(0,200,151,0.18)]"
-                  >
-                    {getRoleLabel(role)}
+            <div
+              className={`mt-6 rounded-[24px] bg-[linear-gradient(180deg,#f4fbf8_0%,#ffffff_100%)] ${
+                sidebarCollapsed ? "px-3 py-4" : "p-4"
+              }`}
+            >
+              {!sidebarCollapsed ? (
+                <>
+                  <p className="text-xs font-semibold uppercase tracking-[0.24em] text-accent">
+                    Signed in as
+                  </p>
+                  <h2 className="mt-2 text-lg font-extrabold text-ink">
+                    {user?.name ?? "BorrowBox Member"}
+                  </h2>
+                  <p className="mt-1 text-sm text-muted">{user?.email ?? "No email available"}</p>
+                </>
+              ) : (
+                <div className="flex justify-center">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
+                    {initials || "BB"}
                   </span>
-                ))}
+                </div>
+              )}
+
+              <div className={`mt-4 grid gap-2 ${sidebarCollapsed ? "grid-cols-1" : "grid-cols-2"}`}>
+                {memberRoles.map((role) => {
+                  const isActiveRole = workspaceRole === role;
+
+                  return (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => handleDirectWorkspaceSwitch(role)}
+                      aria-pressed={isActiveRole}
+                      aria-label={`Switch to ${getRoleLabel(role)} workspace`}
+                      title={getRoleLabel(role)}
+                      className={`rounded-full border px-3 py-2 text-xs font-semibold uppercase tracking-[0.08em] transition focus:outline-none focus:ring-2 focus:ring-accent/40 ${
+                        isActiveRole
+                          ? "border-accent bg-accent text-white shadow-sm"
+                          : "border-[rgba(0,200,151,0.18)] bg-white text-accent hover:border-accent hover:bg-accent/10"
+                      } ${sidebarCollapsed ? "w-full px-2" : ""}`}
+                    >
+                      {sidebarCollapsed ? getRoleLabel(role).slice(0, 2) : getRoleLabel(role)}
+                    </button>
+                  );
+                })}
               </div>
 
               {workspaceRole && (
-                <div className="mt-4 rounded-[18px] border border-[rgba(15,42,71,0.08)] bg-white px-4 py-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-                    Active workspace
-                  </p>
-                  <p className="mt-2 text-sm font-extrabold text-ink">
-                    {getRoleLabel(workspaceRole)}
-                  </p>
+                <div
+                  className={`mt-4 rounded-[18px] border border-[rgba(15,42,71,0.08)] bg-white ${
+                    sidebarCollapsed ? "px-3 py-3 text-center" : "px-4 py-3"
+                  }`}
+                >
+                  {!sidebarCollapsed ? (
+                    <>
+                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+                        Active workspace
+                      </p>
+                      <p className="mt-2 text-sm font-extrabold text-ink">
+                        {getRoleLabel(workspaceRole)}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
+                      {getRoleLabel(workspaceRole).slice(0, 2)}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -400,9 +545,18 @@ export function MemberLayout() {
                   const Icon = item.icon;
 
                   return (
-                    <NavLink key={item.to} to={item.to} end={item.to === "/app"} className={navLinkClassName}>
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.to === "/app"}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      onClick={() => setMobileSidebarOpen(false)}
+                      className={({ isActive }) =>
+                        navLinkClassName({ isActive, collapsed: sidebarCollapsed })
+                      }
+                    >
                       <Icon className="h-4 w-4" />
-                      <span>{item.label}</span>
+                      {!sidebarCollapsed ? <span>{item.label}</span> : null}
                     </NavLink>
                   );
                 })}
@@ -412,55 +566,86 @@ export function MemberLayout() {
               <button
                 type="button"
                 onClick={() => navigate("/dashboard")}
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-[16px] border border-[rgba(15,42,71,0.08)] px-4 py-3 text-sm font-semibold text-primary transition hover:border-accent hover:text-accent"
+                title={sidebarCollapsed ? "Open Admin Console" : undefined}
+                className={`mt-4 inline-flex w-full items-center rounded-[16px] border border-[rgba(15,42,71,0.08)] py-3 text-sm font-semibold text-primary transition hover:border-accent hover:text-accent ${
+                  sidebarCollapsed ? "justify-center px-0" : "justify-center gap-2 px-4"
+                }`}
               >
-                Open Admin Console
+                {!sidebarCollapsed ? "Open Admin Console" : "Admin"}
               </button>
             )}
 
             <div className="mt-6 border-t border-[rgba(15,42,71,0.08)] pt-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-                My Account
-              </p>
+              {!sidebarCollapsed ? (
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+                  My Account
+                </p>
+              ) : null}
 
               <div className="mt-3 space-y-2">
-                <NavLink to={profileAndSettingsPath} className={navLinkClassName}>
+                <NavLink
+                  to={profileAndSettingsPath}
+                  title={sidebarCollapsed ? "Profile & Settings" : undefined}
+                  onClick={() => setMobileSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    navLinkClassName({ isActive, collapsed: sidebarCollapsed })
+                  }
+                >
                   <UserCog className="h-4 w-4" />
-                  <span>Profile &amp; Settings</span>
+                  {!sidebarCollapsed ? <span>Profile &amp; Settings</span> : null}
                 </NavLink>
 
                 <button
                   type="button"
                   onClick={() => setIsAddRoleDrawerOpen(true)}
-                  className="flex w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left text-sm font-semibold text-muted transition hover:bg-[rgba(15,42,71,0.04)] hover:text-primary"
+                  title={sidebarCollapsed ? "Add a New Role" : undefined}
+                  className={sidebarActionClassName(sidebarCollapsed)}
                 >
                   <PlusCircle className="h-4 w-4" />
-                  <span>Add a New Role</span>
+                  {!sidebarCollapsed ? <span>Add a New Role</span> : null}
                 </button>
 
                 <button
                   type="button"
                   onClick={handleSwitchWorkspace}
-                  className="flex w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left text-sm font-semibold text-muted transition hover:bg-[rgba(15,42,71,0.04)] hover:text-primary"
+                  title={sidebarCollapsed ? "Switch Workspace" : undefined}
+                  className={sidebarActionClassName(sidebarCollapsed)}
                 >
                   <ArrowLeftRight className="h-4 w-4" />
-                  <span>Switch Workspace</span>
+                  {!sidebarCollapsed ? <span>Switch Workspace</span> : null}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
-                  className="flex w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left text-sm font-semibold text-muted transition hover:bg-red-50 hover:text-danger"
+                  title={sidebarCollapsed ? "Log Out" : undefined}
+                  className={sidebarActionClassName(sidebarCollapsed, "danger")}
                 >
                   <LogOut className="h-4 w-4" />
-                  <span>Log Out</span>
+                  {!sidebarCollapsed ? <span>Log Out</span> : null}
                 </button>
               </div>
+            </div>
+
+            <div className="mt-6 border-t border-[rgba(15,42,71,0.08)] pt-4">
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed((current) => !current)}
+                className={`flex w-full items-center rounded-[16px] py-3 text-sm font-semibold text-muted transition hover:bg-[rgba(15,42,71,0.04)] hover:text-primary ${
+                  sidebarCollapsed ? "justify-center px-0" : "gap-3 px-4"
+                }`}
+                aria-label={sidebarCollapsed ? "Expand workspace sidebar" : "Collapse workspace sidebar"}
+              >
+                <ChevronLeft
+                  className={`h-4 w-4 transition-transform ${sidebarCollapsed ? "rotate-180" : ""}`}
+                />
+                {!sidebarCollapsed ? <span>Collapse</span> : null}
+              </button>
             </div>
           </div>
         </aside>
 
-        <div className="flex-1">
+        <div className="min-w-0">
           <header className="rounded-[32px] border border-[rgba(15,42,71,0.08)] bg-[linear-gradient(135deg,#ffffff_0%,#f2f8f7_100%)] px-6 py-6 shadow-card lg:px-8">
             <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
               <div className="max-w-3xl">
@@ -480,6 +665,15 @@ export function MemberLayout() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3 xl:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setMobileSidebarOpen((current) => !current)}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[rgba(15,42,71,0.08)] bg-white text-muted transition hover:border-accent hover:text-accent lg:hidden"
+                  aria-label={mobileSidebarOpen ? "Hide workspace navigation" : "Show workspace navigation"}
+                  aria-expanded={mobileSidebarOpen}
+                >
+                  <Menu className="h-5 w-5" />
+                </button>
                 <Link
                   to={memberSubscriptionPath}
                   className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold text-white shadow-lg transition-all hover:scale-[1.03] ${
@@ -602,7 +796,10 @@ export function MemberLayout() {
                       </div>
 
                       <div className="p-2">
-                        <NavLink to={profileAndSettingsPath} className={navLinkClassName}>
+                        <NavLink
+                          to={profileAndSettingsPath}
+                          className={({ isActive }) => navLinkClassName({ isActive })}
+                        >
                           <UserCog className="h-4 w-4" />
                           <span>Profile &amp; Settings</span>
                         </NavLink>

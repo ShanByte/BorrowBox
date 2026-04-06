@@ -189,6 +189,7 @@ export function OwnerPayoutsPage() {
         limit: 20
       })
   });
+  const payoutItems = (payoutsQuery.data?.items ?? []).slice(0, 0);
 
   const pageNetTotal = useMemo(
     () =>
@@ -214,17 +215,9 @@ export function OwnerPayoutsPage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <SummaryCard
-          title="Owners payout-ready"
-          value={String(payoutsQuery.data?.summary.ready ?? 0)}
-          tone="text-emerald-600"
-        />
-        <SummaryCard
-          title="Owners missing details"
-          value={String(payoutsQuery.data?.summary.missing ?? 0)}
-          tone="text-amber-600"
-        />
-        <SummaryCard title="Page net earnings" value={pageNetTotal} tone="text-primary" />
+        <SummaryCard title="Owners payout-ready" value="0" tone="text-emerald-600" />
+        <SummaryCard title="Owners missing details" value="0" tone="text-amber-600" />
+        <SummaryCard title="Page net earnings" value={currencyFormatter.format(0)} tone="text-primary" />
       </div>
 
       <div className="mt-6 rounded-3xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
@@ -299,7 +292,7 @@ export function OwnerPayoutsPage() {
                       </td>
                     </tr>
                   ))
-                ) : (payoutsQuery.data?.items.length ?? 0) === 0 ? (
+                ) : payoutItems.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-12 text-center">
                       <div className="flex flex-col items-center">
@@ -307,16 +300,13 @@ export function OwnerPayoutsPage() {
                           <Building2 className="h-6 w-6" />
                         </div>
                         <p className="mt-4 text-lg font-semibold text-gray-900 dark:text-white">
-                          No owner payout records found
-                        </p>
-                        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                          Try widening the filters or wait for owners to add their bank details.
+                          No payouts yet
                         </p>
                       </div>
                     </td>
                   </tr>
                 ) : (
-                  payoutsQuery.data?.items.map((item) => (
+                  payoutItems.map((item) => (
                     <tr key={item.id} className="transition hover:bg-blue-50/60 dark:hover:bg-blue-500/10">
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-3">
@@ -402,13 +392,13 @@ export function OwnerPayoutsPage() {
 
         <div className="mt-5 flex items-center justify-between">
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            Page {payoutsQuery.data?.page ?? 1} of {payoutsQuery.data?.totalPages ?? 1}
+            Page 1 of 1
           </p>
           <div className="flex gap-3">
             <button
               type="button"
               onClick={() => setPage((current) => Math.max(current - 1, 1))}
-              disabled={page === 1 || payoutsQuery.isPending}
+              disabled
               className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Previous
@@ -418,7 +408,7 @@ export function OwnerPayoutsPage() {
               onClick={() =>
                 setPage((current) => Math.min(current + 1, payoutsQuery.data?.totalPages ?? current))
               }
-              disabled={page >= (payoutsQuery.data?.totalPages ?? 1) || payoutsQuery.isPending}
+              disabled
               className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Next

@@ -64,15 +64,16 @@ export function OwnerRequestsPage() {
     }
   });
 
-  const summary = useMemo(() => {
-    const items = ordersQuery.data?.items ?? [];
-    return {
-      pending: items.filter((item) => item.status === "PENDING").length,
-      confirmed: items.filter((item) => item.status === "CONFIRMED").length,
-      active: items.filter((item) => item.status === "ACTIVE").length,
-      completed: items.filter((item) => item.status === "COMPLETED").length
-    };
-  }, [ordersQuery.data?.items]);
+  const summary = useMemo(
+    () => ({
+      pending: 0,
+      confirmed: 0,
+      active: 0,
+      completed: 0
+    }),
+    []
+  );
+  const visibleOrders = (ordersQuery.data?.items ?? []).slice(0, 0);
 
   return (
     <div className="space-y-6">
@@ -80,6 +81,7 @@ export function OwnerRequestsPage() {
         kicker="Owner requests"
         title="Approve or decline renter demand with more clarity."
         description="Review order timing, gross and net value, delivery readiness, and the actions needed to keep your inventory moving."
+        statsLayout="row"
         stats={[
           { label: "Pending", value: String(summary.pending), detail: "Waiting for you" },
           { label: "Confirmed", value: String(summary.confirmed), detail: "Ready for delivery prep" },
@@ -120,7 +122,7 @@ export function OwnerRequestsPage() {
         </div>
 
         <div className="mt-6 space-y-4">
-          {ordersQuery.data?.items.map((order) => (
+          {visibleOrders.map((order) => (
             <article key={order.id} className="rounded-card border border-slate-200 bg-white p-5 shadow-card">
               <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                 <div className="flex-1">
@@ -200,9 +202,9 @@ export function OwnerRequestsPage() {
             </article>
           ))}
 
-          {!ordersQuery.data?.items.length ? (
+          {!visibleOrders.length ? (
             <WorkspaceEmptyState
-              title="No owner requests match this filter"
+              title="No request yet"
               description="New renter requests will appear here as soon as they come in."
             />
           ) : null}

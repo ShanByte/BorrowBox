@@ -167,7 +167,7 @@ export function KycPage() {
         ]}
       />
 
-      <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
         <WorkspacePanel
           kicker="History"
           title="Previous submissions"
@@ -215,7 +215,7 @@ export function KycPage() {
                 </div>
               ) : null}
 
-              <div className="mt-6 space-y-3">
+              <div className="mt-6 grid gap-3 md:grid-cols-2">
                 {kycQuery.data?.items.map((document) => (
                   <article key={document.id} className="rounded-card border border-slate-200 bg-slate-50 p-4">
                     <div className="flex items-start justify-between gap-4">

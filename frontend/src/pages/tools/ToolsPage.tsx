@@ -626,16 +626,19 @@ export function ToolsPage() {
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid w-full gap-3 md:min-w-[560px] md:grid-cols-3">
             {[
               { label: "Pending", value: summary.pending, detail: "Awaiting decision" },
               { label: "Approved", value: summary.approved, detail: "Live on marketplace" },
               { label: "Rejected", value: summary.rejected, detail: "Need owner changes" }
             ].map((stat) => (
-              <div key={stat.label} className="rounded-[24px] border border-white/10 bg-white/10 px-5 py-4 backdrop-blur">
+              <div
+                key={stat.label}
+                className="flex min-h-[116px] min-w-0 flex-col justify-center rounded-[24px] border border-white/10 bg-white/10 px-5 py-4 backdrop-blur"
+              >
                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/55">{stat.label}</p>
                 <p className="mt-3 text-3xl font-extrabold text-white">{stat.value}</p>
-                <p className="mt-2 text-xs text-white/65">{stat.detail}</p>
+                <p className="mt-2 text-sm text-white/70">{stat.detail}</p>
               </div>
             ))}
           </div>

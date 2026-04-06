@@ -9,7 +9,8 @@ export function WorkspaceHero({
   description,
   actions,
   stats,
-  tone = "navy"
+  tone = "navy",
+  statsLayout = "auto"
 }: {
   kicker: string;
   title: string;
@@ -17,6 +18,7 @@ export function WorkspaceHero({
   actions?: ReactNode;
   stats?: Array<{ label: string; value: string; detail?: string }>;
   tone?: "navy" | "gold" | "teal";
+  statsLayout?: "auto" | "row";
 }) {
   const gradientClass =
     tone === "gold"
@@ -24,10 +26,27 @@ export function WorkspaceHero({
       : tone === "teal"
         ? "bg-[linear-gradient(135deg,#0f2a47_0%,#00c897_130%)]"
         : "bg-[linear-gradient(135deg,#0f2a47_0%,#163759_55%,#00c897_140%)]";
+  const hasThreeStats = stats?.length === 3;
+  const statsGridClassName =
+    statsLayout === "row"
+      ? stats?.length === 4
+        ? "grid gap-3 sm:grid-cols-2 xl:min-w-[760px] xl:grid-cols-4"
+        : stats?.length === 3
+          ? "grid gap-3 md:grid-cols-3 xl:min-w-[620px]"
+          : stats?.length === 2
+            ? "grid gap-3 sm:grid-cols-2 xl:min-w-[460px]"
+            : "grid gap-3"
+      : stats?.length === 1
+        ? "grid gap-3 xl:min-w-[240px]"
+        : stats?.length === 2
+          ? "grid gap-3 sm:grid-cols-2 xl:min-w-[520px]"
+          : stats?.length === 3
+            ? "grid gap-3 sm:grid-cols-2 xl:min-w-[540px]"
+            : "grid gap-3 sm:grid-cols-2 xl:min-w-[560px]";
 
   return (
     <section className={cn("overflow-hidden rounded-card p-8 text-white shadow-card-hover", gradientClass)}>
-      <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
         <div className="max-w-3xl">
           <p className="text-xs font-semibold uppercase tracking-[0.24em] text-white/70">{kicker}</p>
           <h1 className="mt-4 text-4xl font-extrabold tracking-tight sm:text-5xl">{title}</h1>
@@ -36,12 +55,20 @@ export function WorkspaceHero({
         </div>
 
         {stats?.length ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:max-w-[420px] xl:grid-cols-2">
-            {stats.map((stat) => (
-              <div key={`${stat.label}-${stat.value}`} className="rounded-3xl border border-white/15 bg-white/10 px-5 py-4 backdrop-blur-sm">
+          <div className={statsGridClassName}>
+            {stats.map((stat, index) => (
+              <div
+                key={`${stat.label}-${stat.value}`}
+                className={cn(
+                  "flex min-h-[118px] min-w-0 flex-col justify-center rounded-3xl border border-white/15 bg-white/10 px-5 py-4 backdrop-blur-sm",
+                  hasThreeStats && statsLayout === "auto" && index === 2 && "sm:col-span-2"
+                )}
+              >
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/65">{stat.label}</p>
-                <p className="mt-2 text-lg font-bold">{stat.value}</p>
-                {stat.detail ? <p className="mt-1 text-sm text-white/75">{stat.detail}</p> : null}
+                <p className="mt-2 break-words text-lg font-bold sm:text-xl">{stat.value}</p>
+                {stat.detail ? (
+                  <p className="mt-1 break-words text-sm leading-6 text-white/75">{stat.detail}</p>
+                ) : null}
               </div>
             ))}
           </div>

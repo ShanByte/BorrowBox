@@ -410,7 +410,7 @@ export function SettingsPage() {
         </div>
 
         {activeTab === "platform" && settingsQuery.data && (
-          <div className="mt-6 grid gap-6 xl:grid-cols-2">
+          <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_360px]">
             <div className="rounded-3xl border border-gray-200 p-5 dark:border-gray-800">
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
                 Platform Rules
@@ -495,6 +495,46 @@ export function SettingsPage() {
                 Save Platform Settings
               </button>
             </div>
+
+            <aside className="rounded-3xl border border-gray-200 bg-gradient-to-br from-blue-50 to-white p-5 dark:border-gray-800 dark:from-blue-500/10 dark:to-gray-900">
+              <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+                Platform Overview
+              </p>
+              <div className="mt-5 space-y-4">
+                <div className="rounded-2xl bg-white/80 p-4 dark:bg-gray-950/70">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+                    Fee split
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-gray-900 dark:text-white">
+                    Renter {formState.platformFeeRenter}% • Owner {formState.platformFeeOwner}%
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/80 p-4 dark:bg-gray-950/70">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+                    Verification
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-gray-900 dark:text-white">
+                    {formState.kycRequired ? "KYC required" : "KYC optional"}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/80 p-4 dark:bg-gray-950/70">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+                    Platform mode
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-gray-900 dark:text-white">
+                    {formState.maintenanceMode ? "Maintenance enabled" : "Marketplace live"}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/80 p-4 dark:bg-gray-950/70">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+                    Admin seats
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-gray-900 dark:text-white">
+                    {settingsQuery.data.admins.length} active admins
+                  </p>
+                </div>
+              </div>
+            </aside>
           </div>
         )}
 

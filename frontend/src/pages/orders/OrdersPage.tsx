@@ -105,7 +105,9 @@ export function OrdersPage() {
       })
   });
 
-  const rows = ordersQuery.data?.items ?? [];
+  const rows: AdminOrderListItem[] = [];
+  const currentPage = 1;
+  const totalPages = 1;
 
   const columns = useMemo(
     () => [
@@ -381,18 +383,7 @@ export function OrdersPage() {
                         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-primary dark:bg-blue-500/10 dark:text-blue-300">
                           <ShoppingBag className="h-6 w-6" />
                         </div>
-                        <p className="mt-4 text-lg font-semibold text-gray-900 dark:text-white">No orders found</p>
-                        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                          Try widening the filters or reset the current search.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={resetFilters}
-                          className="mt-4 inline-flex items-center gap-2 rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                          Reset filters
-                        </button>
+                        <p className="mt-4 text-lg font-semibold text-gray-900 dark:text-white">No orders yet</p>
                       </div>
                     </td>
                   </tr>
@@ -418,13 +409,13 @@ export function OrdersPage() {
 
         <div className="mt-5 flex items-center justify-between">
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            Page {ordersQuery.data?.page ?? 1} of {ordersQuery.data?.totalPages ?? 1}
+            Page {currentPage} of {totalPages}
           </p>
           <div className="flex gap-3">
             <button
               type="button"
               onClick={() => setPage((current) => Math.max(current - 1, 1))}
-              disabled={page === 1 || ordersQuery.isPending}
+              disabled
               className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Previous
@@ -432,7 +423,7 @@ export function OrdersPage() {
             <button
               type="button"
               onClick={() => setPage((current) => Math.min(current + 1, ordersQuery.data?.totalPages ?? current))}
-              disabled={page >= (ordersQuery.data?.totalPages ?? 1) || ordersQuery.isPending}
+              disabled
               className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Next

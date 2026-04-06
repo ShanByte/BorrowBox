@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ArrowRight, MapPin, ShieldAlert, Star } from "lucide-react";
+import { ArrowRight, MapPin, Search, ShieldAlert, Star } from "lucide-react";
 
 import {
   WorkspaceChip,
@@ -86,7 +86,8 @@ export function RenterBrowsePage() {
         description="Compare live pricing, trust signals, and owner detail in one calmer browse view, then jump into the booking wizard when a tool fits your schedule."
         actions={
           <div className="flex flex-wrap gap-3">
-            <div className="input-shell min-w-[220px] bg-white">
+            <div className="flex min-w-[240px] items-center gap-3 rounded-[20px] border border-white/25 bg-white px-4 py-3 shadow-sm">
+              <Search className="h-4 w-4 text-primary" />
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -94,7 +95,8 @@ export function RenterBrowsePage() {
                 className="w-full bg-transparent text-sm text-ink outline-none"
               />
             </div>
-            <div className="input-shell min-w-[180px] bg-white">
+            <div className="flex min-w-[200px] items-center gap-3 rounded-[20px] border border-white/25 bg-white px-4 py-3 shadow-sm">
+              <MapPin className="h-4 w-4 text-primary" />
               <input
                 value={city}
                 onChange={(event) => setCity(event.target.value)}
@@ -143,7 +145,7 @@ export function RenterBrowsePage() {
         </section>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(340px,0.92fr)_minmax(0,1.08fr)]">
         <WorkspacePanel
           kicker="Results"
           title="Filtered listings"

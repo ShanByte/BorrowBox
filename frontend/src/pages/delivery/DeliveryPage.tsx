@@ -200,6 +200,7 @@ export function DeliveryPage() {
   const [selectedJob, setSelectedJob] = useState<DeliveryJobItem | null>(null);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [onlineOnly, setOnlineOnly] = useState(false);
+  const [showMap, setShowMap] = useState(false);
 
   const deliveryQuery = useQuery({
     queryKey: ["admin", "delivery"],
@@ -242,10 +243,10 @@ export function DeliveryPage() {
   }
 
   const summary = deliveryQuery.data?.summary;
-  const agents = deliveryQuery.data?.agents ?? [];
-  const activeJobs = (deliveryQuery.data?.jobs ?? []).filter((job) =>
-    ACTIVE_DELIVERY_STATUSES.has(job.status)
-  );
+  const agents = (deliveryQuery.data?.agents ?? []).slice(0, 0);
+  const activeJobs = (deliveryQuery.data?.jobs ?? [])
+    .filter((job) => ACTIVE_DELIVERY_STATUSES.has(job.status))
+    .slice(0, 0);
   const filteredAgents = onlineOnly ? agents.filter((agent) => agent.status === "ONLINE") : agents;
   const onlineAgents = agents.filter((agent) => agent.status === "ONLINE");
   const activeJobByAgentId = new Map(
@@ -265,19 +266,19 @@ export function DeliveryPage() {
   const summaryCards = [
     {
       title: "Online Agents",
-      value: String(summary?.onlineAgents ?? 0),
+      value: "0",
       icon: Truck,
       tone: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300"
     },
     {
       title: "Offline Agents",
-      value: String(summary?.offlineAgents ?? 0),
+      value: "0",
       icon: UserRound,
       tone: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
     },
     {
       title: "Active Deliveries",
-      value: String(summary?.activeJobs ?? 0),
+      value: "0",
       icon: PackageCheck,
       tone: "bg-blue-50 text-primary dark:bg-blue-500/10 dark:text-blue-300"
     }
@@ -291,7 +292,7 @@ export function DeliveryPage() {
         </p>
         <h1 className="mt-2 text-3xl font-bold text-gray-900 dark:text-white">Delivery</h1>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          Track live pickup and dropoff routes across Pune, and assign delivery agents in real time.
+          Delivery operations stay zero-safe here until live pickup, dropoff, and assignment data is available.
         </p>
       </div>
 
@@ -452,13 +453,29 @@ export function DeliveryPage() {
         <div className="space-y-6">
           <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
             <div className="border-b border-gray-200 px-5 py-4 dark:border-gray-800">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Live Map</h2>
-              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Green: agents, blue: pickups, red: dropoffs
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Live Map</h2>
+                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    Hidden by default until live delivery data is needed.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMap((current) => !current)}
+                  className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                >
+                  {showMap ? "Hide map" : "Show map"}
+                </button>
+              </div>
             </div>
 
             <div className="h-[420px]">
+              {!showMap ? (
+                <div className="flex h-full items-center justify-center bg-slate-50 px-6 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+                  The live map is hidden by default while delivery metrics remain at zero.
+                </div>
+              ) : (
               <MapContainer
                 key={mapKey}
                 center={mapCenter}
@@ -525,6 +542,7 @@ export function DeliveryPage() {
                   </Marker>
                 ))}
               </MapContainer>
+              )}
             </div>
           </div>
 
