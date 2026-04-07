@@ -22,7 +22,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
-import { Logo } from "../Logo";
 import { AddRoleDrawer } from "../member/AddRoleDrawer";
 import { logout } from "../../services/auth.service";
 import {
@@ -456,7 +455,14 @@ export function MemberLayout() {
                 sidebarCollapsed ? "justify-center" : "gap-3"
               }`}
             >
-              <Logo compact />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[18px] border border-[#d7e3f4] bg-white shadow-soft">
+                <img
+                  src="/borrowbox-official-logo.jpeg"
+                  alt=""
+                  aria-hidden="true"
+                  className="h-9 w-9 object-contain"
+                />
+              </div>
               {!sidebarCollapsed ? (
                 <div>
                   <p className="text-lg font-extrabold text-ink transition group-hover:text-accent">
