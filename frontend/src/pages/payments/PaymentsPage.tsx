@@ -336,7 +336,9 @@ export function PaymentsPage() {
     }
   });
 
-  const rows = paymentsQuery.data?.items ?? [];
+  const rows: AdminPaymentItem[] = [];
+  const currentPage = 1;
+  const totalPages = 1;
 
   const columns = useMemo(
     () => [
@@ -503,25 +505,25 @@ export function PaymentsPage() {
           <>
             <SummaryCard
               title="Total Collected"
-              value={currencyFormatter.format(paymentsQuery.data?.summary.totalCollected ?? 0)}
+              value={currencyFormatter.format(0)}
               icon={IndianRupee}
               tone="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300"
             />
             <SummaryCard
               title="Total Refunded"
-              value={currencyFormatter.format(paymentsQuery.data?.summary.totalRefunded ?? 0)}
+              value={currencyFormatter.format(0)}
               icon={Undo2}
               tone="bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-300"
             />
             <SummaryCard
               title="Platform Net"
-              value={currencyFormatter.format(paymentsQuery.data?.summary.platformNet ?? 0)}
+              value={currencyFormatter.format(0)}
               icon={Wallet}
               tone="bg-blue-50 text-primary dark:bg-blue-500/10 dark:text-blue-300"
             />
             <SummaryCard
               title="Failed Payments"
-              value={String(paymentsQuery.data?.summary.failedPayments ?? 0)}
+              value="0"
               icon={AlertCircle}
               tone="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300"
             />
@@ -636,19 +638,8 @@ export function PaymentsPage() {
                           <CreditCard className="h-6 w-6" />
                         </div>
                         <p className="mt-4 text-lg font-semibold text-gray-900 dark:text-white">
-                          No payments found
+                          No payments yet
                         </p>
-                        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                          Try widening the filters or reset the current search.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={resetFilters}
-                          className="mt-4 inline-flex items-center gap-2 rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                        >
-                          <RefreshCcw className="h-4 w-4" />
-                          Reset filters
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -670,13 +661,13 @@ export function PaymentsPage() {
 
         <div className="mt-5 flex items-center justify-between">
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            Page {paymentsQuery.data?.page ?? 1} of {paymentsQuery.data?.totalPages ?? 1}
+            Page {currentPage} of {totalPages}
           </p>
           <div className="flex gap-3">
             <button
               type="button"
               onClick={() => setPage((current) => Math.max(current - 1, 1))}
-              disabled={page === 1 || paymentsQuery.isPending}
+              disabled
               className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Previous
@@ -686,7 +677,7 @@ export function PaymentsPage() {
               onClick={() =>
                 setPage((current) => Math.min(current + 1, paymentsQuery.data?.totalPages ?? current))
               }
-              disabled={page >= (paymentsQuery.data?.totalPages ?? 1) || paymentsQuery.isPending}
+              disabled
               className="rounded-2xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Next

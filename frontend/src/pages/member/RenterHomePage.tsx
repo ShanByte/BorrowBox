@@ -216,7 +216,7 @@ export function RenterHomePage() {
           )}
 
           {activeOrders.length > 0 ? (
-            <div className="mt-5 space-y-3">
+            <div className="mt-5 grid gap-3 md:grid-cols-2">
               {activeOrders.slice(0, 4).map((order) => (
                 <Link
                   key={order.id}

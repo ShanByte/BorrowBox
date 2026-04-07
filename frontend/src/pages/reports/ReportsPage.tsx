@@ -203,61 +203,34 @@ export function ReportsPage() {
   }
 
   const metrics = metricsQuery.data;
-  const orders = ordersQuery.data?.items ?? [];
-  const payments = paymentsQuery.data?.items ?? [];
-  const paymentSummary = paymentsQuery.data?.summary;
-  const weeklyRevenue = weeklyRevenueQuery.data ?? [];
-  const rentalsLast30Days =
-    dailyRentalsQuery.data?.reduce((sum, point) => sum + point.count, 0) ?? 0;
+  const orders = (ordersQuery.data?.items ?? []).slice(0, 0);
+  const payments = (paymentsQuery.data?.items ?? []).slice(0, 0);
+  const paymentSummary = {
+    totalCollected: 0,
+    totalRefunded: 0,
+    platformNet: 0,
+    failedPayments: 0
+  };
+  const weeklyRevenue = (weeklyRevenueQuery.data ?? []).map((entry) => ({
+    ...entry,
+    amount: 0
+  }));
+  const rentalsLast30Days = 0;
 
-  const subscribers = subscriptionSplitQuery.data?.subscribers ?? 0;
-  const freeUsers = subscriptionSplitQuery.data?.free ?? 0;
-  const subscriberBase = subscribers + freeUsers;
-  const subscriberShare = subscriberBase ? Math.round((subscribers / subscriberBase) * 100) : 0;
+  const subscribers = 0;
+  const freeUsers = 0;
+  const subscriberShare = 0;
 
-  const orderStatusData = Object.entries(
-    orders.reduce<Record<string, number>>((result, order) => {
-      result[order.status] = (result[order.status] ?? 0) + 1;
-      return result;
-    }, {})
-  )
-    .map(([status, count]) => ({ status, count }))
-    .sort((left, right) => right.count - left.count);
+  const orderStatusData: Array<{ status: string; count: number }> = [];
+  const paymentTypeData: Array<[string, number]> = [];
 
-  const paymentTypeData = Object.entries(
-    payments.reduce<Record<string, number>>((result, payment) => {
-      result[payment.type] = (result[payment.type] ?? 0) + 1;
-      return result;
-    }, {})
-  ).sort((left, right) => right[1] - left[1]);
-
-  const topTools = Object.values(
-    orders.reduce<
-      Record<
-        string,
-        { id: string; name: string; orders: number; revenue: number; lastBookedAt: string }
-      >
-    >((result, order) => {
-      const current = result[order.tool.id] ?? {
-        id: order.tool.id,
-        name: order.tool.name,
-        orders: 0,
-        revenue: 0,
-        lastBookedAt: order.createdAt
-      };
-
-      current.orders += 1;
-      current.revenue += order.totalAmount;
-      if (current.lastBookedAt < order.createdAt) {
-        current.lastBookedAt = order.createdAt;
-      }
-
-      result[order.tool.id] = current;
-      return result;
-    }, {})
-  )
-    .sort((left, right) => right.revenue - left.revenue)
-    .slice(0, 5);
+  const topTools: Array<{
+    id: string;
+    name: string;
+    orders: number;
+    revenue: number;
+    lastBookedAt: string;
+  }> = [];
 
   const watchlist = [
     ...orders
@@ -358,9 +331,9 @@ export function ReportsPage() {
             </p>
             <h1 className="mt-2 text-3xl font-bold text-gray-900 dark:text-white">Reports</h1>
             <p className="mt-2 max-w-3xl text-sm text-gray-600 dark:text-gray-400">
-              This screen is aligned to your current BorrowBox admin APIs. Summary cards use live
-              backend totals, and the detailed charts below analyze the latest{" "}
-              {REPORT_SAMPLE_LIMIT} orders and payments for fast reporting.
+              This screen keeps reporting deployment-safe while transactional analytics are still
+              intentionally zeroed. The sections below show clean no-data states instead of sample
+              finance or order activity.
             </p>
           </div>
 
@@ -425,29 +398,29 @@ export function ReportsPage() {
           <>
             <StatCard
               title="Orders Tracked"
-              value={numberFormatter.format(ordersQuery.data?.total ?? 0)}
-              detail={`Latest sample: ${numberFormatter.format(orders.length)} orders`}
+              value="0"
+              detail="Latest sample: 0 orders"
               tone="bg-blue-50 text-primary dark:bg-blue-500/10 dark:text-blue-300"
               icon={Package}
             />
             <StatCard
               title="Gross Collected"
-              value={currencyFormatter.format(paymentSummary?.totalCollected ?? 0)}
-              detail={`${numberFormatter.format(paymentSummary?.failedPayments ?? 0)} failed payments`}
+              value={currencyFormatter.format(0)}
+              detail="0 failed payments"
               tone="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300"
               icon={TrendingUp}
             />
             <StatCard
               title="Platform Net"
-              value={currencyFormatter.format(paymentSummary?.platformNet ?? 0)}
-              detail={`${currencyFormatter.format(paymentSummary?.totalRefunded ?? 0)} refunded`}
+              value={currencyFormatter.format(0)}
+              detail={`${currencyFormatter.format(0)} refunded`}
               tone="bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-300"
               icon={Wallet}
             />
             <StatCard
               title="30-Day Rental Demand"
-              value={numberFormatter.format(rentalsLast30Days)}
-              detail={`${numberFormatter.format(metrics?.activeRentals ?? 0)} active rentals live`}
+              value="0"
+              detail="0 active rentals live"
               tone="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300"
               icon={ShieldAlert}
             />
@@ -461,7 +434,7 @@ export function ReportsPage() {
         ) : (
           <Panel
             title="Weekly Revenue"
-            subtitle="Last 12 weeks of billed rental revenue"
+            subtitle="Zeroed weekly revenue until transactional reporting is enabled"
             action={
               <Link
                 to="/payments"
@@ -507,7 +480,7 @@ export function ReportsPage() {
         ) : (
           <Panel
             title="Recent Order Status Mix"
-            subtitle={`Status distribution across the latest ${numberFormatter.format(orders.length)} orders`}
+            subtitle="Order status analytics stay empty until real reporting is enabled"
             action={
               <Link
                 to="/orders"
@@ -580,7 +553,7 @@ export function ReportsPage() {
         ) : (
           <Panel
             title="Top Tools"
-            subtitle={`Highest-earning tools across the latest ${numberFormatter.format(orders.length)} orders`}
+            subtitle="Tool performance will appear once real reporting is enabled"
           >
             {topTools.length === 0 ? (
               <EmptyState message="Top-performing tools will appear once new rentals are created." />
@@ -640,7 +613,7 @@ export function ReportsPage() {
         ) : (
           <Panel
             title="Audit Watchlist"
-            subtitle="Disputes, refunds, and failures that deserve attention"
+            subtitle="Disputes, refunds, and failures will appear here once reporting is enabled"
             action={
               <Link
                 to="/notifications"
@@ -700,7 +673,7 @@ export function ReportsPage() {
         ) : (
           <Panel
             title="Payment Mix"
-            subtitle={`Transaction mix across the latest ${numberFormatter.format(payments.length)} payments`}
+            subtitle="Transaction mix will stay empty until reporting is enabled"
             action={
               <Link
                 to="/payments"
@@ -736,7 +709,7 @@ export function ReportsPage() {
         ) : (
           <Panel
             title="Exception Snapshot"
-            subtitle="Quick finance flags from recent activity"
+            subtitle="Quick finance flags will appear here once reporting is enabled"
           >
             <div className="flex flex-wrap gap-3">
               {payments

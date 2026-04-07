@@ -90,6 +90,8 @@ export function DeliveryDashboardPage() {
   }
 
   const overview = overviewQuery.data;
+  const availableJobs = (overview?.availableJobs ?? []).slice(0, 0);
+  const recentCompletions = (overview?.recentCompletions ?? []).slice(0, 0);
 
   if (!overview) {
     return (
@@ -150,28 +152,28 @@ export function DeliveryDashboardPage() {
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           title="Available jobs"
-          value={String(overview.summary.availableJobs)}
+          value="0"
           description="Nearby unassigned jobs ready for acceptance."
           icon={MapPin}
           accent="border-l-accent"
         />
         <SummaryCard
           title="Active jobs"
-          value={String(overview.summary.activeJobs)}
+          value="0"
           description="Assigned or in-progress jobs needing action."
           icon={Truck}
           accent="border-l-primary"
         />
         <SummaryCard
           title="Completed jobs"
-          value={String(overview.summary.completedJobs)}
+          value="0"
           description="Successfully returned jobs on your account."
           icon={BadgeCheck}
           accent="border-l-success"
         />
         <SummaryCard
           title="This week"
-          value={formatCurrency(overview.summary.thisWeekEarnings)}
+          value={formatCurrency(0)}
           description="Delivery earnings cleared in the last seven days."
           icon={Wallet}
           accent="border-l-gold"
@@ -188,59 +190,12 @@ export function DeliveryDashboardPage() {
                 The delivery that needs your next milestone update right now.
               </p>
             </div>
-            {overview.currentJob ? (
-              <Link
-                to={`/delivery/job/${overview.currentJob.id}`}
-                className="inline-flex items-center gap-2 text-sm font-semibold text-primary transition-colors hover:text-accent"
-              >
-                Open job
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            ) : null}
           </div>
 
           <div className="mt-6">
-            {overview.currentJob ? (
-              <article className="rounded-card border border-slate-200 bg-slate-50 p-5 shadow-card">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <h4 className="text-2xl font-extrabold tracking-tight text-ink">
-                        {overview.currentJob.tool.name}
-                      </h4>
-                      <JobBadge>{formatStatusLabel(overview.currentJob.status)}</JobBadge>
-                    </div>
-                    <p className="mt-2 text-sm text-muted">Current route ready for pickup and drop coordination.</p>
-                  </div>
-                  <JobBadge tone="gold">{formatCurrency(overview.currentJob.charge)} payout</JobBadge>
-                </div>
-
-                <div className="mt-5 grid gap-4 md:grid-cols-2">
-                  <div className="rounded-3xl bg-white p-5 shadow-sm">
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Pickup</p>
-                    <p className="mt-3 text-sm font-semibold leading-6 text-ink">{overview.currentJob.pickupAddress}</p>
-                    <p className="mt-2 text-sm text-muted">Owner: {overview.currentJob.owner.name}</p>
-                  </div>
-                  <div className="rounded-3xl bg-white p-5 shadow-sm">
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Dropoff</p>
-                    <p className="mt-3 text-sm font-semibold leading-6 text-ink">{overview.currentJob.dropoffAddress}</p>
-                    <p className="mt-2 text-sm text-muted">Renter: {overview.currentJob.renter.name}</p>
-                  </div>
-                </div>
-
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <JobBadge>{overview.currentJob.distanceKm.toFixed(1)} km route</JobBadge>
-                  <JobBadge>
-                    {formatDateTime(overview.currentJob.rentalWindow.startDatetime)} pickup window
-                  </JobBadge>
-                  <JobBadge tone="success">Proof-backed handoff</JobBadge>
-                </div>
-              </article>
-            ) : (
-              <div className="rounded-card border border-dashed border-slate-300 bg-slate-50 p-8 text-sm text-muted">
-                No active delivery job yet. Accept an available job to begin the workflow.
-              </div>
-            )}
+            <div className="rounded-card border border-dashed border-slate-300 bg-slate-50 p-8 text-sm text-muted">
+              No deliveries yet
+            </div>
           </div>
         </section>
 
@@ -261,7 +216,7 @@ export function DeliveryDashboardPage() {
           </div>
 
           <div className="mt-6 space-y-4">
-            {overview.availableJobs.map((job) => (
+            {availableJobs.map((job) => (
               <article
                 key={job.id}
                 className="product-card--interactive rounded-card border border-slate-200 bg-slate-50 p-5 shadow-card"
@@ -297,9 +252,9 @@ export function DeliveryDashboardPage() {
               </article>
             ))}
 
-            {!overview.availableJobs.length && (
+            {!availableJobs.length && (
               <div className="rounded-card border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-muted">
-                No open jobs are available inside your current delivery radius.
+                No deliveries yet
               </div>
             )}
           </div>
@@ -325,7 +280,7 @@ export function DeliveryDashboardPage() {
         </div>
 
         <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {overview.recentCompletions.map((job) => (
+          {recentCompletions.map((job) => (
             <article key={job.id} className="rounded-card border border-slate-200 bg-slate-50 p-5 shadow-card">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -347,9 +302,9 @@ export function DeliveryDashboardPage() {
             </article>
           ))}
 
-          {!overview.recentCompletions.length && (
+          {!recentCompletions.length && (
             <div className="rounded-card border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-muted md:col-span-2 xl:col-span-3">
-              Completed delivery history will appear here after your first successful return.
+              No deliveries yet
             </div>
           )}
         </div>

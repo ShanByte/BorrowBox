@@ -2,6 +2,7 @@ import { existsSync } from "fs";
 import cors from "cors";
 import express from "express";
 import cookieParser from "cookie-parser";
+import rateLimit from "express-rate-limit";
 import morgan from "morgan";
 import path from "path";
 
@@ -13,13 +14,22 @@ import healthRoutes, { pingHandler } from "./routes/health.routes";
 import routes from "./routes";
 import { getFrontendUrls } from "./utils/frontend-url";
 import { attachRequestId, winstonStream } from "./utils/logger";
-import { handleControllerError } from "./utils/service-error";
+import { handleControllerError, ServiceError } from "./utils/service-error";
 
 const app = express();
-const allowedFrontendOrigins = getFrontendUrls();
+const allowedOrigins = (process.env.FRONTEND_URL ?? "")
+  .split(",")
+  .map((value) => value.trim().replace(/\/+$/, ""))
+  .filter((value) => value.length > 0);
+const allowedFrontendOrigins = allowedOrigins.length > 0 ? allowedOrigins : getFrontendUrls();
 const frontendDistPath = path.resolve(__dirname, "../../frontend/dist");
 const uploadsPath = path.resolve(__dirname, "../uploads");
 const frontendIndexPath = path.join(frontendDistPath, "index.html");
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { error: "Too many requests, please try again later." }
+});
 
 function setFrontendAssetCacheHeaders(res: express.Response, filePath: string) {
   const segments = path.normalize(filePath).split(path.sep);
@@ -67,7 +77,13 @@ app.use(
       }
 
       const normalizedOrigin = origin.replace(/\/+$/, "");
-      callback(null, allowedFrontendOrigins.includes(normalizedOrigin));
+
+      if (allowedFrontendOrigins.some((allowedOrigin) => normalizedOrigin === allowedOrigin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new ServiceError(403, "Not allowed by CORS"));
     },
     credentials: true
   })
@@ -83,6 +99,7 @@ app.post(
 );
 app.use(express.json({ limit: "10mb" }));
 app.use(sanitizeInput);
+app.use("/api/auth", authLimiter);
 app.use(globalLimiter);
 app.use("/api", routes);
 app.use("/uploads", express.static(uploadsPath));

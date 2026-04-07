@@ -244,7 +244,7 @@ export function OwnerToolWizard({
   const isSubmitDisabled = submitting || !kycStatus.approved || !validation.isValid;
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.08fr)_380px]">
       <section className="product-card border border-slate-200 p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
@@ -678,14 +678,6 @@ export function OwnerToolWizard({
                 />
               </label>
 
-              <div className="md:col-span-2 rounded-card border border-[#d7ece7] bg-[#f4fbf8] p-4">
-                <p className="text-sm font-semibold text-ink">Exact coordinates are not required</p>
-                <p className="mt-2 text-sm leading-6 text-muted">
-                  BorrowBox estimates the pickup map position from the address, city, and pincode.
-                  Owners do not need to enter latitude or longitude manually.
-                </p>
-              </div>
-
               <label className="md:col-span-2 flex items-center justify-between rounded-card border border-slate-200 bg-white px-4 py-4 shadow-sm">
                 <div>
                   <p className="text-sm font-semibold text-ink">Submit as available</p>
@@ -992,7 +984,7 @@ export function OwnerToolWizard({
             {draft.description.trim() || "Add a sharp description so renters and admins understand the listing quickly."}
           </p>
 
-          <div className="mt-6 space-y-3">
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
             <div className="rounded-2xl bg-slate-50 px-4 py-3">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
                 Pricing

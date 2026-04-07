@@ -370,21 +370,21 @@ export function DashboardPage() {
   const recentOrdersQuery = useQuery({
     queryKey: ["dashboard", "recent-orders", 10],
     queryFn: () => getRecentOrders(10),
-    ...queryOptions
+    ...queryOptions,
+    enabled: false
   });
   const recentTransactionsQuery = useQuery({
     queryKey: ["dashboard", "recent-transactions", 5],
     queryFn: () => getRecentTransactions(5),
-    ...queryOptions
+    ...queryOptions,
+    enabled: false
   });
 
   const hasError = [
     metricsQuery,
     dailyRentalsQuery,
     weeklyRevenueQuery,
-    subscriptionSplitQuery,
-    recentOrdersQuery,
-    recentTransactionsQuery
+    subscriptionSplitQuery
   ].some((query) => query.isError);
 
   const handleRetry = () => {
@@ -392,9 +392,7 @@ export function DashboardPage() {
       metricsQuery.refetch(),
       dailyRentalsQuery.refetch(),
       weeklyRevenueQuery.refetch(),
-      subscriptionSplitQuery.refetch(),
-      recentOrdersQuery.refetch(),
-      recentTransactionsQuery.refetch()
+      subscriptionSplitQuery.refetch()
     ]);
   };
 
@@ -413,8 +411,14 @@ export function DashboardPage() {
 
   const metrics = metricsQuery.data;
   const trends = metrics?.trends ?? {};
-  const rentalsData = dailyRentalsQuery.data ?? [];
-  const revenueData = weeklyRevenueQuery.data ?? [];
+  const rentalsData = (dailyRentalsQuery.data ?? []).map((point) => ({
+    ...point,
+    count: 0
+  }));
+  const revenueData = (weeklyRevenueQuery.data ?? []).map((point) => ({
+    ...point,
+    amount: 0
+  }));
   const subscriptionData = subscriptionSplitQuery.data;
   const pieData = subscriptionData
     ? [
@@ -422,8 +426,6 @@ export function DashboardPage() {
         { name: "Free", value: subscriptionData.free, color: "#D8E0EC" }
       ]
     : [];
-  const transactions = recentTransactionsQuery.data ?? [];
-
   return (
     <section className="space-y-6 py-4">
       <div className="overflow-hidden rounded-card bg-[linear-gradient(135deg,#0f2a47_0%,#163759_55%,#00c897_135%)] p-8 text-white shadow-card-hover">
@@ -436,8 +438,8 @@ export function DashboardPage() {
               See the full marketplace pulse at a glance.
             </h1>
             <p className="mt-4 max-w-2xl text-sm leading-7 text-white/80 sm:text-base">
-              Gradient metrics, live rental movement, subscriber mix, recent orders, and fresh
-              payments are all wired into one cleaner operating view for the admin team.
+              High-level marketplace metrics, subscriber mix, and zero-safe reporting cards stay
+              in one cleaner operating view for the admin team.
             </p>
           </div>
 
@@ -616,168 +618,22 @@ export function DashboardPage() {
         )}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
-        {recentOrdersQuery.isPending ? (
-          <TableSkeleton />
-        ) : (
-          <div className="product-card overflow-hidden border border-slate-200">
-            <div className="border-b border-slate-200 bg-slate-50/70 px-6 py-5">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                  <p className="section-kicker">Operations</p>
-                  <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-ink">Recent orders</h2>
-                  <p className="mt-2 text-sm leading-6 text-muted">
-                    Striped rows, hover emphasis, and sortable columns for faster review.
-                  </p>
-                </div>
-                <span className="rounded-full bg-[#dff8ef] px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#0f7b61]">
-                  {table.getRowModel().rows.length} visible
-                </span>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="min-w-full border-collapse">
-                <thead className="bg-white">
-                  {table.getHeaderGroups().map((headerGroup) => (
-                    <tr key={headerGroup.id}>
-                      {headerGroup.headers.map((header) => {
-                        const canSort = header.column.getCanSort();
-                        const direction = header.column.getIsSorted();
-
-                        return (
-                          <th
-                            key={header.id}
-                            className="px-6 py-4 text-left text-xs font-semibold uppercase tracking-[0.14em] text-muted"
-                          >
-                            {header.isPlaceholder ? null : (
-                              <button
-                                type="button"
-                                onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-                                className={cn(
-                                  "inline-flex items-center gap-2 transition-colors",
-                                  canSort ? "hover:text-primary" : "cursor-default"
-                                )}
-                              >
-                                <SortableHeader
-                                  label={String(
-                                    flexRender(header.column.columnDef.header, header.getContext())
-                                  )}
-                                  direction={direction}
-                                  canSort={canSort}
-                                />
-                              </button>
-                            )}
-                          </th>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </thead>
-
-                <tbody>
-                  {table.getRowModel().rows.length === 0 ? (
-                    <tr>
-                      <td colSpan={orderColumns.length} className="px-6 py-12 text-center text-sm text-muted">
-                        No recent orders found.
-                      </td>
-                    </tr>
-                  ) : (
-                    table.getRowModel().rows.map((row, index) => (
-                      <tr
-                        key={row.id}
-                        onClick={() => navigate(`/orders/${row.original.id}`)}
-                        className={cn(
-                          "cursor-pointer border-t border-slate-200 text-sm text-muted transition-all duration-200 hover:bg-[#eef8f5]",
-                          index % 2 === 0 ? "bg-white" : "bg-slate-50/70"
-                        )}
-                      >
-                        {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="px-6 py-4">
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
-                        ))}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+      <div className="product-card border border-slate-200 p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="section-kicker">Operations</p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-ink">
+              Transaction feeds are hidden for now
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Recent orders and transaction previews stay hidden until real operational data is
+              ready to appear in the admin dashboard.
+            </p>
           </div>
-        )}
-
-        {recentTransactionsQuery.isPending ? (
-          <TransactionsSkeleton />
-        ) : (
-          <aside className="product-card border border-slate-200 p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="section-kicker">Payments</p>
-                <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-ink">Live transactions</h2>
-                <p className="mt-2 text-sm leading-6 text-muted">
-                  Incoming payments and refunds with the freshest activity first.
-                </p>
-              </div>
-              <span className="rounded-full bg-[#fff4de] px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#b46b00]">
-                Realtime
-              </span>
-            </div>
-
-            <div className="mt-6 space-y-4">
-              {transactions.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-muted">
-                  No transactions recorded yet.
-                </div>
-              ) : (
-                transactions.map((transaction) => {
-                  const isRefund = transaction.type === "REFUND" || transaction.status === "REFUNDED";
-                  const ArrowIcon = isRefund ? ArrowDownRight : ArrowUpRight;
-
-                  return (
-                    <div key={transaction.id} className="rounded-3xl bg-slate-50 p-4">
-                      <div className="flex items-start gap-3">
-                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
-                          {getInitials(transaction.userName)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-ink">{transaction.userName}</p>
-                              <p className="mt-1 text-xs text-muted">
-                                {formatDistanceToNow(
-                                  parseISO(transaction.completedAt ?? transaction.createdAt),
-                                  { addSuffix: true }
-                                )}
-                              </p>
-                            </div>
-                            <span
-                              className={cn(
-                                "inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold",
-                                isRefund ? "bg-red-100 text-red-700" : "bg-[#fff4de] text-[#b46b00]"
-                              )}
-                            >
-                              <ArrowIcon className="h-3.5 w-3.5" />
-                              {isRefund ? "-" : "+"}
-                              {currencyFormatter.format(transaction.amount)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <Link
-              to="/payments"
-              className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-primary transition-colors hover:text-accent"
-            >
-              See all payments
-              <ArrowUpRight className="h-4 w-4" />
-            </Link>
-          </aside>
-        )}
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-slate-600">
+            0 live items
+          </span>
+        </div>
       </div>
     </section>
   );

@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { BarChart3, CalendarDays, IndianRupee, Wallet } from "lucide-react";
 
+import { WorkspaceEmptyState, WorkspacePanel } from "../../components/member/WorkspacePrimitives";
 import { getDeliveryEarnings } from "../../services/member.service";
-import { formatCurrency, formatDateTime } from "../../utils/memberUi";
+import { formatCurrency } from "../../utils/memberUi";
 
 function StatCard({
   title,
@@ -61,7 +62,12 @@ export function DeliveryEarningsPage() {
     );
   }
 
-  const maxMonthlyEarnings = Math.max(...earnings.monthlyTrend.map((item) => item.earnings), 1);
+  const zeroMonthlyTrend = earnings.monthlyTrend.map((item) => ({
+    ...item,
+    earnings: 0,
+    jobs: 0
+  }));
+  const maxMonthlyEarnings = Math.max(...zeroMonthlyTrend.map((item) => item.earnings), 1);
 
   return (
     <div className="space-y-6">
@@ -76,26 +82,26 @@ export function DeliveryEarningsPage() {
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title="Lifetime earnings"
-          value={formatCurrency(earnings.summary.lifetimeEarnings)}
+          value={formatCurrency(0)}
           description="All returned jobs paid through your account."
           icon={Wallet}
         />
         <StatCard
           title="This week"
-          value={formatCurrency(earnings.summary.thisWeekEarnings)}
+          value={formatCurrency(0)}
           description="Recent payout activity over the last 7 days."
           icon={CalendarDays}
         />
         <StatCard
           title="This month"
-          value={formatCurrency(earnings.summary.thisMonthEarnings)}
+          value={formatCurrency(0)}
           description="Current month earnings from completed return cycles."
           icon={IndianRupee}
         />
         <StatCard
           title="Average payout"
-          value={formatCurrency(earnings.summary.averagePayout)}
-          description={`${earnings.summary.completedJobs} completed jobs so far.`}
+          value={formatCurrency(0)}
+          description="0 completed jobs so far."
           icon={BarChart3}
         />
       </div>
@@ -108,7 +114,7 @@ export function DeliveryEarningsPage() {
           </p>
 
           <div className="mt-6 space-y-4">
-            {earnings.monthlyTrend.map((month) => (
+            {zeroMonthlyTrend.map((month) => (
               <div key={month.month}>
                 <div className="flex items-center justify-between gap-4 text-sm">
                   <p className="font-medium text-slate-900">{month.month}</p>
@@ -127,36 +133,15 @@ export function DeliveryEarningsPage() {
           </div>
         </section>
 
-        <section className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-          <h3 className="text-xl font-semibold text-slate-900">Recent payouts</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Your most recent completed jobs and their payout values.
-          </p>
-
-          <div className="mt-6 space-y-3">
-            {earnings.recentPayouts.map((job) => (
-              <article key={job.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h4 className="text-base font-semibold text-slate-900">{job.tool.name}</h4>
-                    <p className="mt-1 text-sm text-slate-500">{job.dropoffAddress}</p>
-                  </div>
-                  <p className="text-sm font-semibold text-slate-900">{formatCurrency(job.charge)}</p>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-4 text-sm text-slate-500">
-                  <span>{formatDateTime(job.returnedAt ?? job.updatedAt)}</span>
-                  <span>{job.distanceKm.toFixed(1)} km</span>
-                </div>
-              </article>
-            ))}
-
-            {!earnings.recentPayouts.length && (
-              <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-500">
-                Completed payout entries will appear here after your first finished return.
-              </div>
-            )}
-          </div>
-        </section>
+        <WorkspacePanel
+          title="Recent payouts"
+          description="Your most recent completed jobs and their payout values."
+        >
+          <WorkspaceEmptyState
+            title="No deliveries yet"
+            description="Completed payout entries will appear here after your first finished return."
+          />
+        </WorkspacePanel>
       </div>
     </div>
   );

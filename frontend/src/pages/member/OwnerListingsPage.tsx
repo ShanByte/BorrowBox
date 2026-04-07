@@ -102,6 +102,7 @@ export function OwnerListingsPage() {
         kicker="Owner listings"
         title="Manage every live listing from one control room."
         description="Review listing status, search your inventory, pause availability, reopen rejected tools, and jump back into editing without losing context."
+        statsLayout="row"
         actions={
           <button
             type="button"
