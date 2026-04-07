@@ -121,7 +121,8 @@ export async function uploadFileToSupabase(
   const objectPath = buildStorageObjectPath(scope, userId, file);
   const encodedPath = encodeStoragePath(objectPath);
   const uploadUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${encodedPath}`;
-  const body = Uint8Array.from(file.buffer);
+  // Create a zero-copy Uint8Array view instead of Uint8Array.from() which copies the entire buffer.
+  const body = new Uint8Array(file.buffer.buffer, file.buffer.byteOffset, file.buffer.byteLength) as unknown as BodyInit;
 
   const response = await fetch(uploadUrl, {
     method: "POST",

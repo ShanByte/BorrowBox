@@ -64,13 +64,9 @@ export const logger = winston.createLogger({
     winston.format.json()
   ),
   transports: [
-    ...(process.env.NODE_ENV !== "production"
-      ? [
-          new winston.transports.Console({
-            level: "debug"
-          })
-        ]
-      : []),
+    new winston.transports.Console({
+      level: process.env.NODE_ENV === "production" ? "info" : "debug"
+    }),
     new winston.transports.File({
       filename: path.join(logDirectory, "error.log"),
       level: "error"

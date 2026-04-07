@@ -1,5 +1,8 @@
 import { prisma } from "./prisma";
 
+const SETTINGS_CACHE_TTL_MS = 60_000;
+let cachedSettings: { data: PlatformSettings; expiry: number } | null = null;
+
 export const platformSettingDefaults = {
   platformFeeRenter: 15,
   platformFeeOwner: 15,
@@ -90,11 +93,22 @@ export async function getPlatformSettingsSnapshot(): Promise<Record<PlatformSett
 }
 
 export async function getEffectivePlatformSettings(): Promise<PlatformSettings> {
+  if (cachedSettings && Date.now() < cachedSettings.expiry) {
+    return cachedSettings.data;
+  }
+
   const snapshot = await getPlatformSettingsSnapshot();
 
-  return Object.fromEntries(
+  const data = Object.fromEntries(
     platformSettingKeys.map((key) => [key, snapshot[key].value])
   ) as PlatformSettings;
+
+  cachedSettings = { data, expiry: Date.now() + SETTINGS_CACHE_TTL_MS };
+  return data;
+}
+
+export function invalidatePlatformSettingsCache(): void {
+  cachedSettings = null;
 }
 
 export function getPlatformSettingKeys(): PlatformSettingKey[] {

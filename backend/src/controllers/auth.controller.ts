@@ -34,11 +34,14 @@ const ALLOWED_SELF_SERVICE_ROLES = new Set<Role>([
   Role.DELIVERY_AGENT
 ]);
 
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+const PASSWORD_HINT = "Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a digit.";
+
 const registerSchema = z.object({
   name: z.string().min(1).max(100),
   email: z.string().email(),
   phone: z.string().min(10).max(15),
-  password: z.string().min(6).max(128),
+  password: z.string().min(8).max(128).regex(PASSWORD_REGEX, PASSWORD_HINT),
   roles: z.array(z.enum(["ADMIN", "OWNER", "RENTER", "DELIVERY_AGENT"])).min(1)
 });
 
@@ -64,7 +67,7 @@ const forgotPasswordSchema = z.object({
 
 const resetPasswordSchema = z.object({
   token: z.string().min(1),
-  newPassword: z.string().min(6).max(128)
+  newPassword: z.string().min(8).max(128).regex(PASSWORD_REGEX, PASSWORD_HINT)
 });
 
 const addRoleSchema = z.object({
@@ -73,8 +76,8 @@ const addRoleSchema = z.object({
 
 const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(6).max(128),
-    newPassword: z.string().min(6).max(128)
+    currentPassword: z.string().min(8).max(128),
+    newPassword: z.string().min(8).max(128).regex(PASSWORD_REGEX, PASSWORD_HINT)
   })
   .refine((value) => value.currentPassword !== value.newPassword, {
     message: "New password must be different from the current password.",
@@ -89,6 +92,13 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/**
+ * Normalize a phone number to E.164 format.
+ *
+ * IMPORTANT: 10-digit numbers without a country code are assumed to be Indian (+91).
+ * If BorrowBox expands to other regions, this logic should be updated to require
+ * an explicit country code or accept one via a separate form field.
+ */
 function normalizePhone(phone: string): string {
   const trimmed = phone.trim();
   const digitsOnly = trimmed.replace(/\D/g, "");
@@ -101,6 +111,7 @@ function normalizePhone(phone: string): string {
     return `+${digitsOnly.slice(2)}`;
   }
 
+  // India-only assumption: bare 10-digit numbers get +91 prefix.
   if (digitsOnly.length === 10) {
     return `+91${digitsOnly}`;
   }
@@ -136,12 +147,14 @@ function setAuthCookies(res: Response, accessToken: string, refreshToken: string
     httpOnly: true,
     secure: isProd,
     sameSite: "strict",
+    path: "/",
     maxAge: 15 * 60 * 1000
   });
   res.cookie("refreshToken", refreshToken, {
     httpOnly: true,
     secure: isProd,
     sameSite: "strict",
+    path: "/",
     maxAge: 7 * 24 * 60 * 60 * 1000
   });
 }
@@ -913,7 +926,7 @@ export async function verifyOtpHandler(req: Request, res: Response): Promise<voi
 
   await clearOtp(phone, purpose);
 
-  const user = await prisma.user.findFirst({ where: { phone } });
+  const user = await prisma.user.findFirst({ where: { phone, deletedAt: null } });
   if (user && purpose === "VERIFY_PHONE") {
     await prisma.user.update({
       where: { id: user.id },
@@ -943,7 +956,7 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
   });
   if (user) {
     const jwtSecret = process.env.JWT_SECRET;
-    if (!jwtSecret) {
+    if (!jwtSecret || jwtSecret === "REPLACE_ME") {
       throw new Error("JWT_SECRET is not configured");
     }
     const token = jwt.sign(

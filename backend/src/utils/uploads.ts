@@ -13,6 +13,8 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
+  // "image/jpg" is not an official IANA MIME type (the correct one is "image/jpeg"),
+  // but some browsers and HTTP clients send it. Kept here as a defensive measure.
   "image/jpg"
 ]);
 

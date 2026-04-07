@@ -2,6 +2,14 @@ import { PricingMode, Prisma } from "@prisma/client";
 
 export const ORDER_BLOCK_REASON_PREFIX = "ORDER:";
 
+/**
+ * Fixed time-of-day slot definitions for slot-based rentals.
+ *
+ * The evening slot ends at 22:00 (not midnight). The gap from 22:00 to 06:00
+ * is intentionally unbookable for slot-based rentals — this is expected for a
+ * physical tool rental platform where late-night pickups are impractical.
+ * Hourly and daily rentals are not affected by these boundaries.
+ */
 export const SLOT_DEFINITIONS = [
   {
     key: "MORNING",

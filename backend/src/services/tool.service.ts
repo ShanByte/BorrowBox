@@ -463,7 +463,7 @@ function buildToolSearchCacheKey(input: ToolSearchInput): string {
     availableTo: input.availableTo?.toISOString() ?? null
   };
 
-  const hash = createHash("sha1").update(JSON.stringify(normalized)).digest("hex");
+  const hash = createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
   return `${SEARCH_CACHE_PREFIX}${hash}`;
 }
 

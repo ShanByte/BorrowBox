@@ -29,6 +29,6 @@ router.post("/auth/change-password", authenticate, asyncHandler(changePassword))
 router.post("/auth/otp/send", otpLimiter, asyncHandler(sendOtp));
 router.post("/auth/otp/verify", otpLimiter, asyncHandler(verifyOtpHandler));
 router.post("/auth/forgot-password", loginLimiter, asyncHandler(forgotPassword));
-router.post("/auth/reset-password", asyncHandler(resetPassword));
+router.post("/auth/reset-password", loginLimiter, asyncHandler(resetPassword));
 
 export default router;

@@ -81,10 +81,14 @@ export async function createUserNotifications({
 }: CreateUserNotificationsInput): Promise<void> {
   const uniqueUserIds = Array.from(new Set(userIds.filter(Boolean)));
 
-  for (const userId of uniqueUserIds) {
+  if (uniqueUserIds.length === 0) {
+    return;
+  }
+
+  if (uniqueUserIds.length === 1) {
     const notification = await prisma.notification.create({
       data: {
-        userId,
+        userId: uniqueUserIds[0],
         title,
         body,
         type,
@@ -93,7 +97,33 @@ export async function createUserNotifications({
       }
     });
 
-    emitNotificationNew(userId, serializeNotification(notification));
+    emitNotificationNew(uniqueUserIds[0], serializeNotification(notification));
+    return;
+  }
+
+  await prisma.notification.createMany({
+    data: uniqueUserIds.map((userId) => ({
+      userId,
+      title,
+      body,
+      type,
+      metadata: metadata ?? undefined,
+      sentVia: sentVia ?? ["IN_APP"]
+    }))
+  });
+
+  const created = await prisma.notification.findMany({
+    where: {
+      userId: { in: uniqueUserIds },
+      title,
+      type
+    },
+    orderBy: { createdAt: "desc" },
+    take: uniqueUserIds.length
+  });
+
+  for (const notification of created) {
+    emitNotificationNew(notification.userId, serializeNotification(notification));
   }
 }
 
