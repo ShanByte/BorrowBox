@@ -492,12 +492,7 @@ async function main() {
     ].map((adminInput) =>
       prisma.user.upsert({
         where: { email: adminInput.email },
-        update: {
-          phone: adminInput.phone,
-          name: adminInput.name,
-          isEmailVerified: true,
-          isPhoneVerified: true
-        },
+        update: {},
         create: {
           email: adminInput.email,
           phone: adminInput.phone,
@@ -617,16 +612,7 @@ async function main() {
   // 1 Delivery agent
   const deliveryAgent = await prisma.user.upsert({
     where: { email: "delivery@borrowbox.com" },
-    update: {
-      isEmailVerified: true,
-      isPhoneVerified: true,
-      isDeliveryOnline: true,
-      deliveryVehicleLabel: "Cargo Bike",
-      deliveryCoverageKm: 18,
-      deliveryCurrentLat: 18.5264,
-      deliveryCurrentLng: 73.8597,
-      deliveryLastSeenAt: new Date()
-    },
+    update: {},
     create: {
       email: "delivery@borrowbox.com",
       phone: "+919876543207",

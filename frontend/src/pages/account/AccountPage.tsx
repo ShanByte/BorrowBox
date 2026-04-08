@@ -84,6 +84,7 @@ export function AccountPage() {
   });
 
   const hasOwnerRole = (profileQuery.data?.roles ?? user?.roles ?? []).includes("OWNER");
+  const hasAdminRole = (profileQuery.data?.roles ?? user?.roles ?? []).includes("ADMIN");
   const ownerBankQuery = useQuery({
     queryKey: ["account", "owner-bank-details"],
     queryFn: getMyOwnerBankDetails,
@@ -129,9 +130,10 @@ export function AccountPage() {
   );
 
   const canChangePassword =
-    currentPassword.trim().length >= 6 &&
-    newPassword.trim().length >= 6 &&
-    newPassword === confirmPassword;
+    currentPassword.length >= 8 &&
+    newPassword.length >= 8 &&
+    newPassword === confirmPassword &&
+    newPassword !== currentPassword;
   const canSaveProfile =
     name.trim().length > 0 &&
     email.trim().length > 0 &&
@@ -184,7 +186,7 @@ export function AccountPage() {
         name: name.trim(),
         email: email.trim(),
         phone: phone.trim(),
-        avatarUrl: avatarUrl.trim() || null
+        ...(hasAdminRole ? {} : { avatarUrl: avatarUrl.trim() || null })
       }),
     onSuccess: async (result) => {
       setUser({
@@ -300,17 +302,19 @@ export function AccountPage() {
                 className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
               />
             </label>
-            <label className="block">
-              <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                Avatar URL
-              </span>
-              <input
-                value={avatarUrl}
-                onChange={(event) => setAvatarUrl(event.target.value)}
-                placeholder="https://..."
-                className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
-              />
-            </label>
+            {!hasAdminRole ? (
+              <label className="block">
+                <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  Avatar URL
+                </span>
+                <input
+                  value={avatarUrl}
+                  onChange={(event) => setAvatarUrl(event.target.value)}
+                  placeholder="https://..."
+                  className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                />
+              </label>
+            ) : null}
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
@@ -616,6 +620,12 @@ export function AccountPage() {
             {confirmPassword.length > 0 && newPassword !== confirmPassword ? (
               <p className="mt-3 text-sm text-red-600">
                 The new password and confirmation must match.
+              </p>
+            ) : null}
+
+            {newPassword.length > 0 && newPassword === currentPassword ? (
+              <p className="mt-3 text-sm text-red-600">
+                The new password must be different from the current password.
               </p>
             ) : null}
 

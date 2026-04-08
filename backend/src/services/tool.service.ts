@@ -28,11 +28,119 @@ const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 const MIN_OWNER_TOOL_IMAGES = 1;
 const REQUIRED_TOOL_VIDEO_MESSAGE =
   "Please upload a demo video to help renters understand how this tool works.";
+const TOOL_MEDIA_UPLOAD_PATH_PREFIXES = ["/uploads/", "/storage/v1/object/public/"] as const;
+const TOOL_IMAGE_EXTERNAL_HOSTS = new Set(["images.unsplash.com", "plus.unsplash.com"]);
+const LOCAL_MEDIA_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 type Actor = {
   id: string;
   roles: string[];
 };
+
+function getConfiguredOrigin(rawUrl: string | undefined): string | null {
+  const value = rawUrl?.trim();
+
+  if (!value) {
+    return null;
+  }
+
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+function getConfiguredOrigins(...rawUrls: Array<string | undefined>): string[] {
+  const origins = rawUrls
+    .flatMap((value) => (value ?? "").split(","))
+    .map((value) => getConfiguredOrigin(value))
+    .filter((value): value is string => Boolean(value));
+
+  return Array.from(new Set(origins));
+}
+
+function normalizeRelativeMediaPath(value: string): string {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return "";
+  }
+
+  return `/${trimmed.replace(/^[./]+/, "")}`;
+}
+
+function isToolUploadPath(pathname: string): boolean {
+  return TOOL_MEDIA_UPLOAD_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+function isAllowedToolMediaOrigin(origin: string): boolean {
+  const allowedOrigins = getConfiguredOrigins(
+    process.env.RENDER_EXTERNAL_URL,
+    process.env.FRONTEND_URL,
+    process.env.SUPABASE_URL
+  );
+
+  return allowedOrigins.includes(origin);
+}
+
+function isAllowedToolImageUrl(url: string): boolean {
+  const normalizedRelativePath = normalizeRelativeMediaPath(url);
+  if (isToolUploadPath(normalizedRelativePath)) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(url.trim());
+
+    if (TOOL_IMAGE_EXTERNAL_HOSTS.has(parsed.hostname)) {
+      return true;
+    }
+
+    if (LOCAL_MEDIA_HOSTS.has(parsed.hostname) && isToolUploadPath(parsed.pathname)) {
+      return true;
+    }
+
+    return isAllowedToolMediaOrigin(parsed.origin) && isToolUploadPath(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedToolVideoUrl(url: string): boolean {
+  const normalizedRelativePath = normalizeRelativeMediaPath(url);
+  if (isToolUploadPath(normalizedRelativePath)) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(url.trim());
+
+    if (LOCAL_MEDIA_HOSTS.has(parsed.hostname) && isToolUploadPath(parsed.pathname)) {
+      return true;
+    }
+
+    return isAllowedToolMediaOrigin(parsed.origin) && isToolUploadPath(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function assertSharedToolMediaUrls(input: { images?: string[]; videoUrl?: string }): void {
+  if (input.images?.some((url) => !isAllowedToolImageUrl(url))) {
+    throw new ServiceError(
+      400,
+      "Tool images must use BorrowBox shared uploads or the approved Unsplash source."
+    );
+  }
+
+  if (input.videoUrl && !isAllowedToolVideoUrl(input.videoUrl)) {
+    throw new ServiceError(
+      400,
+      "Tool videos must use BorrowBox shared uploads so every account can view them safely."
+    );
+  }
+}
 
 const optionalNumber = z.preprocess((value) => {
   if (value === "" || value === null || value === undefined) {
@@ -1155,6 +1263,10 @@ export async function createTool(actor: Actor, payload: unknown) {
   }
 
   const input = createToolSchema.parse(payload);
+  assertSharedToolMediaUrls({
+    images: input.images,
+    videoUrl: input.videoUrl
+  });
   await ensureToolCategoryExists(input.categoryId);
   const category = await prisma.toolCategory.findUniqueOrThrow({
     where: { id: input.categoryId },
@@ -1264,6 +1376,10 @@ export async function createTool(actor: Actor, payload: unknown) {
 export async function updateTool(toolId: string, actor: Actor, payload: unknown) {
   const id = z.string().uuid().parse(toolId);
   const input = updateToolSchema.parse(payload);
+  assertSharedToolMediaUrls({
+    images: input.images,
+    videoUrl: input.videoUrl
+  });
   const tool = await getToolForMutation(id);
 
   assertToolMutationAccess(tool.ownerId, actor);

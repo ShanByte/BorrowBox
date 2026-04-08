@@ -14,7 +14,7 @@ const updateAccountProfileSchema = z.object({
   name: z.string().trim().min(1).max(100),
   email: z.string().trim().email(),
   phone: z.string().trim().min(10).max(15),
-  avatarUrl: z.union([z.string().trim().url().max(500), z.null()]).optional()
+  avatarUrl: z.union([z.string().trim().url().max(500), z.literal(""), z.null()]).optional()
 });
 
 const ownerBankDetailSchema = z.object({
@@ -169,6 +169,10 @@ export async function updateMyProfile(
   const input = updateAccountProfileSchema.parse(payload);
   const email = normalizeEmail(input.email);
   const phone = normalizePhone(input.phone);
+  const avatarUrl =
+    typeof input.avatarUrl === "string" && input.avatarUrl.trim().length > 0
+      ? input.avatarUrl.trim()
+      : null;
 
   const user = await prisma.user.findFirst({
     where: {
@@ -230,7 +234,7 @@ export async function updateMyProfile(
         name: input.name.trim(),
         email,
         phone,
-        avatarUrl: input.avatarUrl ?? null,
+        avatarUrl,
         isEmailVerified: email === user.email ? user.isEmailVerified : false,
         isPhoneVerified: phone === user.phone ? user.isPhoneVerified : false
       },
