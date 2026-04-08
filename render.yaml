@@ -12,7 +12,7 @@ services:
     plan: free
     region: singapore
     autoDeployTrigger: commit
-    healthCheckPath: /health
+    healthCheckPath: /ping
     buildFilter:
       paths:
         - .node-version
