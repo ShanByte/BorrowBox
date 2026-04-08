@@ -21,6 +21,7 @@ import type { ToolCategoryOption } from "../../services/toolAdmin.service";
 import { formatCurrency, formatStatusLabel } from "../../utils/memberUi";
 import type { OwnerToolDraft } from "../../utils/ownerToolDraft";
 import { getPricingModeLabel } from "../../utils/ownerWorkspace";
+import { resolveMediaUrl } from "../../utils/mediaUrl";
 import {
   formatPricingModeDescription,
   formatPricingModeLabel,
@@ -236,6 +237,8 @@ export function OwnerToolWizard({
   const [step, setStep] = useState(0);
   const validation = useMemo(() => getDraftValidation(draft), [draft]);
   const summaryRate = getDraftPrimaryRate(draft);
+  const resolvedVideoUrl = resolveMediaUrl(draft.videoUrl.trim());
+  const resolvedVideoPoster = resolveMediaUrl(validation.effectiveImages[0]);
 
   const goNext = () => setStep((current) => Math.min(current + 1, stepDefinitions.length - 1));
   const goBack = () => setStep((current) => Math.max(current - 1, 0));
@@ -881,13 +884,13 @@ export function OwnerToolWizard({
                   />
                 </label>
 
-                {draft.videoUrl.trim() ? (
+                {resolvedVideoUrl ? (
                   <div className="mt-4 overflow-hidden rounded-3xl border border-slate-200 bg-slate-50 shadow-sm">
                     <div className="relative">
                       <video
-                        src={draft.videoUrl}
+                        src={resolvedVideoUrl}
                         controls
-                        poster={validation.effectiveImages[0] ?? undefined}
+                        poster={resolvedVideoPoster ?? undefined}
                         preload="metadata"
                         className="aspect-[16/9] w-full bg-slate-950 object-cover"
                       />

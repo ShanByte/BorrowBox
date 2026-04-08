@@ -1,7 +1,11 @@
 import type { Request, Response } from "express";
 
 import { handleControllerError, ServiceError } from "../utils/service-error";
-import { uploadFileToSupabase, type SupabaseUploadScope } from "../utils/supabase-storage";
+import {
+  isSupabaseStorageConfigured,
+  uploadFileToSupabase,
+  type SupabaseUploadScope
+} from "../utils/supabase-storage";
 import { buildUploadedFileUrl, persistBufferedUpload } from "../utils/uploads";
 
 function ensureFile(req: Request, fileTypeLabel: string) {
@@ -40,13 +44,28 @@ async function serializeResilientToolUpload(
 ) {
   const file = ensureFile(req, fileTypeLabel);
   const userId = ensureAuthenticatedUserId(req);
+  const allowLocalFallback = process.env.NODE_ENV !== "production";
 
-  try {
-    return await uploadFileToSupabase(scope, userId, file);
-  } catch {
-    const localScope = scope === "tool-video" ? "tool-videos" : "tool-images";
-    return persistBufferedUpload(req, localScope, file);
+  if (isSupabaseStorageConfigured()) {
+    try {
+      return await uploadFileToSupabase(scope, userId, file);
+    } catch (error) {
+      if (!allowLocalFallback) {
+        throw new ServiceError(
+          503,
+          `BorrowBox could not store this ${fileTypeLabel} in shared media storage. Please try again once storage is available.`
+        );
+      }
+    }
+  } else if (!allowLocalFallback) {
+    throw new ServiceError(
+      503,
+      `Shared tool ${fileTypeLabel} storage is not configured for this deployment.`
+    );
   }
+
+  const localScope = scope === "tool-video" ? "tool-videos" : "tool-images";
+  return persistBufferedUpload(req, localScope, file);
 }
 
 export async function uploadKycImageHandler(req: Request, res: Response): Promise<void> {

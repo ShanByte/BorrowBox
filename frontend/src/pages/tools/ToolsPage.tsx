@@ -25,6 +25,7 @@ import {
   type AdminToolListItem
 } from "../../services/toolAdmin.service";
 import { approvalStatusClasses, cn, currencyFormatter } from "../../utils/adminUi";
+import { resolveMediaUrl } from "../../utils/mediaUrl";
 import { EditToolModal } from "./EditToolModal";
 
 const TOOL_TABS = [
@@ -134,6 +135,8 @@ function ToolDetailContent({
   imageIndex: number;
   onSelectImage: (value: number) => void;
 }) {
+  const videoUrl = resolveMediaUrl(tool.videoUrl);
+
   return (
     <>
       <div className="mb-6">
@@ -143,9 +146,9 @@ function ToolDetailContent({
 
       <div className="grid gap-6 xl:grid-cols-[1.15fr_minmax(0,1fr)]">
         <div>
-          {tool.videoUrl ? (
+          {videoUrl ? (
             <div className="mb-4 overflow-hidden rounded-[24px] border border-slate-200 bg-slate-950">
-              <video src={tool.videoUrl} controls preload="metadata" className="aspect-video w-full object-cover" />
+              <video src={videoUrl} controls preload="metadata" className="aspect-video w-full object-cover" />
             </div>
           ) : null}
 

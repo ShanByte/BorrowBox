@@ -22,6 +22,7 @@ import { usePageMeta } from "../../hooks/usePageMeta";
 import { getPublicToolAvailability, getPublicToolById, getPublicTools } from "../../services/publicTool.service";
 import { useAuthStore } from "../../store/authStore";
 import { getWorkspaceHomePath } from "../../utils/authNavigation";
+import { resolveMediaUrl } from "../../utils/mediaUrl";
 import { calculateHourlyDuration, calculateInclusiveDays, formatPricingModeLabel, type PricingMode, type SlotKey } from "../../utils/rentalModes";
 import { formatCompactCurrency } from "../../utils/publicSite";
 
@@ -93,6 +94,8 @@ export function ToolDetailPage() {
   const accountPath = getWorkspaceHomePath(user, activeRole);
   const canBookAsRenter = user?.roles.includes("RENTER") ?? false;
   const activeImage = tool?.images[activeImageIndex] ?? tool?.images[0] ?? null;
+  const activeImageUrl = resolveMediaUrl(activeImage?.url);
+  const videoUrl = resolveMediaUrl(tool?.videoUrl);
 
   useEffect(() => {
     if (!tool) {
@@ -258,11 +261,11 @@ export function ToolDetailPage() {
                 See how this tool works
               </p>
               <div className="mt-3 overflow-hidden rounded-[28px] border border-[rgba(15,42,71,0.08)] bg-slate-100">
-                {tool.videoUrl ? (
+                {videoUrl ? (
                   <video
-                    src={tool.videoUrl}
+                    src={videoUrl}
                     controls
-                    poster={activeImage?.url ?? undefined}
+                    poster={activeImageUrl ?? undefined}
                     loop={false}
                     preload="metadata"
                     className="aspect-[16/9] w-full bg-slate-950 object-cover"

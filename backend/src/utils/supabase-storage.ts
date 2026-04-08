@@ -11,6 +11,12 @@ const DEFAULT_BUCKETS: Record<SupabaseUploadScope, string> = {
   "tool-video": "tool-videos"
 };
 
+export function isSupabaseStorageConfigured(): boolean {
+  return Boolean(
+    process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  );
+}
+
 function getRequiredEnv(name: string): string {
   const value = process.env[name]?.trim();
 

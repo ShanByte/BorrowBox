@@ -10,6 +10,30 @@ function isProduction(): boolean {
   return process.env.NODE_ENV === "production";
 }
 
+function getConfiguredOrigin(rawUrl: string | undefined): string | null {
+  const value = rawUrl?.trim();
+
+  if (!value) {
+    return null;
+  }
+
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+function getAllowedMediaOrigins(): string[] {
+  const configuredOrigins = [
+    getConfiguredOrigin(process.env.SUPABASE_URL),
+    "https://images.unsplash.com",
+    "https://plus.unsplash.com"
+  ].filter((value): value is string => Boolean(value));
+
+  return Array.from(new Set(configuredOrigins));
+}
+
 function createCsrfToken(): string {
   return crypto.randomBytes(32).toString("hex");
 }
@@ -84,6 +108,8 @@ const csrfMiddleware: RequestHandler = (req, res, next) => {
 };
 
 export function securityMiddleware(): RequestHandler[] {
+  const mediaOrigins = getAllowedMediaOrigins();
+
   return [
     helmet({
       contentSecurityPolicy: {
@@ -92,11 +118,14 @@ export function securityMiddleware(): RequestHandler[] {
           imgSrc: [
             "'self'",
             "data:",
+            "blob:",
             "https://cdn.razorpay.com",
             "https://cdn.cloudinary.com",
             "https://*.amazonaws.com",
-            "https://*.tile.openstreetmap.org"
+            "https://*.tile.openstreetmap.org",
+            ...mediaOrigins
           ],
+          mediaSrc: ["'self'", "blob:", ...mediaOrigins],
           connectSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com", "ws:", "wss:"],
           scriptSrc: ["'self'", "https://checkout.razorpay.com"],
           frameSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],

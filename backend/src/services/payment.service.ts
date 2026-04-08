@@ -22,6 +22,7 @@ import {
 
 const INR_CURRENCY = "INR";
 const IDP_LOCK_TTL_SECONDS = 5 * 60;
+const PENDING_PAYMENT_REUSE_WINDOW_MS = 30 * 60 * 1000;
 const REFUND_CATEGORY_GENERIC = "GENERIC_REFUND";
 const REFUND_CATEGORY_DEPOSIT_RELEASE = "SECURITY_DEPOSIT_RELEASE";
 const PAYMENT_CONTEXT_ADVANCE = "ORDER_ADVANCE";
@@ -491,6 +492,47 @@ async function getPendingSubscriptionPaymentForUser(userId: string) {
     },
     orderBy: {
       createdAt: "desc"
+    }
+  });
+}
+
+function isReusablePendingSubscriptionPayment(
+  payment: {
+    createdAt: Date;
+    razorpayOrderId: string | null;
+    gatewayResponse: Prisma.JsonValue | null;
+  },
+  planKey: BorrowBoxPlusPlanKey
+) {
+  if (!payment.razorpayOrderId) {
+    return false;
+  }
+
+  const paymentAgeMs = Date.now() - payment.createdAt.getTime();
+  if (paymentAgeMs > PENDING_PAYMENT_REUSE_WINDOW_MS) {
+    return false;
+  }
+
+  return getSubscriptionPlanFromMetadata(payment.gatewayResponse).key === planKey;
+}
+
+async function invalidatePendingSubscriptionPayment(
+  payment: {
+    id: string;
+    gatewayResponse: Prisma.JsonValue | null;
+  },
+  reason: string
+) {
+  await prisma.payment.update({
+    where: {
+      id: payment.id
+    },
+    data: {
+      status: PaymentStatus.FAILED,
+      gatewayResponse: mergeGatewayMetadata(payment.gatewayResponse, {
+        invalidatedAt: new Date().toISOString(),
+        invalidationReason: reason
+      })
     }
   });
 }
@@ -1161,7 +1203,10 @@ export async function initiateSubscriptionPayment(
 
   if (!lockAcquired) {
     const pendingPayment = await getPendingSubscriptionPaymentForUser(actor.id);
-    if (pendingPayment?.razorpayOrderId) {
+    if (
+      pendingPayment &&
+      isReusablePendingSubscriptionPayment(pendingPayment, selectedPlan.key)
+    ) {
       const pendingPlan = getSubscriptionPlanFromMetadata(pendingPayment.gatewayResponse);
       return {
         paymentId: pendingPayment.id,
@@ -1181,7 +1226,10 @@ export async function initiateSubscriptionPayment(
 
   try {
     const existingPendingPayment = await getPendingSubscriptionPaymentForUser(actor.id);
-    if (existingPendingPayment?.razorpayOrderId) {
+    if (
+      existingPendingPayment &&
+      isReusablePendingSubscriptionPayment(existingPendingPayment, selectedPlan.key)
+    ) {
       const pendingPlan = getSubscriptionPlanFromMetadata(existingPendingPayment.gatewayResponse);
       return {
         paymentId: existingPendingPayment.id,
@@ -1194,6 +1242,16 @@ export async function initiateSubscriptionPayment(
         price: toNumber(existingPendingPayment.amount),
         durationDays: pendingPlan.durationDays
       };
+    }
+
+    if (existingPendingPayment) {
+      const previousPlan = getSubscriptionPlanFromMetadata(existingPendingPayment.gatewayResponse);
+      const invalidationReason =
+        previousPlan.key !== selectedPlan.key
+          ? "Superseded by a newer subscription plan selection."
+          : "Previous subscription checkout expired before completion.";
+
+      await invalidatePendingSubscriptionPayment(existingPendingPayment, invalidationReason);
     }
 
     const amountRupees = selectedPlan.price;
