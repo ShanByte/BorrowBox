@@ -64,15 +64,6 @@ services:
     networks:
       - borrowbox_network
 
-  adminer:
-    image: adminer
-    depends_on:
-      - postgres
-    ports:
-      - "8080:8080"
-    networks:
-      - borrowbox_network
-
 volumes:
   postgres_data:
   redis_data:
