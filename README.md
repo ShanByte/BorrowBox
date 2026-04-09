@@ -27,14 +27,6 @@ A three-sided marketplace — **Renters, Owners, and Delivery Agents** — all i
 
 **🌐 Website:** [https://borrowbox-ft55.onrender.com](https://borrowbox-ft55.onrender.com)
 
-### Demo Credentials
-
-| Role | Email | Password |
-|------|-------|----------|
-| 🔧 Owner | owner1@borrowbox.com | Test@1234 |
-| 🛒 Renter | renter1@borrowbox.com | Test@1234 |
-| 🚚 Delivery Agent | delivery1@borrowbox.com | Test@1234 |
-
 ---
 
 ## ✨ Key Features
