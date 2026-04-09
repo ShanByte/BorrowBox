@@ -83,119 +83,6 @@ A three-sided marketplace — **Renters, Owners, and Delivery Agents** — all i
 - **Late penalty:** price increases per hour beyond agreed return time
 - **Delivery charge:** ≤7km = ₹50, beyond 7km = ₹50 + (extra km × ₹5)
 
-### 📊 Admin Dashboard
-- Real-time metrics — users, orders, revenue, active rentals
-- User management with KYC approval
-- Tool listing approval/rejection
-- Delivery monitoring with live map
-- Payment transactions and refund management
-- Subscription management
-- Audit logs
-
----
-
-## 🛠️ Tech Stack
-
-### Frontend
-| Technology | Purpose |
-|-----------|---------|
-| React 18 | UI framework |
-| Vite | Build tool |
-| TypeScript | Type safety |
-| Tailwind CSS | Styling |
-| Zustand | State management |
-| React Query (TanStack) | Server state & caching |
-| React Router v6 | Navigation |
-| Recharts | Dashboard charts |
-| React Leaflet | Interactive maps (OpenStreetMap) |
-| Socket.IO Client | Real-time features |
-| Lucide React | Icons |
-| React Hot Toast | Notifications |
-
-### Backend
-| Technology | Purpose |
-|-----------|---------|
-| Node.js + Express | Server framework |
-| TypeScript | Type safety |
-| Prisma ORM | Database access |
-| PostgreSQL | Primary database |
-| Redis | Caching, OTP, rate limiting |
-| Socket.IO | Real-time delivery tracking & chat |
-| JWT | Authentication (httpOnly cookies) |
-| Bcrypt | Password hashing |
-| Cloudinary | Image & video storage |
-| Razorpay | Payment gateway |
-| Winston | Logging |
-| Helmet | Security headers |
-| Zod | Input validation |
-
-### Infrastructure
-| Service | Usage |
-|---------|-------|
-| Render | Backend + Frontend hosting |
-| Render PostgreSQL | Production database |
-| Cloudinary | Media storage |
-| GitHub | Version control + CI/CD |
-
----
-
-## 📱 Pages & Routes
-
-### Public (No Login Required)
-```
-/                    Landing page
-/tools               Browse all tools with filters
-/tools/:id           Tool detail with booking card
-/how-it-works        Platform explanation
-/about               About BorrowBox
-/login               Sign in
-/register            Role selection → Signup
-/terms               Terms of Service
-/privacy             Privacy Policy
-```
-
-### Renter Dashboard
-```
-/home                Personalized home with nearby tools
-/book/:toolId        3-step booking wizard
-/my-orders           Order history (Active/Upcoming/Past)
-/orders/:id          Order detail with live delivery tracking
-/review/:orderId     Leave a review
-/subscription        Subscription plans
-/profile             Profile + KYC + saved addresses
-```
-
-### Owner Dashboard
-```
-/owner/dashboard     Overview + recent requests
-/owner/add-tool      4-step tool listing wizard
-/owner/listings      Manage all listings
-/owner/requests      Booking requests (accept/decline)
-/owner/earnings      Earnings chart + transaction history
-```
-
-### Delivery Agent Dashboard
-```
-/delivery/dashboard  Online/offline toggle + nearby jobs
-/delivery/job/:id    5-phase active job flow
-/delivery/history    Completed deliveries
-/delivery/earnings   Earnings tracker
-```
-
-### Admin Dashboard
-```
-/dashboard           Live metrics + charts
-/users               User management + KYC approval
-/tools               Tool listing approval
-/orders              Order management
-/payments            Payment transactions + refunds
-/delivery            Live delivery monitoring map
-/subscriptions       Subscription management
-/settings            Platform settings + audit log
-/notifications       Admin notifications
-```
-
----
 
 ## 💡 Business Model
 
@@ -269,8 +156,8 @@ Health:   http://localhost:3000/health
 
 **Team ReUse Rangers**
 
-| Member | Role | College |
-|--------|------|---------|
+| Member |College |
+|--------|---------|
 | Shantanu Kakad | AISSMS IOIT, Pune |
 | Pruthviraj Kharade | AISSMS IOIT, Pune |
 | Shravan Kedari | AISSMS IOIT, Pune |
