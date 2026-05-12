@@ -70,7 +70,7 @@ A three-sided marketplace — **Renters, Owners, and Delivery Agents** — all i
 ### 💳 Payments
 - **Razorpay integration** — UPI, Cards, PhonePe, GPay, Net Banking
 - Advance payment + security deposit collected upfront
-- **Platform fee:** 15% from renter + 15% from owner + 2% from delivery agent
+- **Platform fee:** 10% from renter + 10% from owner
 - **Subscription plan:** ₹5,000/year → platform fee completely waived
 - **Late penalty:** price increases per hour beyond agreed return time
 - **Delivery charge:** ≤7km = ₹50, beyond 7km = ₹50 + (extra km × ₹5)
