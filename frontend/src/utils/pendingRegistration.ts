@@ -5,6 +5,7 @@ export type PendingRegistration = {
   email: string;
   phone: string;
   roles: MemberRole[];
+  otpExpiresAt?: number;
   delivery?: {
     sms: boolean;
     email: boolean;
@@ -32,6 +33,7 @@ function normalizePendingRegistration(value: unknown): PendingRegistration | nul
     phone?: unknown;
     role?: unknown;
     roles?: unknown;
+    otpExpiresAt?: unknown;
     delivery?: {
       sms?: unknown;
       email?: unknown;
@@ -60,14 +62,18 @@ function normalizePendingRegistration(value: unknown): PendingRegistration | nul
     return null;
   }
 
-  return {
-    name: candidate.name,
-    email: candidate.email,
-    phone: candidate.phone,
-    roles,
-    delivery:
-      candidate.delivery &&
-      typeof candidate.delivery.sms === "boolean" &&
+    return {
+      name: candidate.name,
+      email: candidate.email,
+      phone: candidate.phone,
+      roles,
+      otpExpiresAt:
+        typeof candidate.otpExpiresAt === "number" && Number.isFinite(candidate.otpExpiresAt)
+          ? candidate.otpExpiresAt
+          : undefined,
+      delivery:
+        candidate.delivery &&
+        typeof candidate.delivery.sms === "boolean" &&
       typeof candidate.delivery.email === "boolean"
         ? {
             sms: candidate.delivery.sms,

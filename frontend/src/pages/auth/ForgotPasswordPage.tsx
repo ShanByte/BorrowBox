@@ -9,6 +9,8 @@ import { usePageMeta } from "../../hooks/usePageMeta";
 import { forgotPassword } from "../../services/auth.service";
 import { Logo } from "../../components/Logo";
 
+const DEFAULT_OTP_TTL_SECONDS = 5 * 60;
+
 const forgotSchema = z.object({
   email: z.string().email("Invalid email address")
 });
@@ -26,6 +28,12 @@ export function ForgotPasswordPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState("");
+  const [otpExpiresAt, setOtpExpiresAt] = useState<number | null>(null);
+  const resetPasswordUrl = submittedEmail
+    ? `/reset-password?email=${encodeURIComponent(submittedEmail)}${
+        otpExpiresAt ? `&expiresAt=${encodeURIComponent(otpExpiresAt.toString())}` : ""
+      }`
+    : "/reset-password";
 
   const {
     register: registerField,
@@ -38,13 +46,16 @@ export function ForgotPasswordPage() {
   const onSubmit = async (data: ForgotForm) => {
     setIsLoading(true);
     try {
-      await forgotPassword(data.email);
+      const response = await forgotPassword(data.email);
+      const nextExpiry = Date.now() + (response.otpTtlSeconds ?? DEFAULT_OTP_TTL_SECONDS) * 1000;
       setSubmitted(true);
       setSubmittedEmail(data.email.trim());
+      setOtpExpiresAt(nextExpiry);
       toast.success("If that email exists, a reset OTP was sent.");
     } catch {
       setSubmitted(true);
       setSubmittedEmail(data.email.trim());
+      setOtpExpiresAt(Date.now() + DEFAULT_OTP_TTL_SECONDS * 1000);
       toast.success("If that email exists, a reset OTP was sent.");
     } finally {
       setIsLoading(false);
@@ -69,12 +80,12 @@ export function ForgotPasswordPage() {
             <div className="mt-6">
               <p className="rounded-2xl bg-emerald-50 p-4 text-sm leading-7 text-emerald-800">
                 If that email exists, a 6-digit reset OTP was sent. Open the reset screen, enter
-                the OTP from your email, and choose a new password. If you do not receive it
-                shortly, contact BorrowBox support from the same email address.
+                the OTP from your email within 5 minutes, and choose a new password. If you do not
+                receive it shortly, contact BorrowBox support from the same email address.
               </p>
               <div className="mt-4 flex flex-col gap-3 sm:flex-row">
                 <Link
-                  to={`/reset-password${submittedEmail ? `?email=${encodeURIComponent(submittedEmail)}` : ""}`}
+                  to={resetPasswordUrl}
                   className="inline-flex items-center justify-center rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white hover:bg-primary/90"
                 >
                   Enter reset OTP

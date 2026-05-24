@@ -32,6 +32,10 @@ import { getStoredActiveRole, useAuthStore } from "../../store/authStore";
 import { Logo } from "../../components/Logo";
 import { Button } from "../../components/ui/Button";
 
+const PASSWORD_HINT =
+  "Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a digit.";
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+
 const roleOptions: Array<{
   value: MemberRole;
   title: string;
@@ -64,7 +68,7 @@ const registerSchema = z
     name: z.string().min(1, "Name is required"),
     email: z.string().email("Invalid email address"),
     phone: z.string().min(10, "Phone must be at least 10 digits"),
-    password: z.string().min(6, "Password must be at least 6 characters"),
+    password: z.string().min(8, PASSWORD_HINT).regex(PASSWORD_REGEX, PASSWORD_HINT),
     confirmPassword: z.string()
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -200,24 +204,43 @@ export function RegisterPage() {
         password: data.password,
         roles: data.roles
       });
-      toast.success(response.message);
 
       if (response.verificationRequired) {
+        const otpTtlSeconds = response.otpTtlSeconds ?? 5 * 60;
+        const otpExpiresAt = Date.now() + otpTtlSeconds * 1000;
+        const channels = [
+          response.delivery.sms ? "SMS" : null,
+          response.delivery.email ? "email" : null
+        ].filter(Boolean);
+
         savePendingRegistration({
           name: data.name,
           email: data.email,
           phone: normalizedPhone,
           roles: data.roles,
+          otpExpiresAt,
           delivery: response.delivery
         });
+        toast.success(
+          channels.length > 0
+            ? `Check your ${channels.join(" and ")} for the 6-digit OTP.`
+            : "Check your email for the 6-digit OTP."
+        );
+
+        const query = new URLSearchParams({
+          email: data.email,
+          phone: normalizedPhone,
+          expiresAt: otpExpiresAt.toString()
+        });
+
         navigate(
-          `/verify-account?email=${encodeURIComponent(data.email)}&phone=${encodeURIComponent(
-            normalizedPhone
-          )}`,
+          `/verify-account?${query.toString()}`,
           { replace: true }
         );
         return;
       }
+
+      toast.success(response.message);
 
       if (response.user) {
         clearPendingRegistration();
@@ -233,8 +256,16 @@ export function RegisterPage() {
       clearPendingRegistration();
       navigate("/login", { replace: true });
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
-      toast.error(axiosErr.response?.data?.message || "Registration failed");
+      const axiosErr = err as {
+        code?: string;
+        response?: { data?: { message?: string } };
+      };
+
+      toast.error(
+        axiosErr.code === "ECONNABORTED"
+          ? "Account creation took too long. Please try again."
+          : axiosErr.response?.data?.message || "Registration failed"
+      );
     } finally {
       setIsLoading(false);
     }
@@ -594,8 +625,10 @@ export function RegisterPage() {
                         {...registerField("password")}
                       />
                     </div>
-                    {errors.password && (
+                    {errors.password ? (
                       <p className="mt-2 text-sm text-danger">{errors.password.message}</p>
+                    ) : (
+                      <p className="mt-2 text-sm text-muted">{PASSWORD_HINT}</p>
                     )}
                   </div>
 

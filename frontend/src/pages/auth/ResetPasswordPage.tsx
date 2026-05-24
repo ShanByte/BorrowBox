@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -8,12 +8,32 @@ import { z } from "zod";
 import { usePageMeta } from "../../hooks/usePageMeta";
 import { forgotPassword, resetPassword } from "../../services/auth.service";
 
+const DEFAULT_OTP_TTL_SECONDS = 5 * 60;
+const PASSWORD_HINT =
+  "Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a digit.";
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+
+function parseExpiryValue(value: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+}
+
 function createResetPasswordSchema(requireOtp: boolean) {
   return z
     .object({
       email: z.string().optional(),
       otp: z.string().optional(),
-      newPassword: z.string().min(8, "Password must be at least 8 characters"),
+      newPassword: z.string().min(8, PASSWORD_HINT).regex(PASSWORD_REGEX, PASSWORD_HINT),
       confirmPassword: z.string()
     })
     .superRefine((values, ctx) => {
@@ -69,6 +89,7 @@ export function ResetPasswordPage() {
 
   const token = searchParams.get("token") ?? "";
   const emailPrefill = searchParams.get("email") ?? "";
+  const initialOtpExpiresAt = parseExpiryValue(searchParams.get("expiresAt"));
   const isOtpFlow = !token;
   usePageMeta({
     title: "Reset password",
@@ -92,6 +113,37 @@ export function ResetPasswordPage() {
     }
   });
   const emailValue = watch("email");
+  const [otpExpiresAt, setOtpExpiresAt] = useState<number | null>(initialOtpExpiresAt);
+  const [secondsRemaining, setSecondsRemaining] = useState(() =>
+    initialOtpExpiresAt
+      ? Math.max(0, Math.ceil((initialOtpExpiresAt - Date.now()) / 1000))
+      : 0
+  );
+
+  useEffect(() => {
+    if (!initialOtpExpiresAt) {
+      return;
+    }
+
+    setOtpExpiresAt(initialOtpExpiresAt);
+  }, [initialOtpExpiresAt]);
+
+  useEffect(() => {
+    if (!otpExpiresAt) {
+      setSecondsRemaining(0);
+      return;
+    }
+
+    const updateRemaining = () => {
+      setSecondsRemaining(Math.max(0, Math.ceil((otpExpiresAt - Date.now()) / 1000)));
+    };
+
+    updateRemaining();
+    const intervalId = window.setInterval(updateRemaining, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [otpExpiresAt]);
+
+  const canResend = secondsRemaining === 0;
 
   const onSubmit = async (values: ResetPasswordFormValues) => {
     setIsSubmitting(true);
@@ -125,11 +177,18 @@ export function ResetPasswordPage() {
       return;
     }
 
+    if (!canResend) {
+      toast.error(`You can request a new OTP in ${formatCountdown(secondsRemaining)}.`);
+      return;
+    }
+
     setIsResending(true);
     try {
-      await forgotPassword(emailValue.trim());
+      const response = await forgotPassword(emailValue.trim());
+      setOtpExpiresAt(Date.now() + (response.otpTtlSeconds ?? DEFAULT_OTP_TTL_SECONDS) * 1000);
       toast.success("If that email exists, a fresh reset OTP was sent.");
     } catch {
+      setOtpExpiresAt(Date.now() + DEFAULT_OTP_TTL_SECONDS * 1000);
       toast.success("If that email exists, a fresh reset OTP was sent.");
     } finally {
       setIsResending(false);
@@ -150,7 +209,7 @@ export function ResetPasswordPage() {
         <p className="mt-2 text-gray-600">
           {token
             ? "Choose a new password for your account."
-            : "Enter the OTP from your email, then choose a new password."}
+            : "Enter the OTP from your email within 5 minutes, then choose a new password."}
         </p>
 
         {isSuccessful ? (
@@ -198,13 +257,18 @@ export function ResetPasswordPage() {
                   {errors.otp && (
                     <p className="mt-1 text-sm text-red-600">{errors.otp.message}</p>
                   )}
+                  <p className="mt-2 text-sm text-gray-500">
+                    {secondsRemaining > 0
+                      ? `This OTP expires in ${formatCountdown(secondsRemaining)}.`
+                      : "This OTP has expired. Request a new one to continue."}
+                  </p>
                   <button
                     type="button"
                     onClick={() => void handleResend()}
-                    disabled={isResending}
+                    disabled={isResending || !canResend}
                     className="mt-2 text-sm font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-70"
                   >
-                    {isResending ? "Resending..." : "Resend OTP"}
+                    {isResending ? "Resending..." : canResend ? "Resend OTP" : `Resend in ${formatCountdown(secondsRemaining)}`}
                   </button>
                 </div>
               </>
@@ -223,8 +287,10 @@ export function ResetPasswordPage() {
                 }`}
                 {...register("newPassword")}
               />
-              {errors.newPassword && (
+              {errors.newPassword ? (
                 <p className="mt-1 text-sm text-red-600">{errors.newPassword.message}</p>
+              ) : (
+                <p className="mt-1 text-sm text-gray-500">{PASSWORD_HINT}</p>
               )}
             </div>
 

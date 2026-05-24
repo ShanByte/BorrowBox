@@ -20,7 +20,10 @@ import {
   getPostAuthWorkspacePath,
   getWorkspaceHomePath
 } from "../../utils/authNavigation";
-import { loadPendingRegistration } from "../../utils/pendingRegistration";
+import {
+  loadPendingRegistration,
+  savePendingRegistration
+} from "../../utils/pendingRegistration";
 import { Logo } from "../../components/Logo";
 import { Button } from "../../components/ui/Button";
 
@@ -101,6 +104,7 @@ export function LoginPage() {
             verificationRequired?: boolean;
             email?: string;
             phone?: string;
+            otpTtlSeconds?: number;
             delivery?: {
               sms: boolean;
               email: boolean;
@@ -121,6 +125,11 @@ export function LoginPage() {
             email: pendingRegistration.email,
             phone: pendingRegistration.phone
           });
+
+          if (pendingRegistration.otpExpiresAt) {
+            query.set("expiresAt", pendingRegistration.otpExpiresAt.toString());
+          }
+
           toast.error("Verify your account first, then try signing in again.");
           navigate(`/verify-account?${query.toString()}`, { replace: true });
         } else {
@@ -133,6 +142,10 @@ export function LoginPage() {
         ) {
           const email = axiosErr.response?.data?.email ?? pendingRegistration?.email ?? data.email;
           const phone = axiosErr.response?.data?.phone ?? pendingRegistration?.phone ?? "";
+          const otpTtlSeconds = axiosErr.response?.data?.otpTtlSeconds;
+          const otpExpiresAt = otpTtlSeconds
+            ? Date.now() + otpTtlSeconds * 1000
+            : pendingRegistration?.otpExpiresAt;
           const delivery = axiosErr.response?.data?.delivery;
           const channels = [
             delivery?.sms ? "SMS" : null,
@@ -146,6 +159,20 @@ export function LoginPage() {
 
           if (phone) {
             query.set("phone", phone);
+          }
+
+          if (otpExpiresAt) {
+            query.set("expiresAt", otpExpiresAt.toString());
+          }
+
+          if (pendingRegistration && otpExpiresAt) {
+            savePendingRegistration({
+              ...pendingRegistration,
+              email,
+              phone,
+              otpExpiresAt,
+              delivery: delivery ?? pendingRegistration.delivery
+            });
           }
 
           toast.error(

@@ -25,6 +25,7 @@ type OtpEmailInput = {
 };
 
 let transporter: nodemailer.Transporter | null = null;
+const MAIL_DELIVERY_TIMEOUT_MS = 10000;
 
 const HTML_ESCAPE_MAP: Record<string, string> = {
   "&": "&amp;",
@@ -117,6 +118,9 @@ function getTransporter(): nodemailer.Transporter {
       host: smtpHost,
       port: smtpPort,
       secure: isTruthy(process.env.SMTP_SECURE),
+      connectionTimeout: MAIL_DELIVERY_TIMEOUT_MS,
+      greetingTimeout: MAIL_DELIVERY_TIMEOUT_MS,
+      socketTimeout: MAIL_DELIVERY_TIMEOUT_MS,
       ...(smtpUser && smtpPass
         ? {
             auth: {
@@ -137,6 +141,17 @@ function getTransporter(): nodemailer.Transporter {
   return transporter;
 }
 
+async function withMailTimeout<T>(operation: Promise<T>, label: string): Promise<T> {
+  return Promise.race([
+    operation,
+    new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        reject(new Error(`${label} timed out`));
+      }, MAIL_DELIVERY_TIMEOUT_MS);
+    })
+  ]);
+}
+
 async function sendMailWithResend({
   to,
   subject,
@@ -155,20 +170,24 @@ async function sendMailWithResend({
     return false;
   }
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      from: fromAddress,
-      to: [to],
-      subject,
-      text,
-      html
-    })
-  });
+  const response = await withMailTimeout(
+    fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from: fromAddress,
+        to: [to],
+        subject,
+        text,
+        html
+      }),
+      signal: AbortSignal.timeout(MAIL_DELIVERY_TIMEOUT_MS)
+    }),
+    "Resend email delivery"
+  );
 
   return response.ok;
 }
@@ -190,13 +209,16 @@ async function sendMailWithSmtp({
     return false;
   }
 
-  await getTransporter().sendMail({
-    from: fromAddress,
-    to,
-    subject,
-    text,
-    html
-  });
+  await withMailTimeout(
+    getTransporter().sendMail({
+      from: fromAddress,
+      to,
+      subject,
+      text,
+      html
+    }),
+    "SMTP email delivery"
+  );
 
   return true;
 }
@@ -273,7 +295,7 @@ export async function sendOtpEmail({
       ...(phone ? [`Registered phone: ${phone}`] : []),
       ...(actionUrl ? ["", `${copy.actionLabel}: ${actionUrl}`] : []),
       "",
-      "The code expires in 10 minutes.",
+      "The code expires in 5 minutes.",
       copy.footer
     ].join("\n"),
     html: [
@@ -284,7 +306,7 @@ export async function sendOtpEmail({
       ...(safeActionUrl
         ? [`<p><a href="${safeActionUrl}">${escapeHtml(copy.actionLabel)}</a></p>`]
         : []),
-      "<p>The code expires in 10 minutes.</p>",
+      "<p>The code expires in 5 minutes.</p>",
       `<p>${escapeHtml(copy.footer)}</p>`
     ].join("")
   });

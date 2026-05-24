@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2, Mail, ShieldCheck, Smartphone } from "lucide-react";
 import toast from "react-hot-toast";
@@ -10,10 +10,28 @@ import {
 import { usePageMeta } from "../../hooks/usePageMeta";
 import {
   clearPendingRegistration,
-  loadPendingRegistration
+  loadPendingRegistration,
+  savePendingRegistration
 } from "../../utils/pendingRegistration";
 import { getRoleLabel } from "../../utils/memberUi";
 import { normalizePhoneNumber } from "../../utils/phone";
+
+const DEFAULT_OTP_TTL_SECONDS = 5 * 60;
+
+function parseExpiryValue(value: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+}
 
 function maskEmail(email: string): string {
   const [localPart, domain = ""] = email.split("@");
@@ -51,10 +69,46 @@ export function VerifyAccountPage() {
   const fallbackEmail = pendingRegistration?.email ?? searchParams.get("email") ?? "";
   const fallbackPhone = pendingRegistration?.phone ?? searchParams.get("phone") ?? "";
   const availableRoles = useMemo(() => pendingRegistration?.roles ?? [], [pendingRegistration?.roles]);
+  const initialOtpExpiresAt = useMemo(
+    () => parseExpiryValue(searchParams.get("expiresAt")) ?? pendingRegistration?.otpExpiresAt ?? null,
+    [pendingRegistration?.otpExpiresAt, searchParams]
+  );
   const [phone, setPhone] = useState(fallbackPhone);
   const [otp, setOtp] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
+  const [delivery, setDelivery] = useState(pendingRegistration?.delivery);
+  const [otpExpiresAt, setOtpExpiresAt] = useState<number | null>(initialOtpExpiresAt);
+  const [secondsRemaining, setSecondsRemaining] = useState(() =>
+    initialOtpExpiresAt
+      ? Math.max(0, Math.ceil((initialOtpExpiresAt - Date.now()) / 1000))
+      : 0
+  );
+
+  useEffect(() => {
+    if (!initialOtpExpiresAt) {
+      return;
+    }
+
+    setOtpExpiresAt(initialOtpExpiresAt);
+  }, [initialOtpExpiresAt]);
+
+  useEffect(() => {
+    if (!otpExpiresAt) {
+      setSecondsRemaining(0);
+      return;
+    }
+
+    const updateRemaining = () => {
+      setSecondsRemaining(Math.max(0, Math.ceil((otpExpiresAt - Date.now()) / 1000)));
+    };
+
+    updateRemaining();
+    const intervalId = window.setInterval(updateRemaining, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [otpExpiresAt]);
+
+  const canResend = secondsRemaining === 0;
 
   const handleVerify = async () => {
     if (!phone.trim() || otp.trim().length !== 6) {
@@ -88,19 +142,39 @@ export function VerifyAccountPage() {
       return;
     }
 
+    if (!canResend) {
+      toast.error(`You can request a new OTP in ${formatCountdown(secondsRemaining)}.`);
+      return;
+    }
+
     setIsResending(true);
 
     try {
-      const response = await resendVerificationOtp(normalizePhoneNumber(phone));
+      const normalizedPhone = normalizePhoneNumber(phone);
+      const response = await resendVerificationOtp(normalizedPhone);
+      const nextExpiry = Date.now() + (response.otpTtlSeconds ?? DEFAULT_OTP_TTL_SECONDS) * 1000;
       const channels = [
         response.delivery.sms ? "SMS" : null,
         response.delivery.email ? "email" : null
       ].filter(Boolean);
 
+      setOtp("");
+      setOtpExpiresAt(nextExpiry);
+      setDelivery(response.delivery);
+
+      if (pendingRegistration) {
+        savePendingRegistration({
+          ...pendingRegistration,
+          phone: normalizedPhone,
+          otpExpiresAt: nextExpiry,
+          delivery: response.delivery
+        });
+      }
+
       toast.success(
         channels.length > 0
-          ? `Verification code sent again by ${channels.join(" and ")}.`
-          : "Verification code sent again."
+          ? `Check your ${channels.join(" and ")} for the new 6-digit OTP.`
+          : "A fresh verification OTP was sent."
       );
     } catch (error: unknown) {
       const axiosError = error as { response?: { data?: { message?: string } } };
@@ -126,9 +200,8 @@ export function VerifyAccountPage() {
         </div>
 
         <p className="mt-4 text-sm leading-6 text-gray-600">
-          Enter the 6-digit verification code we sent to your registered contact methods if your
-          account is awaiting phone verification. Verification is currently optional in some
-          environments and can be completed later when enabled.
+          Enter the 6-digit verification code we sent to your registered contact method. The code
+          stays valid for 5 minutes, and every resend generates a fresh OTP.
         </p>
 
         {(fallbackEmail || fallbackPhone || availableRoles.length > 0) && (
@@ -151,7 +224,7 @@ export function VerifyAccountPage() {
               </div>
             )}
 
-            {pendingRegistration?.delivery && (
+            {delivery && (
               <div className="rounded-2xl bg-white/80 p-4">
                 <div className="flex items-center gap-2 text-primary">
                   <ShieldCheck className="h-4 w-4" />
@@ -160,12 +233,18 @@ export function VerifyAccountPage() {
                   </span>
                 </div>
                 <p className="mt-3 text-sm text-gray-700">
-                  {pendingRegistration.delivery.sms && pendingRegistration.delivery.email
-                    ? "We sent the OTP by SMS and email."
-                    : pendingRegistration.delivery.sms
+                  {delivery.sms && delivery.email
+                    ? "We sent the OTP by SMS and email. Check your inbox and spam folder too."
+                    : delivery.sms
                       ? "We sent the OTP by SMS."
-                      : "We sent the OTP by email."}
+                      : "We sent the OTP by email. Check your inbox and spam folder too."}
                 </p>
+              </div>
+            )}
+
+            {fallbackEmail && (
+              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4 text-sm text-emerald-900">
+                Check your email for the OTP at <span className="font-semibold">{maskEmail(fallbackEmail)}</span>.
               </div>
             )}
 
@@ -231,8 +310,9 @@ export function VerifyAccountPage() {
               className="mt-1 block w-full rounded-2xl border border-gray-300 px-4 py-3 tracking-[0.35em] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <p className="mt-2 text-sm text-gray-500">
-              Didn&apos;t receive it? You can resend the verification code below with the same
-              phone number.
+              {secondsRemaining > 0
+                ? `This OTP expires in ${formatCountdown(secondsRemaining)}.`
+                : "This OTP has expired. Request a new code below to continue."}
             </p>
           </div>
         </div>
@@ -251,11 +331,11 @@ export function VerifyAccountPage() {
           <button
             type="button"
             onClick={() => void handleResend()}
-            disabled={isResending}
+            disabled={isResending || !canResend}
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-gray-300 px-4 py-3 text-sm font-medium text-gray-700 transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-70"
           >
             {isResending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Resend code
+            {canResend ? "Resend code" : `Resend in ${formatCountdown(secondsRemaining)}`}
           </button>
         </div>
 

@@ -17,17 +17,18 @@ import {
   sendRegistrationVerificationEmail
 } from "../utils/mail";
 import { logError, logger } from "../utils/logger";
-import { generateOtp, storeOtp, verifyOtp, clearOtp, hashOtp } from "../utils/otp";
+import { clearOtp, generateOtp, getOtpTtlSeconds, hashOtp, storeOtp, verifyOtp } from "../utils/otp";
 import { createAdminNotifications } from "../utils/notifications";
 import { getPrimaryFrontendUrl } from "../utils/frontend-url";
 import { prisma } from "../utils/prisma";
-import { redis } from "../utils/redis";
+import { ensureRedisConnection, redis } from "../utils/redis";
 import { isSmsDeliveryConfigured, sendOtpSms } from "../utils/sms";
 import { touchDeliveryPresenceForRoles } from "../utils/delivery-presence";
 
 const BCRYPT_COST = 12;
 const LOGIN_LOCK_MINUTES = 15;
 const LOGIN_MAX_ATTEMPTS = 5;
+const REDIS_BEST_EFFORT_TIMEOUT_MS = 3000;
 const ALLOWED_SELF_SERVICE_ROLES = new Set<Role>([
   Role.OWNER,
   Role.RENTER,
@@ -334,13 +335,55 @@ async function deliverResetPasswordOtp({
   }
 }
 
+function getOtpExpiryResponse() {
+  return {
+    otpTtlSeconds: getOtpTtlSeconds()
+  };
+}
+
+async function clearOtpBestEffort(
+  recipient: string,
+  purpose: "VERIFY_PHONE" | "RESET_PASSWORD",
+  requestId?: string
+): Promise<void> {
+  try {
+    await clearOtp(recipient, purpose);
+  } catch (error) {
+    logError("Failed to clear OTP during cleanup", error, {
+      requestId,
+      recipient,
+      purpose
+    });
+  }
+}
+
 async function runRedisBestEffort<T>(
   operation: () => Promise<T>,
   fallback: T,
   context: string
 ): Promise<T> {
   try {
-    return await operation();
+    const redisReady = await Promise.race([
+      ensureRedisConnection(),
+      new Promise<boolean>((resolve) => {
+        setTimeout(() => resolve(false), REDIS_BEST_EFFORT_TIMEOUT_MS);
+      })
+    ]);
+
+    if (!redisReady) {
+      logger.warn("Redis unavailable during auth flow", {
+        context,
+        reason: "connection-timeout"
+      });
+      return fallback;
+    }
+
+    return await Promise.race([
+      operation(),
+      new Promise<T>((resolve) => {
+        setTimeout(() => resolve(fallback), REDIS_BEST_EFFORT_TIMEOUT_MS);
+      })
+    ]);
   } catch (error) {
     logger.warn("Redis unavailable during auth flow", {
       context,
@@ -550,28 +593,43 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const otp = generateOtp();
-  await storeOtp(phone, "VERIFY_PHONE", otp);
-  const { smsDelivered, emailDelivered } = await deliverVerificationOtp({
-    email,
-    name,
-    phone,
-    otp,
-    requestId: req.requestId
-  });
+  let smsDelivered = false;
+  let emailDelivered = false;
+
+  try {
+    const otp = generateOtp();
+    await storeOtp(phone, "VERIFY_PHONE", otp);
+    const deliveryResult = await deliverVerificationOtp({
+      email,
+      name,
+      phone,
+      otp,
+      requestId: req.requestId
+    });
+    smsDelivered = deliveryResult.smsDelivered;
+    emailDelivered = deliveryResult.emailDelivered;
+  } catch (error) {
+    if (createdUserId) {
+      await prisma.user.delete({
+        where: { id: createdUserId }
+      });
+    }
+
+    throw error;
+  }
 
   logAuthDebug(
     `Registration verification delivery results for ${email}: sms=${smsDelivered}, email=${emailDelivered}`
   );
 
   if (!smsDelivered && !emailDelivered) {
-    await clearOtp(phone, "VERIFY_PHONE");
-
     if (createdUserId) {
       await prisma.user.delete({
         where: { id: createdUserId }
       });
     }
+
+    await clearOtpBestEffort(phone, "VERIFY_PHONE", req.requestId);
 
     res.status(502).json({
       message: "We could not deliver your verification code. Please try again later."
@@ -584,6 +642,7 @@ export async function register(req: Request, res: Response): Promise<void> {
       ? "This account is already registered but still needs verification. We've sent a fresh verification code."
       : "Verification code sent. Please verify your account before signing in.",
     verificationRequired: true,
+    ...getOtpExpiryResponse(),
     delivery: {
       sms: smsDelivered,
       email: emailDelivered
@@ -659,7 +718,7 @@ export async function login(req: Request, res: Response): Promise<void> {
       };
 
       if (!delivery.sms && !delivery.email) {
-        await clearOtp(user.phone, "VERIFY_PHONE");
+        await clearOtpBestEffort(user.phone, "VERIFY_PHONE", req.requestId);
       }
     }
 
@@ -668,6 +727,7 @@ export async function login(req: Request, res: Response): Promise<void> {
       verificationRequired: true,
       phone: user.phone,
       email: user.email,
+      ...getOtpExpiryResponse(),
       delivery
     });
     return;
@@ -1029,13 +1089,14 @@ export async function sendOtp(req: Request, res: Response): Promise<void> {
     );
 
     if (!result.smsDelivered && !result.emailDelivered) {
-      await clearOtp(phone, purpose);
+      await clearOtpBestEffort(phone, "VERIFY_PHONE", req.requestId);
       res.status(502).json({ message: "We could not deliver your OTP. Please try again later." });
       return;
     }
 
     res.status(200).json({
       message: "OTP sent",
+      ...getOtpExpiryResponse(),
       delivery: {
         sms: result.smsDelivered,
         email: result.emailDelivered
@@ -1061,6 +1122,7 @@ export async function sendOtp(req: Request, res: Response): Promise<void> {
   if (!user) {
     res.status(200).json({
       message: "If that email exists, a reset OTP was sent.",
+      ...getOtpExpiryResponse(),
       delivery: {
         sms: false,
         email: false
@@ -1088,13 +1150,14 @@ export async function sendOtp(req: Request, res: Response): Promise<void> {
   );
 
   if (!emailDelivered) {
-    await clearOtp(email, purpose);
+    await clearOtpBestEffort(email, "RESET_PASSWORD", req.requestId);
     res.status(502).json({ message: "We could not deliver your OTP. Please try again later." });
     return;
   }
 
   res.status(200).json({
     message: "If that email exists, a reset OTP was sent.",
+    ...getOtpExpiryResponse(),
     delivery: {
       sms: false,
       email: emailDelivered
@@ -1119,8 +1182,6 @@ export async function verifyOtpHandler(req: Request, res: Response): Promise<voi
     res.status(400).json({ message: "Invalid or expired OTP" });
     return;
   }
-
-  await clearOtp(recipient, purpose);
 
   if (purpose === "VERIFY_PHONE") {
     const user = await prisma.user.findFirst({ where: { phone: recipient, deletedAt: null } });
@@ -1171,7 +1232,7 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
     }
 
     if (!emailDispatched) {
-      await clearOtp(email, "RESET_PASSWORD");
+      await clearOtpBestEffort(email, "RESET_PASSWORD", req.requestId);
       await createAdminNotifications({
         type: NotificationType.SYSTEM,
         title: "Password reset support needed",
@@ -1206,7 +1267,8 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
 
   res.status(200).json({
     message:
-      "If that email exists, a reset OTP was sent. If it does not arrive, contact BorrowBox support from that same email address."
+      "If that email exists, a reset OTP was sent. If it does not arrive, contact BorrowBox support from that same email address.",
+    ...getOtpExpiryResponse()
   });
 }
 
@@ -1249,7 +1311,6 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
       data: { passwordHash }
     });
 
-    await clearOtp(email, "RESET_PASSWORD");
     await prisma.refreshToken.updateMany({
       where: { userId: user.id },
       data: { revokedAt: new Date() }
