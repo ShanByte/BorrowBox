@@ -13,6 +13,17 @@ type RegistrationVerificationEmailInput = {
   verificationUrl: string;
 };
 
+type OtpEmailPurpose = "VERIFY_PHONE" | "RESET_PASSWORD" | "LOGIN";
+
+type OtpEmailInput = {
+  email: string;
+  name?: string;
+  otp: string;
+  purpose: OtpEmailPurpose;
+  phone?: string;
+  actionUrl?: string;
+};
+
 let transporter: nodemailer.Transporter | null = null;
 
 const HTML_ESCAPE_MAP: Record<string, string> = {
@@ -203,6 +214,82 @@ async function sendTransactionalMail(input: {
   return sendMailWithSmtp(input);
 }
 
+function getOtpEmailCopy(purpose: OtpEmailPurpose) {
+  switch (purpose) {
+    case "RESET_PASSWORD":
+      return {
+        subject: "BorrowBox password reset OTP",
+        intro: "You requested help resetting your BorrowBox password.",
+        otpLabel: "Use this OTP to continue your password reset",
+        actionLabel: "Open BorrowBox password reset",
+        footer: "If you did not request this reset, you can ignore this email."
+      };
+    case "LOGIN":
+      return {
+        subject: "BorrowBox sign-in verification OTP",
+        intro: "Use this OTP to continue signing in to BorrowBox.",
+        otpLabel: "Your sign-in OTP",
+        actionLabel: "Open BorrowBox sign-in verification",
+        footer: "If this was not you, please reset your password."
+      };
+    case "VERIFY_PHONE":
+    default:
+      return {
+        subject: "Welcome to BorrowBox - verify your account",
+        intro: "Welcome to BorrowBox. Your account has been created successfully.",
+        otpLabel: "Use this verification code to activate your account",
+        actionLabel: "Open BorrowBox verification",
+        footer: "If you did not sign up for BorrowBox, you can ignore this email."
+      };
+  }
+}
+
+export async function sendOtpEmail({
+  email,
+  name,
+  otp,
+  purpose,
+  phone,
+  actionUrl
+}: OtpEmailInput): Promise<boolean> {
+  if (!isEmailDeliveryConfigured()) {
+    return false;
+  }
+
+  const copy = getOtpEmailCopy(purpose);
+  const safeName = escapeHtml(name?.trim() || "there");
+  const safeOtp = escapeHtml(otp);
+  const safePhone = phone ? escapeHtml(phone) : null;
+  const safeActionUrl = actionUrl ? escapeHtml(actionUrl) : null;
+
+  return sendTransactionalMail({
+    to: email,
+    subject: copy.subject,
+    text: [
+      `Hi ${name?.trim() || "there"},`,
+      "",
+      copy.intro,
+      `${copy.otpLabel}: ${otp}`,
+      ...(phone ? [`Registered phone: ${phone}`] : []),
+      ...(actionUrl ? ["", `${copy.actionLabel}: ${actionUrl}`] : []),
+      "",
+      "The code expires in 10 minutes.",
+      copy.footer
+    ].join("\n"),
+    html: [
+      `<p>Hi ${safeName},</p>`,
+      `<p>${escapeHtml(copy.intro)}</p>`,
+      `<p><strong>${escapeHtml(copy.otpLabel)}:</strong> ${safeOtp}</p>`,
+      ...(safePhone ? [`<p><strong>Registered phone:</strong> ${safePhone}</p>`] : []),
+      ...(safeActionUrl
+        ? [`<p><a href="${safeActionUrl}">${escapeHtml(copy.actionLabel)}</a></p>`]
+        : []),
+      "<p>The code expires in 10 minutes.</p>",
+      `<p>${escapeHtml(copy.footer)}</p>`
+    ].join("")
+  });
+}
+
 export async function sendPasswordResetEmail({
   email,
   resetLink
@@ -240,39 +327,13 @@ export async function sendRegistrationVerificationEmail({
   phone,
   verificationUrl
 }: RegistrationVerificationEmailInput): Promise<boolean> {
-  if (!isEmailDeliveryConfigured()) {
-    return false;
-  }
-
-  const safeName = escapeHtml(name);
-  const safeOtp = escapeHtml(otp);
-  const safePhone = escapeHtml(phone);
-  const safeVerificationUrl = escapeHtml(verificationUrl);
-
-  return sendTransactionalMail({
-    to: email,
-    subject: "Welcome to BorrowBox - verify your account",
-    text: [
-      `Hi ${name},`,
-      "",
-      "Welcome to BorrowBox. Your account has been created successfully.",
-      `Use this verification code to activate your account: ${otp}`,
-      `Registered phone: ${phone}`,
-      "",
-      `Complete verification here: ${verificationUrl}`,
-      "",
-      "The code expires in 10 minutes.",
-      "If you did not sign up for BorrowBox, you can ignore this email."
-    ].join("\n"),
-    html: [
-      `<p>Hi ${safeName},</p>`,
-      "<p>Welcome to BorrowBox. Your account has been created successfully.</p>",
-      `<p><strong>Your verification code:</strong> ${safeOtp}</p>`,
-      `<p><strong>Registered phone:</strong> ${safePhone}</p>`,
-      `<p><a href="${safeVerificationUrl}">Open BorrowBox verification</a></p>`,
-      "<p>The code expires in 10 minutes.</p>",
-      "<p>If you did not sign up for BorrowBox, you can ignore this email.</p>"
-    ].join("")
+  return sendOtpEmail({
+    email,
+    name,
+    otp,
+    purpose: "VERIFY_PHONE",
+    phone,
+    actionUrl: verificationUrl
   });
 }
 
