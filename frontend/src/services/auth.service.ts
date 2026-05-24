@@ -2,6 +2,8 @@ import api from "./api";
 import type { BorrowBoxRole } from "../utils/authNavigation";
 import { normalizePhoneNumber } from "../utils/phone";
 
+const AUTH_REQUEST_TIMEOUT_MS = 15000;
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -30,6 +32,7 @@ export async function login(email: string, password: string): Promise<{ user: Au
 export interface OtpDeliveryResponse {
   message: string;
   verificationRequired?: boolean;
+  otpTtlSeconds?: number;
   delivery: {
     sms: boolean;
     email: boolean;
@@ -41,6 +44,8 @@ export async function register(registerData: RegisterData): Promise<OtpDeliveryR
   const { data } = await api.post<OtpDeliveryResponse>("/api/auth/register", {
     ...registerData,
     phone: normalizePhoneNumber(registerData.phone)
+  }, {
+    timeout: AUTH_REQUEST_TIMEOUT_MS
   });
   return data;
 }
@@ -49,6 +54,8 @@ export async function resendVerificationOtp(phone: string): Promise<OtpDeliveryR
   const { data } = await api.post<OtpDeliveryResponse>("/api/auth/otp/send", {
     phone: normalizePhoneNumber(phone),
     purpose: "VERIFY_PHONE"
+  }, {
+    timeout: AUTH_REQUEST_TIMEOUT_MS
   });
   return data;
 }
@@ -61,6 +68,8 @@ export async function verifyRegistrationOtp(
     phone: normalizePhoneNumber(phone),
     otp,
     purpose: "VERIFY_PHONE"
+  }, {
+    timeout: AUTH_REQUEST_TIMEOUT_MS
   });
   return data;
 }
@@ -69,9 +78,11 @@ export async function logout(): Promise<void> {
   await api.post("/api/auth/logout");
 }
 
-export async function forgotPassword(email: string): Promise<{ message: string }> {
-  const { data } = await api.post<{ message: string }>("/api/auth/forgot-password", {
+export async function forgotPassword(email: string): Promise<{ message: string; otpTtlSeconds?: number }> {
+  const { data } = await api.post<{ message: string; otpTtlSeconds?: number }>("/api/auth/forgot-password", {
     email
+  }, {
+    timeout: AUTH_REQUEST_TIMEOUT_MS
   });
   return data;
 }
@@ -88,7 +99,9 @@ export type ResetPasswordPayload =
     };
 
 export async function resetPassword(payload: ResetPasswordPayload): Promise<{ message: string }> {
-  const { data } = await api.post<{ message: string }>("/api/auth/reset-password", payload);
+  const { data } = await api.post<{ message: string }>("/api/auth/reset-password", payload, {
+    timeout: AUTH_REQUEST_TIMEOUT_MS
+  });
   return data;
 }
 

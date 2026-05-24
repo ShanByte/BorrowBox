@@ -26,8 +26,6 @@ services:
         sync: false
       - key: SEED_DATABASE
         sync: false
-      - key: AUTH_DEBUG_LOGS
-        sync: false
       - key: AUTH_REQUIRE_OTP
         sync: false
       - key: AUTH_ENABLE_2FA

@@ -31,7 +31,7 @@ export async function sendOtpSms(phone: string, otp: string, purpose: string): P
   const body = new URLSearchParams({
     To: phone,
     From: fromPhone,
-    Body: `Your BorrowBox ${getPurposeLabel(purpose)} OTP is ${otp}. It expires in 10 minutes.`
+    Body: `Your BorrowBox ${getPurposeLabel(purpose)} OTP is ${otp}. It expires in 5 minutes.`
   });
 
   const response = await fetch(
