@@ -18,13 +18,14 @@ type ForgotForm = z.infer<typeof forgotSchema>;
 export function ForgotPasswordPage() {
   usePageMeta({
     title: "Forgot password",
-    description: "Request a secure BorrowBox password reset link.",
+    description: "Request a secure BorrowBox password reset OTP.",
     noIndex: true,
     path: "/forgot-password"
   });
 
   const [isLoading, setIsLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submittedEmail, setSubmittedEmail] = useState("");
 
   const {
     register: registerField,
@@ -39,10 +40,12 @@ export function ForgotPasswordPage() {
     try {
       await forgotPassword(data.email);
       setSubmitted(true);
-      toast.success("If that email exists, a reset link was sent.");
+      setSubmittedEmail(data.email.trim());
+      toast.success("If that email exists, a reset OTP was sent.");
     } catch {
       setSubmitted(true);
-      toast.success("If that email exists, a reset link was sent.");
+      setSubmittedEmail(data.email.trim());
+      toast.success("If that email exists, a reset OTP was sent.");
     } finally {
       setIsLoading(false);
     }
@@ -58,22 +61,31 @@ export function ForgotPasswordPage() {
 
           <h1 className="text-3xl font-black text-slate-950">Forgot password</h1>
           <p className="mt-3 text-sm leading-7 text-slate-600">
-            Enter your account email and BorrowBox will try to send a reset link. If email
-            delivery is unavailable, the request is still recorded so support can help you.
+            Enter your account email and BorrowBox will try to send a reset OTP. If email delivery
+            is unavailable, the request is still recorded so support can help you.
           </p>
 
           {submitted ? (
             <div className="mt-6">
               <p className="rounded-2xl bg-emerald-50 p-4 text-sm leading-7 text-emerald-800">
-                If that email exists, a reset link was sent. If you do not receive it shortly,
-                contact BorrowBox support from the same email address.
+                If that email exists, a 6-digit reset OTP was sent. Open the reset screen, enter
+                the OTP from your email, and choose a new password. If you do not receive it
+                shortly, contact BorrowBox support from the same email address.
               </p>
-              <Link
-                to="/login"
-                className="mt-4 inline-block text-sm font-medium text-primary hover:underline"
-              >
-                Back to sign in
-              </Link>
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                <Link
+                  to={`/reset-password${submittedEmail ? `?email=${encodeURIComponent(submittedEmail)}` : ""}`}
+                  className="inline-flex items-center justify-center rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-white hover:bg-primary/90"
+                >
+                  Enter reset OTP
+                </Link>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center rounded-2xl border border-gray-300 px-4 py-3 text-sm font-medium text-primary hover:border-primary"
+                >
+                  Back to sign in
+                </Link>
+              </div>
             </div>
           ) : (
             <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)}>
@@ -113,7 +125,7 @@ export function ForgotPasswordPage() {
                     Sending...
                   </span>
                 ) : (
-                  "Send reset help"
+                  "Send reset OTP"
                 )}
               </button>
             </form>

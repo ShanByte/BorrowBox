@@ -13,7 +13,7 @@ import {
 } from "../utils/jwt";
 import {
   isEmailDeliveryConfigured,
-  sendPasswordResetEmail,
+  sendOtpEmail,
   sendRegistrationVerificationEmail
 } from "../utils/mail";
 import { logError, logger } from "../utils/logger";
@@ -50,25 +50,92 @@ const loginSchema = z.object({
   password: z.string().min(1)
 });
 
-const otpSendSchema = z.object({
-  phone: z.string().min(10).max(15),
-  purpose: z.enum(["LOGIN", "VERIFY_PHONE", "RESET_PASSWORD"])
-});
+const otpSendSchema = z
+  .object({
+    phone: z.string().min(10).max(15).optional(),
+    email: z.string().email().optional(),
+    purpose: z.enum(["VERIFY_PHONE", "RESET_PASSWORD"])
+  })
+  .superRefine((value, ctx) => {
+    const hasPhone = Boolean(value.phone?.trim());
+    const hasEmail = Boolean(value.email?.trim());
 
-const otpVerifySchema = z.object({
-  phone: z.string().min(10).max(15),
-  purpose: z.enum(["LOGIN", "VERIFY_PHONE", "RESET_PASSWORD"]),
-  otp: z.string().length(6)
-});
+    if (hasPhone === hasEmail) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide either phone or email."
+      });
+      return;
+    }
+
+    if (value.purpose === "VERIFY_PHONE" && !hasPhone) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["phone"],
+        message: "phone is required for phone verification OTP."
+      });
+    }
+
+    if (value.purpose === "RESET_PASSWORD" && !hasEmail) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["email"],
+        message: "email is required for password reset OTP."
+      });
+    }
+  });
+
+const otpVerifySchema = z
+  .object({
+    phone: z.string().min(10).max(15).optional(),
+    email: z.string().email().optional(),
+    purpose: z.enum(["VERIFY_PHONE", "RESET_PASSWORD"]),
+    otp: z.string().length(6)
+  })
+  .superRefine((value, ctx) => {
+    const hasPhone = Boolean(value.phone?.trim());
+    const hasEmail = Boolean(value.email?.trim());
+
+    if (hasPhone === hasEmail) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide either phone or email."
+      });
+      return;
+    }
+
+    if (value.purpose === "VERIFY_PHONE" && !hasPhone) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["phone"],
+        message: "phone is required for phone verification OTP."
+      });
+    }
+
+    if (value.purpose === "RESET_PASSWORD" && !hasEmail) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["email"],
+        message: "email is required for password reset OTP."
+      });
+    }
+  });
 
 const forgotPasswordSchema = z.object({
   email: z.string().email()
 });
 
-const resetPasswordSchema = z.object({
-  token: z.string().min(1),
-  newPassword: z.string().min(8).max(128).regex(PASSWORD_REGEX, PASSWORD_HINT)
-});
+const resetPasswordSchema = z.union([
+  z.object({
+    token: z.string().min(1),
+    newPassword: z.string().min(8).max(128).regex(PASSWORD_REGEX, PASSWORD_HINT)
+  }),
+  z.object({
+    email: z.string().email(),
+    otp: z.string().length(6),
+    newPassword: z.string().min(8).max(128).regex(PASSWORD_REGEX, PASSWORD_HINT)
+  })
+]);
 
 const addRoleSchema = z.object({
   role: z.enum(["OWNER", "RENTER", "DELIVERY_AGENT"])
@@ -174,6 +241,97 @@ function clearAuthCookies(res: Response): void {
 function getVerificationPageUrl(): string {
   const frontendUrl = getPrimaryFrontendUrl();
   return `${frontendUrl}/verify-account`;
+}
+
+function getResetPasswordPageUrl(email?: string): string {
+  const frontendUrl = getPrimaryFrontendUrl();
+
+  if (!email) {
+    return `${frontendUrl}/reset-password`;
+  }
+
+  return `${frontendUrl}/reset-password?email=${encodeURIComponent(email)}`;
+}
+
+async function deliverVerificationOtp({
+  email,
+  name,
+  phone,
+  otp,
+  requestId
+}: {
+  email: string;
+  name: string;
+  phone: string;
+  otp: string;
+  requestId?: string;
+}): Promise<{ smsDelivered: boolean; emailDelivered: boolean }> {
+  const verificationUrl = getVerificationPageUrl();
+  const canSendSms = isSmsDeliveryConfigured();
+  const canSendEmail = isEmailDeliveryConfigured() && email.trim().length > 0;
+  let smsDelivered = false;
+  let emailDelivered = false;
+
+  if (canSendSms) {
+    try {
+      smsDelivered = await sendOtpSms(phone, otp, "VERIFY_PHONE");
+    } catch (error) {
+      logError("Failed to send verification OTP via SMS", error, {
+        requestId,
+        phone
+      });
+    }
+  }
+
+  if (canSendEmail) {
+    try {
+      emailDelivered = await sendRegistrationVerificationEmail({
+        email,
+        name,
+        otp,
+        phone,
+        verificationUrl
+      });
+    } catch (error) {
+      logError("Failed to send verification OTP via email", error, {
+        requestId,
+        email
+      });
+    }
+  }
+
+  return {
+    smsDelivered,
+    emailDelivered
+  };
+}
+
+async function deliverResetPasswordOtp({
+  email,
+  name,
+  otp,
+  requestId
+}: {
+  email: string;
+  name: string;
+  otp: string;
+  requestId?: string;
+}): Promise<boolean> {
+  try {
+    return await sendOtpEmail({
+      email,
+      name,
+      otp,
+      purpose: "RESET_PASSWORD",
+      actionUrl: getResetPasswordPageUrl(email)
+    });
+  } catch (error) {
+    logError("Failed to send password reset OTP email", error, {
+      requestId,
+      email
+    });
+    return false;
+  }
 }
 
 async function runRedisBestEffort<T>(
@@ -394,37 +552,13 @@ export async function register(req: Request, res: Response): Promise<void> {
 
   const otp = generateOtp();
   await storeOtp(phone, "VERIFY_PHONE", otp);
-  const verificationUrl = getVerificationPageUrl();
-  let smsDelivered = false;
-  let emailDelivered = false;
-
-  if (canSendSms) {
-    try {
-      smsDelivered = await sendOtpSms(phone, otp, "VERIFY_PHONE");
-    } catch (error) {
-      logError("Failed to send registration OTP via SMS", error, {
-        requestId: req.requestId,
-        phone
-      });
-    }
-  }
-
-  if (canSendEmail) {
-    try {
-      emailDelivered = await sendRegistrationVerificationEmail({
-        email,
-        name,
-        otp,
-        phone,
-        verificationUrl
-      });
-    } catch (error) {
-      logError("Failed to send registration verification email", error, {
-        requestId: req.requestId,
-        email
-      });
-    }
-  }
+  const { smsDelivered, emailDelivered } = await deliverVerificationOtp({
+    email,
+    name,
+    phone,
+    otp,
+    requestId: req.requestId
+  });
 
   logAuthDebug(
     `Registration verification delivery results for ${email}: sms=${smsDelivered}, email=${emailDelivered}`
@@ -503,11 +637,38 @@ export async function login(req: Request, res: Response): Promise<void> {
   const hasSelfServiceRole = user.roles.some((role) => ALLOWED_SELF_SERVICE_ROLES.has(role.role));
 
   if (isOtpVerificationRequired() && hasSelfServiceRole && !user.isPhoneVerified) {
+    let delivery = {
+      sms: false,
+      email: false
+    };
+
+    if (isSmsDeliveryConfigured() || isEmailDeliveryConfigured()) {
+      const otp = generateOtp();
+      await storeOtp(user.phone, "VERIFY_PHONE", otp);
+      const result = await deliverVerificationOtp({
+        email: user.email,
+        name: user.name,
+        phone: user.phone,
+        otp,
+        requestId: req.requestId
+      });
+
+      delivery = {
+        sms: result.smsDelivered,
+        email: result.emailDelivered
+      };
+
+      if (!delivery.sms && !delivery.email) {
+        await clearOtp(user.phone, "VERIFY_PHONE");
+      }
+    }
+
     res.status(403).json({
       message: "Verify your account with the OTP code before signing in.",
       verificationRequired: true,
       phone: user.phone,
-      email: user.email
+      email: user.email,
+      delivery
     });
     return;
   }
@@ -832,34 +993,10 @@ export async function sendOtp(req: Request, res: Response): Promise<void> {
     res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
     return;
   }
-  const phone = normalizePhone(parsed.data.phone);
   const purpose = parsed.data.purpose;
-  const canSendSms = isSmsDeliveryConfigured();
-  const canSendEmail = isEmailDeliveryConfigured();
 
-  if (!canSendSms && !(purpose === "VERIFY_PHONE" && canSendEmail)) {
-    res.status(503).json({ message: "OTP delivery is temporarily unavailable." });
-    return;
-  }
-
-  const otp = generateOtp();
-  await storeOtp(phone, purpose, otp);
-  let smsDelivered = false;
-  let emailDelivered = false;
-
-  if (canSendSms) {
-    try {
-      smsDelivered = await sendOtpSms(phone, otp, purpose);
-    } catch (error) {
-      logError("Failed to send OTP via SMS", error, {
-        requestId: req.requestId,
-        phone,
-        purpose
-      });
-    }
-  }
-
-  if (purpose === "VERIFY_PHONE" && canSendEmail) {
+  if (purpose === "VERIFY_PHONE") {
+    const phone = normalizePhone(parsed.data.phone!);
     const user = await prisma.user.findFirst({
       where: {
         phone,
@@ -871,38 +1008,95 @@ export async function sendOtp(req: Request, res: Response): Promise<void> {
       }
     });
 
-    if (user) {
-      try {
-        emailDelivered = await sendRegistrationVerificationEmail({
-          email: user.email,
-          name: user.name,
-          otp,
-          phone,
-          verificationUrl: getVerificationPageUrl()
-        });
-      } catch (error) {
-        logError("Failed to resend registration verification email", error, {
-          requestId: req.requestId,
-          phone
-        });
-      }
+    if (!isSmsDeliveryConfigured() && (!isEmailDeliveryConfigured() || !user)) {
+      res.status(503).json({ message: "OTP delivery is temporarily unavailable." });
+      return;
     }
+
+    const otp = generateOtp();
+    await storeOtp(phone, purpose, otp);
+
+    const result = await deliverVerificationOtp({
+      email: user?.email ?? "",
+      name: user?.name ?? "BorrowBox member",
+      phone,
+      otp,
+      requestId: req.requestId
+    });
+
+    logAuthDebug(
+      `OTP delivery results for ${purpose} on ${phone}: sms=${result.smsDelivered}, email=${result.emailDelivered}`
+    );
+
+    if (!result.smsDelivered && !result.emailDelivered) {
+      await clearOtp(phone, purpose);
+      res.status(502).json({ message: "We could not deliver your OTP. Please try again later." });
+      return;
+    }
+
+    res.status(200).json({
+      message: "OTP sent",
+      delivery: {
+        sms: result.smsDelivered,
+        email: result.emailDelivered
+      }
+    });
+    return;
   }
 
+  const email = normalizeEmail(parsed.data.email!);
+  const user = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: email,
+        mode: "insensitive"
+      },
+      deletedAt: null
+    },
+    select: {
+      name: true
+    }
+  });
+
+  if (!user) {
+    res.status(200).json({
+      message: "If that email exists, a reset OTP was sent.",
+      delivery: {
+        sms: false,
+        email: false
+      }
+    });
+    return;
+  }
+
+  if (!isEmailDeliveryConfigured()) {
+    res.status(503).json({ message: "OTP delivery is temporarily unavailable." });
+    return;
+  }
+
+  const otp = generateOtp();
+  await storeOtp(email, purpose, otp);
+  const emailDelivered = await deliverResetPasswordOtp({
+    email,
+    name: user.name,
+    otp,
+    requestId: req.requestId
+  });
+
   logAuthDebug(
-    `OTP delivery results for ${purpose} on ${phone}: sms=${smsDelivered}, email=${emailDelivered}`
+    `OTP delivery results for ${purpose} on ${email}: sms=false, email=${emailDelivered}`
   );
 
-  if (!smsDelivered && !emailDelivered) {
-    await clearOtp(phone, purpose);
+  if (!emailDelivered) {
+    await clearOtp(email, purpose);
     res.status(502).json({ message: "We could not deliver your OTP. Please try again later." });
     return;
   }
 
   res.status(200).json({
-    message: "OTP sent",
+    message: "If that email exists, a reset OTP was sent.",
     delivery: {
-      sms: smsDelivered,
+      sms: false,
       email: emailDelivered
     }
   });
@@ -914,27 +1108,34 @@ export async function verifyOtpHandler(req: Request, res: Response): Promise<voi
     res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
     return;
   }
-  const phone = normalizePhone(parsed.data.phone);
   const purpose = parsed.data.purpose;
   const otp = parsed.data.otp;
+  const recipient = purpose === "VERIFY_PHONE"
+    ? normalizePhone(parsed.data.phone!)
+    : normalizeEmail(parsed.data.email!);
 
-  const valid = await verifyOtp(phone, purpose, otp);
+  const valid = await verifyOtp(recipient, purpose, otp);
   if (!valid) {
     res.status(400).json({ message: "Invalid or expired OTP" });
     return;
   }
 
-  await clearOtp(phone, purpose);
+  await clearOtp(recipient, purpose);
 
-  const user = await prisma.user.findFirst({ where: { phone, deletedAt: null } });
-  if (user && purpose === "VERIFY_PHONE") {
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { isPhoneVerified: true }
-    });
+  if (purpose === "VERIFY_PHONE") {
+    const user = await prisma.user.findFirst({ where: { phone: recipient, deletedAt: null } });
+    if (user) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { isPhoneVerified: true }
+      });
+    }
+
+    res.status(200).json({ message: "Phone verified" });
+    return;
   }
 
-  res.status(200).json({ message: "Phone verified" });
+  res.status(200).json({ message: "OTP verified" });
 }
 
 export async function forgotPassword(req: Request, res: Response): Promise<void> {
@@ -955,38 +1156,22 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
     }
   });
   if (user) {
-    const jwtSecret = process.env.JWT_SECRET;
-    if (!jwtSecret || jwtSecret === "REPLACE_ME") {
-      throw new Error("JWT_SECRET is not configured");
-    }
-    const token = jwt.sign(
-      { userId: user.id, purpose: "reset" },
-      jwtSecret,
-      { expiresIn: "15m" }
-    );
-    const tokenHash = hashOtp(token);
-    await redis.setex(`reset:${tokenHash}`, 900, "1");
-    const frontendUrl = getPrimaryFrontendUrl();
-    const link = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
+    const otp = generateOtp();
+    await storeOtp(email, "RESET_PASSWORD", otp);
     let emailDispatched = false;
     let adminFallbackCreated = false;
 
     if (isEmailDeliveryConfigured()) {
-      try {
-        await sendPasswordResetEmail({
-          email,
-          resetLink: link
-        });
-        emailDispatched = true;
-      } catch (error) {
-        logError("Failed to send password reset email", error, {
-          requestId: req.requestId,
-          userId: user.id
-        });
-      }
+      emailDispatched = await deliverResetPasswordOtp({
+        email,
+        name: user.name,
+        otp,
+        requestId: req.requestId
+      });
     }
 
     if (!emailDispatched) {
+      await clearOtp(email, "RESET_PASSWORD");
       await createAdminNotifications({
         type: NotificationType.SYSTEM,
         title: "Password reset support needed",
@@ -1021,7 +1206,7 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
 
   res.status(200).json({
     message:
-      "If that email exists, a reset link was sent. If it does not arrive, contact BorrowBox support from that same email address."
+      "If that email exists, a reset OTP was sent. If it does not arrive, contact BorrowBox support from that same email address."
   });
 }
 
@@ -1031,7 +1216,50 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
     res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten() });
     return;
   }
-  const { token, newPassword } = parsed.data;
+
+  const newPassword = parsed.data.newPassword;
+  const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
+
+  if ("email" in parsed.data) {
+    const email = normalizeEmail(parsed.data.email);
+    const valid = await verifyOtp(email, "RESET_PASSWORD", parsed.data.otp);
+
+    if (!valid) {
+      res.status(400).json({ message: "Invalid or expired OTP" });
+      return;
+    }
+
+    const user = await prisma.user.findFirst({
+      where: {
+        email: {
+          equals: email,
+          mode: "insensitive"
+        },
+        deletedAt: null
+      }
+    });
+
+    if (!user) {
+      res.status(400).json({ message: "Invalid or expired OTP" });
+      return;
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash }
+    });
+
+    await clearOtp(email, "RESET_PASSWORD");
+    await prisma.refreshToken.updateMany({
+      where: { userId: user.id },
+      data: { revokedAt: new Date() }
+    });
+
+    res.status(200).json({ message: "Password reset successful" });
+    return;
+  }
+
+  const { token } = parsed.data;
 
   const jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret) {
@@ -1057,7 +1285,6 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
     return;
   }
 
-  const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
   await prisma.user.update({
     where: { id: decoded.userId },
     data: { passwordHash }

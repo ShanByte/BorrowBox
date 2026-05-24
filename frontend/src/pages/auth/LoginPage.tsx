@@ -101,6 +101,10 @@ export function LoginPage() {
             verificationRequired?: boolean;
             email?: string;
             phone?: string;
+            delivery?: {
+              sms: boolean;
+              email: boolean;
+            };
           };
         };
       };
@@ -129,6 +133,11 @@ export function LoginPage() {
         ) {
           const email = axiosErr.response?.data?.email ?? pendingRegistration?.email ?? data.email;
           const phone = axiosErr.response?.data?.phone ?? pendingRegistration?.phone ?? "";
+          const delivery = axiosErr.response?.data?.delivery;
+          const channels = [
+            delivery?.sms ? "SMS" : null,
+            delivery?.email ? "email" : null
+          ].filter(Boolean);
           const query = new URLSearchParams();
 
           if (email) {
@@ -139,9 +148,16 @@ export function LoginPage() {
             query.set("phone", phone);
           }
 
+          toast.error(
+            channels.length > 0
+              ? `Verify your account first. A fresh OTP was sent by ${channels.join(" and ")}.`
+              : "Verify your account first, then try signing in again."
+          );
+
           navigate(`/verify-account${query.size > 0 ? `?${query.toString()}` : ""}`, {
             replace: true
           });
+          return;
         }
 
         toast.error(message || "You cannot sign in right now");

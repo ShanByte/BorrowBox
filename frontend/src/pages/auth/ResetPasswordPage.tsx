@@ -6,26 +6,70 @@ import toast from "react-hot-toast";
 import { z } from "zod";
 
 import { usePageMeta } from "../../hooks/usePageMeta";
-import { resetPassword } from "../../services/auth.service";
+import { forgotPassword, resetPassword } from "../../services/auth.service";
 
-const resetPasswordSchema = z
-  .object({
-    newPassword: z.string().min(6, "Password must be at least 6 characters"),
-    confirmPassword: z.string()
-  })
-  .refine((values) => values.newPassword === values.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"]
-  });
+function createResetPasswordSchema(requireOtp: boolean) {
+  return z
+    .object({
+      email: z.string().optional(),
+      otp: z.string().optional(),
+      newPassword: z.string().min(8, "Password must be at least 8 characters"),
+      confirmPassword: z.string()
+    })
+    .superRefine((values, ctx) => {
+      if (values.newPassword !== values.confirmPassword) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["confirmPassword"],
+          message: "Passwords do not match"
+        });
+      }
 
-type ResetPasswordFormValues = z.infer<typeof resetPasswordSchema>;
+      if (!requireOtp) {
+        return;
+      }
+
+      if (!values.email?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["email"],
+          message: "Email is required"
+        });
+      } else if (!z.string().email().safeParse(values.email.trim()).success) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["email"],
+          message: "Invalid email address"
+        });
+      }
+
+      if (!values.otp?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["otp"],
+          message: "Enter the 6-digit OTP"
+        });
+      } else if (!/^\d{6}$/.test(values.otp.trim())) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["otp"],
+          message: "Enter the 6-digit OTP"
+        });
+      }
+    });
+}
+
+type ResetPasswordFormValues = z.infer<ReturnType<typeof createResetPasswordSchema>>;
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
   const [isSuccessful, setIsSuccessful] = useState(false);
 
   const token = searchParams.get("token") ?? "";
+  const emailPrefill = searchParams.get("email") ?? "";
+  const isOtpFlow = !token;
   usePageMeta({
     title: "Reset password",
     description: "Choose a new password for your BorrowBox account.",
@@ -36,20 +80,35 @@ export function ResetPasswordPage() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors }
   } = useForm<ResetPasswordFormValues>({
-    resolver: zodResolver(resetPasswordSchema)
+    resolver: zodResolver(createResetPasswordSchema(isOtpFlow)),
+    defaultValues: {
+      email: emailPrefill,
+      otp: "",
+      newPassword: "",
+      confirmPassword: ""
+    }
   });
+  const emailValue = watch("email");
 
   const onSubmit = async (values: ResetPasswordFormValues) => {
-    if (!token) {
-      toast.error("This reset link is invalid or incomplete.");
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      await resetPassword(token, values.newPassword);
+      if (token) {
+        await resetPassword({
+          token,
+          newPassword: values.newPassword
+        });
+      } else {
+        await resetPassword({
+          email: values.email!.trim(),
+          otp: values.otp!.trim(),
+          newPassword: values.newPassword
+        });
+      }
+
       setIsSuccessful(true);
       toast.success("Password reset successful");
     } catch (error) {
@@ -57,6 +116,23 @@ export function ResetPasswordPage() {
       toast.error(axiosError.response?.data?.message || "Could not reset password");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!emailValue?.trim()) {
+      toast.error("Enter your account email to resend the OTP.");
+      return;
+    }
+
+    setIsResending(true);
+    try {
+      await forgotPassword(emailValue.trim());
+      toast.success("If that email exists, a fresh reset OTP was sent.");
+    } catch {
+      toast.success("If that email exists, a fresh reset OTP was sent.");
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -72,14 +148,12 @@ export function ResetPasswordPage() {
 
         <h1 className="text-2xl font-bold text-gray-900">Reset password</h1>
         <p className="mt-2 text-gray-600">
-          Choose a new password for your account.
+          {token
+            ? "Choose a new password for your account."
+            : "Enter the OTP from your email, then choose a new password."}
         </p>
 
-        {!token ? (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            This reset link is invalid or missing the token.
-          </div>
-        ) : isSuccessful ? (
+        {isSuccessful ? (
           <div className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
             Your password has been updated. You can sign in with the new password now.
           </div>
@@ -87,6 +161,55 @@ export function ResetPasswordPage() {
 
         {!isSuccessful && (
           <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)}>
+            {isOtpFlow && (
+              <>
+                <div>
+                  <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+                    Email
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    className={`mt-1 block w-full rounded-lg border px-4 py-2.5 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary ${
+                      errors.email ? "border-red-500" : "border-gray-300"
+                    }`}
+                    {...register("email")}
+                  />
+                  {errors.email && (
+                    <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="otp" className="block text-sm font-medium text-gray-700">
+                    Email OTP
+                  </label>
+                  <input
+                    id="otp"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    className={`mt-1 block w-full rounded-lg border px-4 py-2.5 tracking-[0.25em] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary ${
+                      errors.otp ? "border-red-500" : "border-gray-300"
+                    }`}
+                    {...register("otp")}
+                  />
+                  {errors.otp && (
+                    <p className="mt-1 text-sm text-red-600">{errors.otp.message}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleResend()}
+                    disabled={isResending}
+                    className="mt-2 text-sm font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-70"
+                  >
+                    {isResending ? "Resending..." : "Resend OTP"}
+                  </button>
+                </div>
+              </>
+            )}
+
             <div>
               <label htmlFor="newPassword" className="block text-sm font-medium text-gray-700">
                 New password
@@ -125,7 +248,7 @@ export function ResetPasswordPage() {
 
             <button
               type="submit"
-              disabled={isSubmitting || !token}
+              disabled={isSubmitting}
               className="flex w-full items-center justify-center rounded-lg bg-primary px-4 py-2.5 font-medium text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-70"
             >
               {isSubmitting ? (

@@ -76,11 +76,19 @@ export async function forgotPassword(email: string): Promise<{ message: string }
   return data;
 }
 
-export async function resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
-  const { data } = await api.post<{ message: string }>("/api/auth/reset-password", {
-    token,
-    newPassword
-  });
+export type ResetPasswordPayload =
+  | {
+      token: string;
+      newPassword: string;
+    }
+  | {
+      email: string;
+      otp: string;
+      newPassword: string;
+    };
+
+export async function resetPassword(payload: ResetPasswordPayload): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>("/api/auth/reset-password", payload);
   return data;
 }
 
